@@ -164,14 +164,14 @@ class StorageClient[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
         Args:
             id: A unique identifier for the bucket you are creating.
             name: A name for the bucket you are creating. If not passed, the id is used as the name as well.
-            versioning_status: `ENABLED` keeps the previous versions of a file when it is
-                overwritten or removed. The server creates the bucket `DISABLED` when omitted.
             public: Whether the bucket is public. Downloading from a public bucket needs no
                 authorization token, but every other operation does. Buckets are private by default.
             file_size_limit: The maximum size in bytes of a file uploaded to the bucket. The global
                 file size limit takes precedence. When `None`, the bucket has no limit of its own.
             allowed_mime_types: The MIME types the bucket accepts on upload, each a wildcard such as
                 `image/*` or a type such as `image/png`. When `None`, every MIME type is accepted.
+            versioning_status: `ENABLED` keeps the previous versions of a file when it is
+                overwritten or removed. The server creates the bucket `DISABLED` when omitted.
 
         Returns:
             The name of the new bucket.
@@ -207,15 +207,16 @@ class StorageClient[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
 
         Args:
             id: The unique identifier of the bucket you would like to update.
-            versioning_status: `ENABLED` starts keeping the previous versions of a file, and
-                `SUSPENDED` stops keeping new ones while the existing versions stay. Once enabled,
-                versioning cannot go back to `DISABLED`.
             public: Whether the bucket is public. Downloading from a public bucket needs no
                 authorization token, but every other operation does. When `None`, it is not changed.
             file_size_limit: The maximum size in bytes of a file uploaded to the bucket. The global
                 file size limit takes precedence. When `None`, it is not changed.
             allowed_mime_types: The MIME types the bucket accepts on upload, each a wildcard such as
                 `image/*` or a type such as `image/png`. When `None`, they are not changed.
+            versioning_status: `ENABLED` starts keeping the previous versions of a file, and
+                `SUSPENDED` stops keeping new ones: a write replaces the null version of the
+                file, written before versioning was enabled or while it was suspended, and the
+                other versions stay. Once enabled, versioning cannot go back to `DISABLED`.
 
         Returns:
             The message the server answers with.
