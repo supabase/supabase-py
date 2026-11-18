@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import warnings
-from typing import TYPE_CHECKING, Self
+from typing import TYPE_CHECKING, Literal, Self
 
 from pydantic import TypeAdapter
 from supabase_utils.http.headers import Headers
@@ -156,12 +156,16 @@ class StorageClient[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
         public: bool | None = None,
         file_size_limit: int | None = None,
         allowed_mime_types: list[str] | None = None,
+        *,
+        versioning_status: Literal["DISABLED", "ENABLED"] | None = None,
     ) -> HttpMethod[BucketName]:
         """Creates a new storage bucket.
 
         Args:
             id: A unique identifier for the bucket you are creating.
             name: A name for the bucket you are creating. If not passed, the id is used as the name as well.
+            versioning_status: `ENABLED` keeps the previous versions of a file when it is
+                overwritten or removed. The server creates the bucket `DISABLED` when omitted.
             public: Whether the bucket is public. Downloading from a public bucket needs no
                 authorization token, but every other operation does. Buckets are private by default.
             file_size_limit: The maximum size in bytes of a file uploaded to the bucket. The global
@@ -178,6 +182,7 @@ class StorageClient[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
             public=public,
             file_size_limit=file_size_limit,
             allowed_mime_types=allowed_mime_types,
+            versioning_status=versioning_status,
         )
         response = yield JSONRequest(
             method="POST",
@@ -195,11 +200,16 @@ class StorageClient[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
         public: bool | None = None,
         file_size_limit: int | None = None,
         allowed_mime_types: list[str] | None = None,
+        *,
+        versioning_status: Literal["ENABLED", "SUSPENDED"] | None = None,
     ) -> HttpMethod[MessageResponse]:
         """Update a storage bucket.
 
         Args:
             id: The unique identifier of the bucket you would like to update.
+            versioning_status: `ENABLED` starts keeping the previous versions of a file, and
+                `SUSPENDED` stops keeping new ones while the existing versions stay. Once enabled,
+                versioning cannot go back to `DISABLED`.
             public: Whether the bucket is public. Downloading from a public bucket needs no
                 authorization token, but every other operation does. When `None`, it is not changed.
             file_size_limit: The maximum size in bytes of a file uploaded to the bucket. The global
@@ -216,6 +226,7 @@ class StorageClient[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
             public=public,
             file_size_limit=file_size_limit,
             allowed_mime_types=allowed_mime_types,
+            versioning_status=versioning_status,
         )
         response = yield JSONRequest(
             method="PUT",
