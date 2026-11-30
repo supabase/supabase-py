@@ -15,7 +15,7 @@ class SupabaseRestCatalog(RestCatalog):
     """
 
     @override
-    def update_namespace_properties(
+    def update_namespace_properties(  # pyrefly: ignore[bad-override]
         self,
         namespace: str | Identifier,
         removals: set[str] | None = None,
@@ -27,14 +27,14 @@ class SupabaseRestCatalog(RestCatalog):
         )
 
     @override
-    def rename_table(
+    def rename_table(  # pyrefly: ignore[bad-override]
         self, from_identifier: str | Identifier, to_identifier: str | Identifier
     ) -> Table:
         """Raise NotImplementedError, since Supabase Storage has no route for it."""
         raise NotImplementedError("Supabase Storage does not support renaming tables")
 
     @override
-    def register_table(
+    def register_table(  # pyrefly: ignore[bad-override]
         self,
         identifier: str | Identifier,
         metadata_location: str,
