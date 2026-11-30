@@ -13,6 +13,7 @@ from realtime import (
     AuthorizationError,
     ChannelStateChange,
     ChannelStates,
+    ConnectionState,
     RealtimeChannelOptions,
     RealtimeClient,
     RealtimePostgresChangesListenEvent,
@@ -549,6 +550,42 @@ async def test_a_channel_waiting_to_rejoin_is_joined_after_aclose_and_connect(
 
     assert joined == ChannelStateChange(ChannelStates.JOINED)
     assert len(server.sent(ChannelEvents.join)) == 2
+
+
+async def test_a_drop_while_a_rejoin_waits_for_the_auth_lock_joins_the_channel_again(
+    server: FakeServer, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    client = RealtimeClient(server.url)
+    channel = client.channel("room")
+    await channel.subscribe()
+    waiting = asyncio.Event()
+    send_token_if_changed = client._send_token_if_changed
+
+    async def wait_for_the_auth_lock(
+        channel: RealtimeChannel, joined_with: str | None
+    ) -> None:
+        waiting.set()
+        await send_token_if_changed(channel, joined_with)
+
+    monkeypatch.setattr(client, "_send_token_if_changed", wait_for_the_auth_lock)
+
+    async with client._auth_lock:
+        await server.drop_connections()
+        await next_message(channel)
+        async with asyncio.timeout(2):
+            await waiting.wait()
+        await server.drop_connections()
+        async with asyncio.timeout(2):
+            async for state in client.connection_states():
+                if state == ConnectionState.CLOSED:
+                    break
+    joined = await next_message(channel)
+    state = channel.state
+    await client.aclose()
+
+    assert joined == ChannelStateChange(ChannelStates.JOINED)
+    assert state == ChannelStates.JOINED
+    assert len(server.sent(ChannelEvents.join)) == 3
 
 
 async def test_aclose_during_a_rejoin_keeps_the_channel_errored(

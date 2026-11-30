@@ -629,7 +629,7 @@ class RealtimeChannel:
             self.state = ChannelStates.ERRORED
             logger.warning("could not join channel %s again: %r", self.topic, error)
             return
-        if self._subscribe_attempt is not attempt:
+        if self._subscribe_attempt is not attempt or self.state != ChannelStates.JOINED:
             return
         self._rejoin_pending = False
         self._rejoin_authorization_failed = False
