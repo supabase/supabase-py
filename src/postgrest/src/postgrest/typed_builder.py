@@ -577,6 +577,35 @@ class TypedTransformBuilder[Executor: (TableExecutor, AsyncTableExecutor), Row, 
         request = replace(self.request, shape=ResultShape.MAYBE_SINGLE)
         return TypedTransformBuilder(request, self.executor, _maybe_one(self._convert))
 
+    @overload
+    def scalars[Scalar](
+        self: TypedFilterBuilder[Executor, Row, list[tuple[Scalar]]],
+    ) -> TypedFilterBuilder[Executor, Row, list[Scalar]]: ...
+    @overload
+    def scalars[Scalar](
+        self: TypedTransformBuilder[Executor, Row, list[tuple[Scalar]]],
+    ) -> TypedTransformBuilder[Executor, Row, list[Scalar]]: ...
+    def scalars(
+        self: TypedTransformBuilder[Executor, Row, list[tuple[Any]]],
+    ) -> TypedTransformBuilder[Executor, Row, list[Any]]:
+        """Resolve to the values of the one selected entry instead of a
+        1-tuple per row, as `Session.scalars()` does in SQLAlchemy:
+
+            ids = client.select(Books.id).scalars().execute()
+            total = client.select(Books.price.sum()).scalars().single().execute()
+            new_ids = (
+                client.insert(Books).values(rows).returning(Books.id).scalars().execute()
+            )
+
+        Only the decoding changes, the request stays the same. It applies to
+        a `select()` or a `returning()` of one column, expression or embed;
+        anything else is a type error.
+
+        Returns:
+            This request, resolving to a list of the values.
+        """
+        return replace(self, _convert=_scalars(self._convert))
+
 
 @dataclass(frozen=True)
 class TypedFilterBuilder[Executor: (TableExecutor, AsyncTableExecutor), Row, T](
@@ -1004,6 +1033,12 @@ def _one[Element](
         return row
 
     return one
+
+
+def _scalars[Scalar](
+    convert: Callable[[TableResult], list[tuple[Scalar]]],
+) -> Callable[[TableResult], list[Scalar]]:
+    return lambda result: [value for (value,) in convert(result)]
 
 
 def _maybe_one[Element](

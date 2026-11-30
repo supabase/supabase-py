@@ -264,7 +264,7 @@ data = supabase.table("countries").delete().all().execute()
 
 ### Typed queries
 
-A `Table` subclass describes a table with its Python types, and `select()`, `insert()`, `update()` and `delete()` build typed queries from it. `rpc()` takes a `FunctionCall`, which does the same for a database function. Filters are then checked by the type checker, and rows decode into the row model, a `Projection` or a tuple of the selected columns:
+A `Table` subclass describes a table with its Python types, and `select()`, `insert()`, `update()` and `delete()` build typed queries from it. `rpc()` takes a `FunctionCall`, which does the same for a database function. Filters are then checked by the type checker, and rows decode into the row model, a `Projection` or a tuple of the selected columns, or, with `scalars()`, into the values of a single column:
 
 ```python
 from typing import NotRequired, TypedDict
@@ -310,6 +310,7 @@ large: list[CountriesRow] = (
 names: list[CountryName] = supabase.select(CountryName).execute()
 for country_id, name in supabase.select(Countries.id, Countries.name).execute():
     print(country_id, name)
+ids: list[int] = supabase.select(Countries.id).scalars().execute()
 total: int = supabase.select(Countries).count().head().execute()
 
 supabase.insert(Countries).values({"name": "Germany"}).execute()

@@ -917,6 +917,7 @@ features:
       - TypedUpdateBuilder.values
       - TypedTransformBuilder.returning
       - TypedTransformBuilder.count
+      - TypedTransformBuilder.scalars
       - TypedCountedBuilder
       - TypedCountedBuilder.head
     supporting_symbols:
