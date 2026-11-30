@@ -451,9 +451,7 @@ class SupabaseAuthHttpClient[
             ),
             headers=session.encode_access_token(),
         )
-        user_response = parse_user_response(response)
-        session.user = user_response.user
-        return user_response
+        return parse_user_response(response)
 
     @handle_http_io
     def _set_session(
@@ -1159,6 +1157,11 @@ class AsyncSupabaseAuthClient(
     ) -> UserResponse:
         """
         Updates user data, if there is a logged in user.
+
+        The new user is stored in the session as it is once the request
+        completes, so a refresh that finished in the meantime is kept. When
+        the session was removed in the meantime, nothing is stored and no
+        `USER_UPDATED` is notified.
         """
         session = await self.session_manager.get_session_or_raise()
         pkce_flow = (
@@ -1168,9 +1171,15 @@ class AsyncSupabaseAuthClient(
             user_response = await self._update_user(
                 session, attributes, email_redirect_to, pkce_flow
             )
-        await self.session_manager.save_session(session)
-        self.session_manager.notify_all_subscribers(
-            AuthStateChange(AuthChangeEvent.USER_UPDATED, session)
+        manager = self.session_manager
+        async with manager.exclusive():
+            current = await manager.load_session()
+            if current is None:
+                return user_response
+            current.user = user_response.user
+            await manager.save_session(current)
+        manager.notify_all_subscribers(
+            AuthStateChange(AuthChangeEvent.USER_UPDATED, current)
         )
         return user_response
 
@@ -1805,6 +1814,11 @@ class SyncSupabaseAuthClient(SupabaseAuthHttpClient[SyncHttpIO, _SyncSessionMana
     ) -> UserResponse:
         """
         Updates user data, if there is a logged in user.
+
+        The new user is stored in the session as it is once the request
+        completes, so a refresh that finished in the meantime is kept. When
+        the session was removed in the meantime, nothing is stored and no
+        `USER_UPDATED` is notified.
         """
         session = self.session_manager.get_session_or_raise()
         pkce_flow = self._start_pkce_flow() if attributes.email is not None else None
@@ -1812,9 +1826,15 @@ class SyncSupabaseAuthClient(SupabaseAuthHttpClient[SyncHttpIO, _SyncSessionMana
             user_response = self._update_user(
                 session, attributes, email_redirect_to, pkce_flow
             )
-        self.session_manager.save_session(session)
-        self.session_manager.notify_all_subscribers(
-            AuthStateChange(AuthChangeEvent.USER_UPDATED, session)
+        manager = self.session_manager
+        with manager.exclusive():
+            current = manager.load_session()
+            if current is None:
+                return user_response
+            current.user = user_response.user
+            manager.save_session(current)
+        manager.notify_all_subscribers(
+            AuthStateChange(AuthChangeEvent.USER_UPDATED, current)
         )
         return user_response
 
