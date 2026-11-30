@@ -1,6 +1,7 @@
 import base64
 import gzip
 import io as stdlib_io
+import math
 from pathlib import Path
 from typing import Any, BinaryIO, cast, override
 
@@ -149,6 +150,7 @@ def upload_of(
     **options: Any,
 ) -> Upload:
     options.setdefault("chunk_size", 4)
+    options.setdefault("retry_delays", (0, 0, 0))
     if use_async:
         bucket = server.async_client().from_("videos")
         return bucket.resumable_upload("folder/clip.bin", file, **options)
@@ -288,6 +290,110 @@ async def test_gives_up_once_the_retries_are_used_up(
     assert caught.value.code == "ServiceUnavailable"
     assert server.methods == ["POST", "PATCH", "HEAD", "HEAD", "HEAD"]
     assert store == {upload.fingerprint: f"{UPLOADS}/u0"}
+
+
+@use_async
+@pytest.mark.parametrize("status", [408, 429, 500, 507])
+async def test_retries_a_status_worth_repeating(
+    server: TusServer, use_async: bool, status: int
+) -> None:
+    server.fail[1] = Response(status, text="failed")
+
+    await run(upload_of(server, use_async))
+
+    assert server.uploads["u0"] == DATA
+    assert server.methods[:3] == ["POST", "PATCH", "HEAD"]
+
+
+@use_async
+async def test_does_not_retry_a_client_error(
+    server: TusServer, use_async: bool
+) -> None:
+    server.fail[1] = Response(403, text="Forbidden")
+
+    with pytest.raises(StorageApiError):
+        await run(upload_of(server, use_async))
+
+    assert server.methods == ["POST", "PATCH"]
+
+
+@use_async
+async def test_retries_apart_from_the_retry_policy_of_the_client(
+    server: TusServer, use_async: bool
+) -> None:
+    server.fail[1] = Response(503, text="Service Unavailable")
+    client = server.async_client() if use_async else server.sync_client()
+    client.executor.retry_policy = RetryPolicy(max_retries=0)
+
+    upload = client.from_("videos").resumable_upload(
+        "clip.bin", DATA, chunk_size=4, retry_delays=(0,)
+    )
+    await run(upload)
+
+    assert server.uploads["u0"] == DATA
+
+
+@use_async
+async def test_does_not_retry_without_retry_delays(
+    server: TusServer, use_async: bool
+) -> None:
+    server.fail[1] = httpx.ConnectError("connection dropped")
+
+    with pytest.raises(SupabaseTransportError):
+        await run(upload_of(server, use_async, retry_delays=()))
+
+    assert server.methods == ["POST", "PATCH"]
+
+
+@use_async
+async def test_gives_up_once_the_retry_timeout_is_reached(
+    server: TusServer, use_async: bool
+) -> None:
+    for index in range(1, 10):
+        server.fail[index] = Response(503, text="Service Unavailable")
+
+    with pytest.raises(StorageApiError):
+        await run(upload_of(server, use_async, retry_delays=(0, 5), retry_timeout=1))
+
+    assert server.methods == ["POST", "PATCH", "HEAD"]
+
+
+@use_async
+async def test_an_accepted_chunk_resets_the_retries(
+    server: TusServer, use_async: bool
+) -> None:
+    server.fail[1] = Response(503, text="Service Unavailable")
+    server.fail[4] = Response(503, text="Service Unavailable")
+
+    await run(upload_of(server, use_async, retry_delays=(0,)))
+
+    assert server.uploads["u0"] == DATA
+    assert server.methods == [
+        "POST",
+        "PATCH",
+        "HEAD",
+        "PATCH",
+        "PATCH",
+        "HEAD",
+        "PATCH",
+        "PATCH",
+    ]
+
+
+@pytest.mark.parametrize(
+    "options",
+    [
+        {"retry_delays": (0, -1)},
+        {"retry_delays": (math.inf,)},
+        {"retry_timeout": -1},
+        {"retry_timeout": math.nan},
+    ],
+)
+def test_rejects_retry_bounds_that_are_not_seconds(
+    server: TusServer, options: dict[str, Any]
+) -> None:
+    with pytest.raises(ValueError, match="non-negative"):
+        upload_of(server, False, **options)
 
 
 @use_async

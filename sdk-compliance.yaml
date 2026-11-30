@@ -1542,7 +1542,7 @@ features:
       - StorageFileApiClient.download_stream
   storage.file_buckets.resumable_upload:
     status: implemented
-    note: "resumable_upload() returns an upload sent with the tus protocol once run() is called. pause() makes run() raise ResumableUploadPausedError and a later run() continues from the server offset; cancel() deletes it on the server. Pass a MutableMapping as store, such as a shelve.Shelf, to continue the same file to the same path from another process."
+    note: "resumable_upload() returns an upload sent with the tus protocol once run() is called. pause() makes run() raise ResumableUploadPausedError and a later run() continues from the server offset; cancel() deletes it on the server. Pass a MutableMapping as store, such as a shelve.Shelf, to continue the same file to the same path from another process. A failed PATCH or HEAD is retried after retry_delays (default 0, 3, 5, 10, 20 s) within retry_timeout (default 120 s), apart from the client's RetryPolicy."
     symbols:
       - StorageFileApiClient.resumable_upload
       - ResumableUpload.run
