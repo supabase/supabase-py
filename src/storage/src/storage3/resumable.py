@@ -216,6 +216,7 @@ class BaseResumableUpload[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
     ) -> None:
         if chunk_size <= 0:
             raise ValueError(f"chunk_size must be positive, not {chunk_size!r}")
+        retry_delays = tuple(retry_delays)
         if not all(math.isfinite(delay) and delay >= 0 for delay in retry_delays):
             raise ValueError(
                 "retry_delays must be non-negative numbers of seconds, "
@@ -240,7 +241,7 @@ class BaseResumableUpload[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
         self._metadata = None if metadata is None else JSONParser.dump_json(metadata)
         self._headers = Headers.from_mapping(headers or {})
         self._chunk_size = chunk_size
-        self._retry_delays = tuple(retry_delays)
+        self._retry_delays = retry_delays
         self._retry_timeout = retry_timeout
         self._store = store
         self._on_progress = on_progress
@@ -640,8 +641,8 @@ class ResumableUpload(BaseResumableUpload[SyncHttpIO]):
         A request that fails in transport or with a status worth repeating is
         retried after the `retry_delays` of the upload, for as long as its
         `retry_timeout` allows, after reading the offset the server holds
-        again. A chunk the server accepts resets both. An upload the server no longer knows, because it expired,
-        starts over.
+        again. A chunk the server accepts resets both. An upload the server
+        no longer knows, because it expired, starts over.
         """
         if self._response is not None:
             return self._response
@@ -703,8 +704,8 @@ class AsyncResumableUpload(BaseResumableUpload[AsyncHttpIO]):
         A request that fails in transport or with a status worth repeating is
         retried after the `retry_delays` of the upload, for as long as its
         `retry_timeout` allows, after reading the offset the server holds
-        again. A chunk the server accepts resets both. An upload the server no longer knows, because it expired,
-        starts over.
+        again. A chunk the server accepts resets both. An upload the server
+        no longer knows, because it expired, starts over.
         """
         if self._response is not None:
             return self._response
