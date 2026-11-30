@@ -11,12 +11,14 @@ from .relation import _check_embedded, _scope_parameters, _select_entries
 from .request_builder import (
     APIResponse,
     PostgrestRequest,
+    _affected_no_row,
     _dry_run,
     _explain,
     _filters_embedded_resource,
     _invalid_response_error,
     _max_affected,
-    _multiple_rows_error,
+    _maybe_single,
+    _maybe_single_row,
     _preferring,
     _raise_for_failure,
     _select_returned,
@@ -423,13 +425,9 @@ def _shaped(rendered: PostgrestRequest, request: TableRequest) -> PostgrestReque
             f"so it cannot be read as {request.shape}"
         )
     match request.shape:
-        case (
-            ResultShape.ROWS
-            | ResultShape.MAYBE_SINGLE
-            | ResultShape.NONE
-            | ResultShape.HEAD
-            | ResultShape.VALUE
-        ):
+        case ResultShape.MAYBE_SINGLE:
+            return _maybe_single(rendered)
+        case ResultShape.ROWS | ResultShape.NONE | ResultShape.HEAD | ResultShape.VALUE:
             return rendered
         case ResultShape.SINGLE:
             return replace(rendered, shape=ResponseShape.SINGLE)
@@ -482,6 +480,12 @@ def _decode(response: Response, request: TableRequest) -> TableResult:
     Raises `APIError` for an answer that `_raise_for_failure` rejects, or
     whose body is not in the shape asked for.
     """
+    if (
+        request.shape is ResultShape.MAYBE_SINGLE
+        and request.operation in _WRITES
+        and _affected_no_row(response)
+    ):
+        return TableResult(data=None, count=None)
     _raise_for_failure(response, dry_run=request.dry_run)
     count = APIResponse._get_count_from_http_request_response(response)
     try:
@@ -512,10 +516,11 @@ def _data(response: Response, request: TableRequest) -> JSON:
         case ResultShape.SINGLE | ResultShape.GEOJSON:
             return parse_object(content)
         case ResultShape.MAYBE_SINGLE:
-            rows = parse_rows(content) if content else []
-            if len(rows) > 1:
-                raise _multiple_rows_error()
-            return rows[0] if rows else None
+            if request.operation in _WRITES:
+                return parse_object(content) if content else None
+            return _maybe_single_row(
+                response, relation=request.operation is not TableOperation.RPC
+            )
         case ResultShape.CSV:
             return content.decode("utf-8")
         case ResultShape.VALUE:

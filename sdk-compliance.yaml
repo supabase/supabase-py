@@ -807,6 +807,8 @@ features:
     supporting_symbols:
       - MaybeSingleRequestBuilder
       - MaybeSingleRequestBuilder.execute
+      - RPCMaybeSingleRequestBuilder
+      - RPCMaybeSingleRequestBuilder.execute
   database.using_modifiers.strip_nulls:
     status: implemented
     symbols:

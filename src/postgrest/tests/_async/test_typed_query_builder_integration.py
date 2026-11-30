@@ -221,7 +221,7 @@ async def test_single_and_maybe_single(client: AsyncPostgrestClient) -> None:
 
     with pytest.raises(APIError) as error:
         await client.select(Books).where(Books.id.lte(2)).maybe_single().execute()
-    assert error.value.code == "406"
+    assert error.value.code == "PGRST116"
 
     with pytest.raises(APIError):
         await client.select(Books).where(Books.id.lte(2)).single().execute()

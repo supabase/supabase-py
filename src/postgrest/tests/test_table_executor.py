@@ -727,7 +727,74 @@ class TestDecodesByShape:
                 books(TableOperation.SELECT, shape=ResultShape.MAYBE_SINGLE),
             )
 
-        assert error.value.code == "406"
+        assert error.value.code == "PGRST116"
+        assert error.value.details == "The result contains 2 rows"
+
+    def test_maybe_single_counts_a_function_by_its_content_range(self) -> None:
+        result = self.execute(
+            Transport(content=b"[1, 2]", headers={"Content-Range": "0-0/*"}),
+            search(shape=ResultShape.MAYBE_SINGLE),
+        )
+
+        assert result.data == [1, 2]
+
+    def test_maybe_single_write_asks_for_an_object(self) -> None:
+        transport = Transport(status=201, content=b'{"id": 1}')
+
+        result = self.execute(
+            transport,
+            books(
+                TableOperation.INSERT,
+                payload=[ROW],
+                returning=True,
+                shape=ResultShape.MAYBE_SINGLE,
+            ),
+        )
+
+        assert result.data == {"id": 1}
+        assert (
+            transport.only_request.headers["Accept"]
+            == "application/vnd.pgrst.object+json"
+        )
+
+    def test_maybe_single_write_that_affects_no_row_is_none(self) -> None:
+        transport = Transport(
+            status=406,
+            content=b'{"code": "PGRST116", "message": "Cannot coerce the result '
+            b'to a single JSON object", "details": "The result contains 0 rows"}',
+        )
+
+        result = self.execute(
+            transport,
+            books(
+                TableOperation.DELETE,
+                filter=Books.id.eq(1),
+                returning=True,
+                shape=ResultShape.MAYBE_SINGLE,
+            ),
+        )
+
+        assert result == TableResult(data=None, count=None)
+
+    def test_maybe_single_write_of_more_than_one_row_raises(self) -> None:
+        transport = Transport(
+            status=406,
+            content=b'{"code": "PGRST116", "message": "Cannot coerce the result '
+            b'to a single JSON object", "details": "The result contains 2 rows"}',
+        )
+
+        with pytest.raises(APIError) as error:
+            self.execute(
+                transport,
+                books(
+                    TableOperation.DELETE,
+                    filter=Books.id.gt(1),
+                    returning=True,
+                    shape=ResultShape.MAYBE_SINGLE,
+                ),
+            )
+
+        assert error.value.details == "The result contains 2 rows"
 
     def test_none_reads_nothing(self) -> None:
         result = self.execute(
