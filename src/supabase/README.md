@@ -305,7 +305,7 @@ class Countries:
 large: list[CountriesRow] = (
     supabase.table(Countries.table)
     .select()
-    .where(Countries.population.gte(100_000_000))
+    .where(Countries.population >= 100_000_000)
     .order(Countries.name)
     .execute()
 )
@@ -341,7 +341,7 @@ async def main() -> None:
         os.environ["SUPABASE_URL"], os.environ["SUPABASE_KEY"]
     ) as client:
         country: CountriesRow = (
-            await client.table(Countries.table).select().where(Countries.id.eq(1)).single().execute()
+            await client.table(Countries.table).select().where(Countries.id == 1).single().execute()
         )
         print(country.name)
 

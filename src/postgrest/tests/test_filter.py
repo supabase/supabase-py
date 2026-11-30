@@ -1,3 +1,5 @@
+import operator
+from collections.abc import Callable
 from datetime import UTC, datetime
 from decimal import Decimal
 from enum import StrEnum
@@ -7,10 +9,12 @@ from typing import Any
 from uuid import UUID
 
 import pytest
+from pydantic import JsonValue
 from supabase_utils.http.io import SyncHttpIO
 
 from postgrest import (
     Column,
+    ColumnExpression,
     Comparison,
     ComputedField,
     Filter,
@@ -41,6 +45,7 @@ class Todos:
     cost = Column[TodoRow, float]("cost")
     is_done = Column[TodoRow, bool]("is_done")
     data = Column[TodoRow, dict[str, Any]]("data")
+    metadata = Column[TodoRow, JsonValue]("metadata")
     mood = Column[TodoRow, Mood]("mood")
     due = NullableColumn[TodoRow, datetime]("due")
     is_urgent = NullableColumn[TodoRow, bool]("is_urgent")
@@ -260,6 +265,103 @@ class TestComparisonOperators:
         assert FilterOperator.IN == Filters.IN
         assert FilterOperator.TEXT_SEARCH == Filters.FTS
         assert FilterOperator.IS_DISTINCT == "isdistinct"
+
+
+class TestPythonOperators:
+    @pytest.mark.parametrize(
+        ("operator", "method"),
+        [
+            (operator.eq, "eq"),
+            (operator.ne, "neq"),
+            (operator.lt, "lt"),
+            (operator.le, "lte"),
+            (operator.gt, "gt"),
+            (operator.ge, "gte"),
+        ],
+    )
+    @pytest.mark.parametrize(
+        "column",
+        [
+            Todos.id,
+            Todos.due,
+            Todos.full_name,
+            Todos.metadata.json_object("n"),
+            Todos.metadata.json_text("n"),
+        ],
+        ids=["column", "nullable column", "computed field", "json", "json text"],
+    )
+    def test_build_the_filter_of_their_method(
+        self,
+        operator: Callable[[Any, Any], Any],
+        method: str,
+        column: ColumnExpression[TodoRow, Any],
+    ) -> None:
+        filter_ = operator(column, 7)
+
+        assert filter_ == getattr(column, method)(7)
+        assert rendered(filter_) == rendered(getattr(column, method)(7))
+
+    def test_render_their_wire_operator(self) -> None:
+        assert rendered(Todos.id == 1) == ["id=eq.1"]
+        assert rendered(Todos.id != 1) == ["id=neq.1"]
+        assert rendered(Todos.id < 1) == ["id=lt.1"]
+        assert rendered(Todos.id <= 1) == ["id=lte.1"]
+        assert rendered(Todos.id > 1) == ["id=gt.1"]
+        assert rendered(Todos.id >= 1) == ["id=gte.1"]
+
+    def test_a_value_on_the_left_reflects_the_operator(self) -> None:
+        assert (1 < Todos.id) == (Todos.id > 1)  # noqa: SIM300
+        assert (1 >= Todos.id) == (Todos.id <= 1)  # noqa: SIM300
+        assert (1 == Todos.id) == (Todos.id == 1)  # noqa: SIM300
+        assert (1 != Todos.id) == (Todos.id != 1)  # noqa: SIM300
+
+    def test_compose_with_and_or_and_not(self) -> None:
+        filter_ = ((Todos.cost < 10) & ~Todos.due.is_null()) | (Todos.name != "x")
+
+        assert rendered(filter_) == ["or=(and(cost.lt.10,due.not.is.null),name.neq.x)"]
+
+    def test_expose_their_comparison(self) -> None:
+        assert (Todos.id >= 3).comparison == Comparison(
+            column=Todos.id, operator=FilterOperator.GTE, value=3, negated=False
+        )
+
+    def test_a_filter_has_no_truth_value(self) -> None:
+        with pytest.raises(TypeError, match="no truth value"):
+            bool(Todos.id == 1)
+        with pytest.raises(TypeError, match="no truth value"):
+            _ = Todos.id.eq(1) and Todos.id.eq(2)
+        with pytest.raises(TypeError, match="no truth value"):
+            _ = 0 < Todos.id < 5
+
+    def test_comparing_expressions_tells_whether_they_are_the_same(self) -> None:
+        assert (Todos.id == Column("id")) is True
+        assert (Todos.id != Column("id")) is False
+        assert (Todos.id == Todos.name) is False
+        assert (Todos.id != Todos.name) is True
+        assert (Todos.metadata.json_text("n") == Todos.metadata.json_text("n")) is True
+        assert (
+            Todos.metadata.json_text("n") == Todos.metadata.json_object("n")
+        ) is False
+
+    def test_comparing_with_a_derived_expression_or_an_ordering_is_no_filter(
+        self,
+    ) -> None:
+        assert (Todos.id == Todos.id.sum()) is False
+        assert (Todos.id != Todos.id.sum()) is True
+        assert (Todos.id == Todos.id.asc()) is False
+        assert (Todos.id.asc() != Todos.id) is True
+
+    def test_expressions_keep_working_in_collections(self) -> None:
+        columns = [Todos.id, Todos.due, Todos.metadata.json_text("n")]
+
+        assert Column("id") in columns
+        assert Todos.metadata.json_text("n") in columns
+        assert Todos.name not in columns
+        assert columns.index(Todos.due) == 1
+        assert {Todos.id: "id", Todos.full_name: "full_name"}[
+            ComputedField("full_name")
+        ] == "full_name"
+        assert len({Todos.id, Column[TodoRow, int]("id"), Todos.name}) == 2
 
 
 class TestIn:
