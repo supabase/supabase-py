@@ -253,6 +253,53 @@ assert_type(
 assert_type(sync_client.select(Books.id.count()).single().execute(), tuple[int | None])
 sync_client.select(Books.id.sum(), Authors.id.sum())  # error:
 
+assert_type(
+    sync_client.select(Books.id).scalars(),
+    TypedFilterBuilder[TableExecutor, BooksRow, list[int]],
+)
+assert_type(sync_client.select(Books.id).scalars().execute(), list[int])
+assert_type(
+    sync_client.select(Books.published_on).scalars().execute(), list[date | None]
+)
+assert_type(
+    sync_client.select(Books.rating.sum()).scalars().single().execute(), float | None
+)
+assert_type(sync_client.select(Books.id).scalars().maybe_single().execute(), int | None)
+assert_type(
+    sync_client.select(Books.title)
+    .scalars()
+    .where(Books.id > 1)
+    .order(Books.title)
+    .limit(10)
+    .execute(),
+    list[str],
+)
+assert_type(
+    sync_client.select(Books.id).where(Books.id > 1).scalars().execute(), list[int]
+)
+assert_type(
+    sync_client.select(Books.id).scalars().count().execute(),
+    CountedResponse[list[int]],
+)
+assert_type(
+    sync_client.insert(Books)
+    .values({"title": "x"})
+    .returning(Books.id)
+    .scalars()
+    .execute(),
+    list[int],
+)
+assert_type(
+    sync_client.delete(Books).all().returning(Books.id).scalars().single().execute(),
+    int,
+)
+sync_client.select(Books.id, Books.title).scalars()  # error:
+sync_client.select(Books).scalars()  # error:
+sync_client.select(Books.id).single().scalars()  # error:
+sync_client.select(Books.id).scalars().scalars()  # error:
+sync_client.insert(Books).values({"title": "x"}).scalars()  # error:
+sync_client.insert(Books).values({"title": "x"}).returning().scalars()  # error:
+
 assert_type(sync_client.insert(Books).values({"title": "x"}).execute(), None)
 assert_type(
     sync_client.insert(Books)
@@ -381,4 +428,5 @@ async def main() -> None:
         await async_client.select(Books.id, Books.title).execute(),
         list[tuple[int, str]],
     )
+    assert_type(await async_client.select(Books.id).scalars().execute(), list[int])
     await sync_client.select(Books).execute()  # error:

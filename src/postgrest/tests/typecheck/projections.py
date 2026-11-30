@@ -98,6 +98,7 @@ assert_type(sync_client.select(BookCard).count().head().execute(), int)
 for card in sync_client.select(BookCard).execute():
     assert_type(card.author.name, str)
 
+sync_client.select(BookCard).scalars()  # error:
 sync_client.select(NotAModel)  # error:
 sync_client.select(Untabled)  # error:
 sync_client.select(BookCard, Books.id)  # error:

@@ -419,6 +419,74 @@ class TestShapes:
         builder, _ = books(TableResult(data=None))
         assert builder.select(Books).maybe_single().execute() is None
 
+    def test_scalars_resolves_to_the_values(self) -> None:
+        builder, executor = books(TableResult(data=[{"id": 1}, {"id": 2}]))
+
+        ids = builder.select(Books.id).scalars().where(Books.id > 0).execute()
+
+        assert executor.only_request == request(
+            TableOperation.SELECT, columns=(Books.id,), filter=Books.id > 0
+        )
+        assert ids == [1, 2]
+
+    def test_scalars_only_changes_the_decoding(self) -> None:
+        query = books()[0].select(Books.title).where(Books.id > 0).order(Books.title)
+
+        assert query.scalars().request == query.request
+
+    def test_scalars_composes_with_single_and_count(self) -> None:
+        builder, executor = books(TableResult(data={"pages.sum()": 886}, count=1))
+
+        response = (
+            builder.select(Books.pages.sum()).scalars().single().count().execute()
+        )
+
+        assert executor.only_request.shape is ResultShape.SINGLE
+        assert response == CountedResponse(886, 1)
+
+    def test_scalars_after_maybe_single_resolves_to_none(self) -> None:
+        builder, _ = books(TableResult(data=None))
+
+        assert builder.select(Books.id).scalars().maybe_single().execute() is None
+
+    def test_scalars_after_returning(self) -> None:
+        builder, executor = books(TableResult(data=[{"id": 9}]))
+
+        ids = (
+            builder.insert(Books)
+            .values({"title": "x"})
+            .returning(Books.id)
+            .scalars()
+            .execute()
+        )
+
+        assert executor.only_request.returning is True
+        assert ids == [9]
+
+    def test_scalars_reads_an_embed(self) -> None:
+        builder = RecordingClient(TableResult(data=[{"novels(count)": [{"count": 3}]}]))
+
+        counts = builder.select(Authors.novels.count()).scalars().execute()
+
+        assert counts == [3]
+
+    def test_scalars_rejects_what_does_not_read_one_entry(self) -> None:
+        client, executor = books()
+        queries: list[TypedTransformBuilder[TableExecutor, Any, Any]] = [
+            client.select(Books),
+            client.select(BookCard),
+            client.select(Books.id, Books.title),
+            client.select(Books.id).single(),
+            client.select(Books.id).scalars(),
+            client.insert(Books).values({"title": "x"}),
+            client.insert(Books).values({"title": "x"}).returning(),
+        ]
+
+        for query in queries:
+            with pytest.raises(TypeError, match="scalars\\(\\) applies to"):
+                query.scalars()
+        assert executor.requests == []
+
     def test_count_adds_the_count_to_the_data(self) -> None:
         builder, executor = books()
 

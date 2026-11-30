@@ -164,6 +164,29 @@ async def test_a_cast_reads_as_its_value_type(client: AsyncPostgrestClient) -> N
     assert rows == [(412, "412")]
 
 
+async def test_scalars_reads_the_values(client: AsyncPostgrestClient) -> None:
+    ids = (
+        await client.select(Books.id)
+        .scalars()
+        .where(Books.id <= 2)
+        .order(Books.id)
+        .execute()
+    )
+    total = await client.select(Books.pages.sum()).scalars().single().execute()
+    new_ids = (
+        await client.insert(Books)
+        .values([{"title": "D"}, {"title": "E"}])
+        .returning(Books.id)
+        .scalars()
+        .execute()
+    )
+
+    assert ids == [1, 2]
+    assert total == 683
+    assert len(new_ids) == 2
+    assert all(book_id >= 100 for book_id in new_ids)
+
+
 async def test_aggregates(client: AsyncPostgrestClient) -> None:
     row = (
         await client.select(
