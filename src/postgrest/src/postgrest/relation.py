@@ -109,8 +109,9 @@ class Relation(Generic[Row, Target]):
     _owner: type | None = field(default=None, init=False, compare=False, repr=False)
 
     def __set_name__(self, owner: type, name: str) -> None:
-        object.__setattr__(self, "_attribute", name)
-        object.__setattr__(self, "_owner", owner)
+        if self._owner is None:
+            object.__setattr__(self, "_attribute", name)
+            object.__setattr__(self, "_owner", owner)
 
     @property
     def response_key(self) -> str:

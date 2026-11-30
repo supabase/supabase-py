@@ -272,6 +272,11 @@ class SupabaseClient[
         The typed queries of a `Table` subclass start from `select`,
         `insert`, `update` and `delete` instead.
         """
+        if not isinstance(table_name, str):
+            raise TypeError(
+                "table() takes the name of a table; query a Table subclass with "
+                "select(), insert(), update() or delete()"
+            )
         return self.from_(table_name)
 
     @overload

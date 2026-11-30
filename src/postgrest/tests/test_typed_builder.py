@@ -92,6 +92,11 @@ class BookCard(Projection[Books]):
     title: str
 
 
+class AuthorName(Projection[Authors]):
+    id: int
+    title: str
+
+
 class Untabled[T: Table[Any, Any, Any]](Projection[T]):
     id: int
 
@@ -119,6 +124,14 @@ class TestClient:
         assert query.request == request(TableOperation.SELECT)
         assert isinstance(query.executor, HttpTableExecutor)
         assert query.executor.client is sync_client
+
+    def test_table_rejects_a_table_subclass(
+        self, sync_client: SyncPostgrestClient
+    ) -> None:
+        table: Any = Books
+
+        with pytest.raises(TypeError, match="select\\(\\), insert\\(\\)"):
+            sync_client.table(table)
 
     def test_writes_run_over_the_http_executor(
         self, sync_client: SyncPostgrestClient
@@ -807,6 +820,13 @@ class TestWrites:
             columns=(Books.id, Books.title),
         )
         assert cards == [BookCard(id=1, title="x")]
+
+    def test_returning_rejects_a_projection_of_another_table(self) -> None:
+        builder, _ = books()
+        model: Any = AuthorName
+
+        with pytest.raises(TypeError, match="AuthorName projects another table"):
+            builder.delete(Books).all().returning(model)
 
     def test_returning_rejects_what_is_no_entry(self) -> None:
         builder, _ = books()

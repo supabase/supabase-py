@@ -3,7 +3,7 @@ from __future__ import annotations
 import types
 import typing
 from collections.abc import Iterable, Mapping
-from dataclasses import KW_ONLY, dataclass
+from dataclasses import KW_ONLY, dataclass, is_dataclass, replace
 from functools import cache
 from typing import (
     TYPE_CHECKING,
@@ -22,6 +22,7 @@ from pydantic import BaseModel, TypeAdapter
 from typing_extensions import TypeVar
 
 from .column_expression import Column, ComputedField
+from .filter import ColumnExpression
 from .relation import Relation
 from .utils import _row_payload, _rows_payload
 
@@ -210,6 +211,7 @@ class Table(Generic[Row, Insert, Update]):
         super().__init_subclass__(**kwargs)
         if "__tablename__" not in cls.__dict__:
             return
+        _own_inherited_members(cls)
         row_type, insert_type, update_type = _type_arguments(cls)
         definition = TableDefinition[Any, Any, Any](
             cls.__tablename__,
@@ -266,6 +268,25 @@ class Projection[T: Table[Any, Any, Any]](BaseModel):
     @classmethod
     def _projected_model(cls) -> type[Self]:
         return cls
+
+
+def _own_inherited_members(cls: type[Table[Any, Any, Any]]) -> None:
+    """Gives `cls` its own copy of every column and relation it inherits from
+    a base that is not a table, so the copy belongs to `cls` and a `select()`
+    of it reads the table of `cls`."""
+    for base in cls.__mro__[1:]:
+        if not issubclass(base, Table) or "__tablename__" in base.__dict__:
+            continue
+        for name, member in base.__dict__.items():
+            if (
+                name in cls.__dict__
+                or not isinstance(member, (ColumnExpression, Relation))
+                or not is_dataclass(member)
+            ):
+                continue
+            copy = replace(member)
+            copy.__set_name__(cls, name)
+            type.__setattr__(cls, name, copy)
 
 
 def _projection_table(model: type[Projection[Any]]) -> type[Table[Any, Any, Any]]:

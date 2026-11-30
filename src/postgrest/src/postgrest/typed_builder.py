@@ -301,10 +301,22 @@ class TypedTransformBuilder[Executor: (TableExecutor, AsyncTableExecutor), Row, 
         Raises:
             ValueError: For two embeds of the same relation.
             TypeError: For an entry that is neither a `Projection` nor an
-                entry of a `select()` list, and for a model that does not
-                match the table, see `Projection`.
+                entry of a `select()` list, for a `Projection` of another
+                table, and for a model that does not match the table, see
+                `Projection`.
         """
         table = self.request.table
+        match entries:
+            case (type() as model,) if (
+                issubclass(model, Projection)
+                and self.request.operation is not TableOperation.RPC
+                and _projection_table(model).__table__ != table
+            ):
+                raise TypeError(
+                    f"{model.__name__} projects another table than {table.name}"
+                )
+            case _:
+                pass
         columns, convert = _returned(table, entries)
         request = replace(
             self.request, columns=columns, shape=ResultShape.ROWS, returning=True
@@ -888,20 +900,20 @@ def _table_of(entries: tuple[Selectable[Any], ...]) -> TableDefinition[Any, Any,
     when entries are declared on different ones: PostgREST reads one table
     and embeds the rows of related ones through relations.
     """
-    owners = {entry._table for entry in entries} - {None}
+    owners = {entry._table for entry in entries if entry._table is not None}
     if not owners:
         raise TypeError(
             "select() needs a column declared on a Table subclass to know the "
             "table to read"
         )
     if len(owners) > 1:
-        names = ", ".join(sorted(owner.__name__ for owner in owners if owner))
+        names = ", ".join(sorted(owner.__name__ for owner in owners))
         raise TypeError(
             f"select() reads one table, not {names}; embed the rows of a "
             "related table through a relation of the table instead"
         )
     (owner,) = owners
-    if owner is None or not issubclass(owner, Table):
+    if not issubclass(owner, Table):
         raise TypeError(f"select() needs columns of a Table subclass, not {owner!r}")
     definition: TableDefinition[Any, Any, Any] = owner.__table__
     return definition

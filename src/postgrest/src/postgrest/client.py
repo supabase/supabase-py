@@ -130,6 +130,11 @@ class PostgrestClient[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
         The typed queries of a `Table` subclass start from `select`,
         `insert`, `update` and `delete` instead.
         """
+        if not isinstance(table, str):
+            raise TypeError(
+                "table() takes the name of a table; query a Table subclass with "
+                "select(), insert(), update() or delete()"
+            )
         return self.from_(table)
 
     @overload

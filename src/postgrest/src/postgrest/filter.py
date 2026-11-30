@@ -402,7 +402,8 @@ class ColumnExpression(Expression[Row, Value], Ordering[Row], ABC, Generic[Row, 
         return _Ordering(self.order_key, nulls="nullslast")
 
     def __set_name__(self, owner: type, name: str) -> None:
-        object.__setattr__(self, "_owner", owner)
+        if "_owner" not in self.__dict__:
+            object.__setattr__(self, "_owner", owner)
 
     @property
     @override

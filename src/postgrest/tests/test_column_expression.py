@@ -1,5 +1,6 @@
 from dataclasses import FrozenInstanceError
 from datetime import datetime
+from typing import Any
 
 import pytest
 from pydantic import JsonValue
@@ -10,6 +11,7 @@ from postgrest import (
     ComputedField,
     DerivedExpression,
     NullableColumn,
+    Table,
 )
 
 
@@ -63,6 +65,29 @@ def test_the_declaring_class_leaves_equality_and_hashing_alone() -> None:
     assert Other.id == Todos.id
     assert hash(Other.id) == hash(Todos.id)
     assert repr(Other.id) == repr(Column("id"))
+
+
+def test_a_column_keeps_the_first_class_that_declares_it() -> None:
+    class First:
+        id = Column[TodoRow, int]("id")
+
+    class Second:
+        id = First.id
+
+    assert Second.id._table is First
+
+
+def test_a_table_owns_the_columns_it_inherits_from_a_base() -> None:
+    class Audited(Table[Any, Any, Any]):
+        created_at = Column[Any, datetime]("created_at")
+
+    class Notes(Audited, Table[TodoRow, Any, Any]):
+        __tablename__ = "notes"
+        id = Column[TodoRow, int]("id")
+
+    assert Notes.created_at._table is Notes
+    assert Audited.created_at._table is Audited
+    assert Notes.created_at == Audited.created_at
 
 
 def test_a_column_is_frozen() -> None:
