@@ -1,11 +1,12 @@
 from types import SimpleNamespace
+from typing import Any
 
 import pytest
 from httpx import AsyncClient, Client, ConnectError, MockTransport, Request, Response
 from supabase_utils.http import io, retry
 from supabase_utils.http.adapters.httpx import AsyncHttpxSession, HttpxSession
 from supabase_utils.http.errors import SupabaseTransportError
-from supabase_utils.http.retry import DatabaseRetry
+from supabase_utils.http.retry import DatabaseRetry, RetryPolicy
 
 from postgrest import APIError, AsyncPostgrestClient, SyncPostgrestClient
 
@@ -175,3 +176,12 @@ async def test_async_client_retries(monkeypatch: pytest.MonkeyPatch) -> None:
         await client.from_("users").select("*").retry(True).execute()
     assert retry_counts(seen) == [None, "1"]
     assert sleeps == [1]
+
+
+@pytest.mark.parametrize("enabled", [None, RetryPolicy(max_retries=0)])
+def test_the_switch_must_be_a_bool(enabled: Any) -> None:
+    with pytest.raises(TypeError, match="retry must be True or False"):
+        sync_client(flaky_transport([], 0), retry=enabled)
+    query = sync_client(flaky_transport([], 0)).from_("users").select("*")
+    with pytest.raises(TypeError, match="retry must be True or False"):
+        query.retry(enabled)

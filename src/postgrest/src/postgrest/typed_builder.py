@@ -5,6 +5,7 @@ from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING, Any, Literal, Never, Protocol, Self, overload
 
 from pydantic import BaseModel, TypeAdapter
+from supabase_utils.http.retry import validate_retry_switch
 from supabase_utils.types import JSON
 
 from ._projection import _Projection, _projection
@@ -99,6 +100,7 @@ class TypedBuilder[Executor: (TableExecutor, AsyncTableExecutor), T]:
         """Switch retries on or off for this query, overriding the `retry` of
         the client. Only a GET or HEAD request is ever retried, since a write
         could take effect twice."""
+        validate_retry_switch(enabled)
         return self._with_options(retry=enabled)
 
     def request_timeout(self, seconds: float) -> Self:

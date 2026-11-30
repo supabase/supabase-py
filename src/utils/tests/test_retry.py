@@ -383,6 +383,18 @@ def test_database_retry_of_a_request_overrides_the_client() -> None:
     assert disabled.for_request(make_request("GET", retry=True)) is disabled
 
 
+def test_database_takes_only_true_on_a_request_as_on() -> None:
+    request = make_request("GET", retry=RetryPolicy(max_retries=0))
+    assert DatabaseRetry().for_request(request) is None
+    assert StorageRetry().for_request(request) is None
+
+
+@pytest.mark.parametrize("enabled", [None, 1, RetryPolicy()])
+def test_database_switch_must_be_a_bool(enabled: Any) -> None:
+    with pytest.raises(TypeError, match="retry must be True or False"):
+        DatabaseRetry(enabled=enabled)
+
+
 @pytest.mark.usefixtures("upper_bound")
 def test_database_backs_off_with_full_jitter_from_one_second() -> None:
     rule = DatabaseRetry()

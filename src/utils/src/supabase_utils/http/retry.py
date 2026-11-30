@@ -290,6 +290,11 @@ def _retry_rule_for(request: Request, rule: RetryRule) -> RetryRule | None:
     return rule.for_request(request)
 
 
+def validate_retry_switch(enabled: bool) -> None:
+    if not isinstance(enabled, bool):
+        raise TypeError(f"retry must be True or False, not {enabled!r}")
+
+
 def validate_max_attempts(max_attempts: int) -> None:
     if not (
         isinstance(max_attempts, int)
@@ -364,9 +369,9 @@ class DatabaseRetry(_FixedRetry):
     other status is the answer of the database.
 
     `enabled` switches retries on or off for every request of the client, and
-    the `retry` of a request overrides it for that request. A request that is
-    not a GET or HEAD request is never retried, since a write could take
-    effect twice.
+    the `retry` of a request overrides it for that request, where only True
+    switches them on. A request that is not a GET or HEAD request is never
+    retried, since a write could take effect twice.
     """
 
     enabled: bool = True
@@ -375,12 +380,15 @@ class DatabaseRetry(_FixedRetry):
     _MAX_DELAY: ClassVar[float] = 30.0
     _STATUSES: ClassVar[frozenset[int]] = frozenset({503, 520})
 
+    def __post_init__(self) -> None:
+        validate_retry_switch(self.enabled)
+
     @property
     def max_retries(self) -> int:
         return 3
 
     def for_request(self, request: Request) -> DatabaseRetry | None:
-        enabled = self.enabled if request.retry is None else bool(request.retry)
+        enabled = self.enabled if request.retry is None else request.retry is True
         return self if enabled and request.method in _READ_METHODS else None
 
 

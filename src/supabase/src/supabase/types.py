@@ -13,7 +13,11 @@ from realtime.types import (
 from supabase_auth import AsyncSupportedStorage, AuthFlowType, SyncSupportedStorage
 from supabase_auth.constants import STORAGE_KEY
 from supabase_utils.http.request import validate_request_timeout
-from supabase_utils.http.retry import RetryPolicy, validate_max_attempts
+from supabase_utils.http.retry import (
+    RetryPolicy,
+    validate_max_attempts,
+    validate_retry_switch,
+)
 
 
 @dataclass(frozen=True)
@@ -65,6 +69,10 @@ class PostgrestClientOptions(_ServiceClientOptions):
 
     retry: bool = True
     """Whether GET and HEAD requests are sent up to three more times after a network error or a 503 or 520 response. A write is never retried, since it could take effect twice."""
+
+    def __post_init__(self) -> None:
+        super().__post_init__()
+        validate_retry_switch(self.retry)
 
 
 @dataclass(frozen=True, kw_only=True)

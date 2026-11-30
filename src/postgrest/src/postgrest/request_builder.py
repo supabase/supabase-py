@@ -31,6 +31,7 @@ from supabase_utils.http.request import (
     Response,
     validate_request_timeout,
 )
+from supabase_utils.http.retry import validate_retry_switch
 from supabase_utils.types import JSON
 from yarl import URL
 
@@ -1074,6 +1075,7 @@ class BaseRequestClient[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
         """Switch retries on or off for this query, overriding the `retry` of
         the client. Only a GET or HEAD request is ever retried, since a write
         could take effect twice."""
+        validate_retry_switch(enabled)
         return replace(self, request=replace(self.request, retry=enabled))
 
     def dry_run(self) -> Self:

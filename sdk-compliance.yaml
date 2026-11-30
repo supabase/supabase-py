@@ -893,7 +893,7 @@ features:
 
   database.configuration.auto_retry:
     status: implemented
-    note: "retry (a bool, True by default) on the PostgREST client constructors and on PostgrestClientOptions switches retries on or off. retry() on a query overrides it for that query, in either direction. Only GET and HEAD requests are retried, whatever the switch, up to three times after a network error or a 503 or 520 response. The wait is the Retry-After of the response up to 30 seconds, a longer one ends the retries, and otherwise a random duration from 0 to min(30 s, 1 s * 2^(n-1)). The n-th retry sends X-Retry-Count: n. Nothing else is configurable."
+    note: "retry (a bool, True by default) on the PostgREST client constructors and on PostgrestClientOptions switches retries on or off. retry() on a query overrides it for that query, in either direction. Only GET and HEAD requests are retried, whatever the switch, up to three times after a network error or a 503 or 520 response. The wait is the Retry-After of the response up to 30 seconds, a longer one ends the retries, and otherwise a random duration from 0 to min(30 seconds, 1 second * 2^(n-1)). The n-th retry sends X-Retry-Count: n. Nothing else is configurable."
     symbols:
       - BaseRequestClient.retry
       - AsyncPostgrestClient
@@ -903,6 +903,7 @@ features:
       - DatabaseRetry
       - DatabaseRetry.max_retries
       - DatabaseRetry.for_request
+      - validate_retry_switch
       - PostgrestClientOptions
       - AsyncClient
       - Client
@@ -1692,7 +1693,7 @@ features:
 
   storage.configuration.auto_retry:
     status: implemented
-    note: "max_attempts (an int, 3 by default, the first attempt included, 1 turns retries off) on the storage client constructors and on StorageClientOptions. Only requests that read are retried: GET and HEAD, and the POST of list(), which lists the objects of a bucket. The statuses are 408, 429, 500, 502, 503, 504 and Cloudflare 52x, and a 429 only with a usable Retry-After. The wait is the Retry-After of the response up to 20 seconds, a longer one ends the retries, and otherwise a random duration from 0 to min(20 s, 500 ms * 2^(n-1)). A resumable upload retries with the RetryPolicy of its own, not max_attempts. Nothing else is configurable."
+    note: "max_attempts (an int, 3 by default, the first attempt included, 1 turns retries off) on the storage client constructors and on StorageClientOptions. Only requests that read are retried: GET and HEAD, and the POST of list(), which lists the objects of a bucket. The statuses are 408, 429, 500, 502, 503, 504 and Cloudflare 52x, and a 429 only with a usable Retry-After. The wait is the Retry-After of the response up to 20 seconds, a longer one ends the retries, and otherwise a random duration from 0 to min(20 seconds, 500 milliseconds * 2^(n-1)). A resumable upload retries with the RetryPolicy of its own, not max_attempts. Nothing else is configurable."
     symbols:
       - AsyncStorageClient
       - SyncStorageClient
