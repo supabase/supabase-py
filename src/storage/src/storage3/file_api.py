@@ -269,7 +269,7 @@ class _HeadersSource(Protocol):
     def default_headers(self) -> Headers: ...
 
 
-@dataclass
+@dataclass(frozen=True)
 class StorageFileApiClient[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
     """Functions needed to access the file API."""
 

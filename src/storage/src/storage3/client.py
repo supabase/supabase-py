@@ -144,6 +144,9 @@ class StorageClient[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
 
         Returns:
             The bucket.
+
+        Raises:
+            ValueError: If `id` is empty, `.`, `..` or contains a `/`.
         """
         response = yield EmptyRequest(
             method="GET",
@@ -223,6 +226,9 @@ class StorageClient[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
 
         Returns:
             The message the server answers with.
+
+        Raises:
+            ValueError: If `id` is empty, `.`, `..` or contains a `/`.
         """
         body = CreateOrUpdateBucketBody(
             id=id,
@@ -249,6 +255,9 @@ class StorageClient[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
 
         Returns:
             The message the server answers with.
+
+        Raises:
+            ValueError: If `id` is empty, `.`, `..` or contains a `/`.
         """
         response = yield EmptyRequest(
             method="POST",
@@ -267,6 +276,9 @@ class StorageClient[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
 
         Returns:
             The message the server answers with.
+
+        Raises:
+            ValueError: If `id` is empty, `.`, `..` or contains a `/`.
         """
         response = yield EmptyRequest(
             method="DELETE",
@@ -287,6 +299,7 @@ class StorageClient[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
             The rules of the policy, or an empty list when the bucket has none.
 
         Raises:
+            ValueError: If `id` is empty, `.`, `..` or contains a `/`.
             StorageApiError: If lifecycle policies are not enabled on the storage
                 service, the bucket is not a standard bucket, or the caller is not
                 authorized.
@@ -319,6 +332,9 @@ class StorageClient[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
         Returns:
             The stored rules, with the identifiers Storage generated for the
             rules that had none.
+
+        Raises:
+            ValueError: If `id` is empty, `.`, `..` or contains a `/`.
         """
         response = yield JSONRequest(
             method="PUT",
@@ -337,6 +353,9 @@ class StorageClient[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
 
         Returns:
             The message the server answers with.
+
+        Raises:
+            ValueError: If `id` is empty, `.`, `..` or contains a `/`.
         """
         response = yield EmptyRequest(
             method="DELETE",
