@@ -550,7 +550,7 @@ class BaseResumableUpload[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
                 failing_since = None
             else:
                 offset = _upload_offset(response)
-                if request.method == "PATCH":
+                if request.method == "PATCH" or offset > self._offset:
                     retries = 0
                     failing_since = None
                 if offset >= self.size:

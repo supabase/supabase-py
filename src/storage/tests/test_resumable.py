@@ -52,19 +52,27 @@ class Unseekable(stdlib_io.RawIOBase):
 
 class TusServer:
     """A tus endpoint holding uploads in memory. `fail` maps the index of a
-    request to the response or exception it gets instead."""
+    request to the response or exception it gets instead, and `drop` holds
+    the indexes of the requests it handles but whose response is lost."""
 
     def __init__(self) -> None:
         self.requests: list[Request] = []
         self.uploads: dict[str, bytearray] = {}
         self.lengths: dict[str, int] = {}
         self.fail: dict[int, Response | Exception] = {}
+        self.drop: set[int] = set()
 
     @property
     def methods(self) -> list[str]:
         return [request.method for request in self.requests]
 
     def __call__(self, request: Request) -> Response:
+        response = self.respond(request)
+        if len(self.requests) - 1 in self.drop:
+            raise httpx.ReadError("response lost")
+        return response
+
+    def respond(self, request: Request) -> Response:
         self.requests.append(request)
         body = request.read()
         failure = self.fail.get(len(self.requests) - 1)
@@ -404,6 +412,21 @@ async def test_retries_a_patch_with_a_policy_that_does_not_list_it(
 
     assert server.uploads["u0"] == DATA
     assert server.methods[:3] == ["POST", "PATCH", "HEAD"]
+
+
+@use_async
+async def test_a_head_that_confirms_a_lost_chunk_resets_the_retries(
+    server: TusServer, use_async: bool
+) -> None:
+    server.drop.add(1)
+    server.fail[3] = Response(503, text="Service Unavailable")
+
+    await run(
+        upload_of(server, use_async, retry=replace(UPLOAD_NO_WAIT, max_retries=1))
+    )
+
+    assert server.uploads["u0"] == DATA
+    assert server.methods[:5] == ["POST", "PATCH", "HEAD", "PATCH", "HEAD"]
 
 
 @use_async
