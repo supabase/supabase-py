@@ -163,7 +163,7 @@ class Relation(Generic[Row, Target]):
 
             client.table(Books.table).select_only(
                 [Books.title, Books.author.select()]
-            ).where(Books.author.is_null() | Books.title.eq("Dune"))
+            ).where(Books.author.is_null() | (Books.title == "Dune"))
 
         Negate it for the rows with one, which is what `requiring()` does as
         well, but unlike `requiring()` it composes with `|`. A filter of the

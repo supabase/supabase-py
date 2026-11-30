@@ -4,7 +4,7 @@ import hashlib
 import re
 from abc import ABC, abstractmethod
 from collections.abc import Callable, Iterable, Mapping
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, fields, is_dataclass, replace
 from enum import StrEnum
 from functools import lru_cache
 from typing import (
@@ -12,6 +12,7 @@ from typing import (
     Any,
     Generic,
     Literal,
+    NoReturn,
     assert_never,
     overload,
     override,
@@ -318,12 +319,32 @@ class ColumnExpression(Expression[Row, Value], Ordering[Row], ABC, Generic[Row, 
     `Books.id.eq("seven")` is a type error. Both default to `Any`, so
     `Column("deleted_at")` works without generated code.
 
+    Python's comparison operators build filters too, as `eq()`, `neq()`,
+    `lt()`, `lte()`, `gt()` and `gte()` do:
+
+        .where((Books.price < 10) & (Books.title != "Dune"))
+
+    The operand is typed as for the methods. A type checker types a
+    mismatched `==` or `!=`, `Books.id == "seven"`, as Python's own `bool`,
+    which `where()` and `&` reject, though at runtime it is a filter.
+
+    `&`, `|` and `~` bind tighter than comparisons, so each comparison
+    combined with them needs its parentheses. Comparing an expression with
+    another expression, an embed, an ordering or a filter is no filter: it
+    tells whether the two are the same, so columns keep working in sets, as
+    dictionary keys and in `in` checks, as long as the collection holds no
+    plain values, which `==` turns into filters. `NULL` has no operator form:
+    `== None` sends `eq.null`, which is no `IS NULL` test, so use
+    `is_null()`.
+
     The operators of one kind of value exist on that kind only: `like()` on a
     `str` expression, `contains()` on a `list`, a `Range` or a `JsonValue`
     one, `range_lt()` on a `Range` one, `json_text()` on a `JsonValue` one.
-    Operators are methods, not Python's
-    comparison operators, so a column keeps its equality and hash. There is
-    no `not_in()` or `is_not_null()`: negate the filter with `~` instead.
+    They have no operator form. There is no `not_in()` or `is_not_null()`:
+    negate the filter with `~` instead.
+
+    A subclass that is a dataclass needs `eq=False`, so the dataclass keeps
+    these operators instead of generating its own `__eq__`.
     """
 
     @property
@@ -366,6 +387,76 @@ class ColumnExpression(Expression[Row, Value], Ordering[Row], ABC, Generic[Row, 
         self, operator: FilterOperator, value: object, *, token: str | None = None
     ) -> Filter[Row]:
         return Filter(_Comparison(self, operator, value, token or operator.value))
+
+    def _identity(self) -> tuple[object, ...]:
+        """What two equal expressions share: their type and their fields."""
+        if is_dataclass(self):
+            return (type(self), *(getattr(self, field.name) for field in fields(self)))
+        return (type(self), id(self))
+
+    def __hash__(self) -> int:
+        return hash(self._identity())
+
+    @overload
+    # pyrefly: ignore[bad-override]
+    def __eq__(self, value: _NotAnOperand) -> bool: ...
+    @overload
+    def __eq__(self, value: Value) -> Filter[Row]: ...
+    def __eq__(self, value: object) -> Filter[Row] | bool:
+        """Only rows where this expression equals `value`, as `eq()`.
+
+        Compared with an expression, an embed, an ordering or a filter, this
+        is no filter but whether the two are the same expression.
+        """
+        if isinstance(value, ColumnExpression):
+            return self._identity() == value._identity()
+        if isinstance(value, _NOT_AN_OPERAND):
+            return False
+        return self.eq(value)  # pyrefly: ignore[bad-argument-type]
+
+    @overload
+    # pyrefly: ignore[bad-override]
+    def __ne__(self, value: _NotAnOperand) -> bool: ...
+    @overload
+    def __ne__(self, value: Value) -> Filter[Row]: ...
+    def __ne__(self, value: object) -> Filter[Row] | bool:
+        """Only rows where this expression does not equal `value`, as `neq()`.
+
+        Compared with an expression, an embed, an ordering or a filter, this
+        is no filter but whether the two are different expressions.
+        """
+        if isinstance(value, ColumnExpression):
+            return self._identity() != value._identity()
+        if isinstance(value, _NOT_AN_OPERAND):
+            return True
+        return self.neq(value)  # pyrefly: ignore[bad-argument-type]
+
+    def __lt__(self, value: Value) -> Filter[Row]:
+        """Only rows where this expression is less than `value`, as `lt()`."""
+        if isinstance(value, _NOT_AN_OPERAND):
+            return NotImplemented
+        return self.lt(value)
+
+    def __le__(self, value: Value) -> Filter[Row]:
+        """Only rows where this expression is less than or equal to `value`,
+        as `lte()`."""
+        if isinstance(value, _NOT_AN_OPERAND):
+            return NotImplemented
+        return self.lte(value)
+
+    def __gt__(self, value: Value) -> Filter[Row]:
+        """Only rows where this expression is greater than `value`, as
+        `gt()`."""
+        if isinstance(value, _NOT_AN_OPERAND):
+            return NotImplemented
+        return self.gt(value)
+
+    def __ge__(self, value: Value) -> Filter[Row]:
+        """Only rows where this expression is greater than or equal to
+        `value`, as `gte()`."""
+        if isinstance(value, _NOT_AN_OPERAND):
+            return NotImplemented
+        return self.gte(value)
 
     def eq(self, value: Value) -> Filter[Row]:
         """Only rows where this expression equals `value`.
@@ -668,7 +759,7 @@ class ColumnExpression(Expression[Row, Value], Ordering[Row], ABC, Generic[Row, 
         return Filter(_Raw(_sanitize_column(self.expression), operand))
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, eq=False)
 class JsonPath(ColumnExpression[Row, Value]):
     """A key or an array element read from a JSON column expression, built by
     `json_text()`, `json_text_at()`, `json_object()` and `json_object_at()`.
@@ -902,10 +993,11 @@ class Comparison(Generic[Row]):
 
 @dataclass(frozen=True)
 class Filter(Generic[Row]):
-    """A filter on the rows of a table, built from the operator methods of a
-    `ColumnExpression` and composed with `&`, `|` and `~`:
+    """A filter on the rows of a table, built from the operators and the
+    operator methods of a `ColumnExpression` and composed with `&`, `|` and
+    `~`:
 
-        (Books.is_done.eq(False) & Books.priority.gt(3)) | Books.id.eq(7)
+        (Books.is_done.eq(False) & (Books.priority > 3)) | (Books.id == 7)
 
     It is rendered when the request is built, by position: a top-level `&`
     becomes separate query parameters, `|` one `or=(…)`, an `&` nested inside
@@ -933,6 +1025,19 @@ class Filter(Generic[Row]):
         name, for example, parses at top level only.
         """
         return cls(_Raw(column, operand))
+
+    def __bool__(self) -> NoReturn:
+        """A filter has no truth value, so a comparison written as a
+        condition, `if Books.id == 1:`, fails instead of always holding.
+
+        Raises:
+            TypeError: Always.
+        """
+        raise TypeError(
+            "a filter has no truth value; pass it to where() instead of "
+            "testing it, and combine filters with &, | and ~, not and, or "
+            "and not"
+        )
 
     def __and__(self, other: Filter[Row]) -> Filter[Row]:
         """Only rows satisfying both this filter and `other`."""
@@ -1049,6 +1154,13 @@ def _realtime_conditions(node: _Node[Any]) -> list[str]:
             )
         case _:
             assert_never(node)
+
+
+type _NotAnOperand = Selectable[Any] | Ordering[Any] | Filter[Any]
+"""What a comparison operator never takes as its operand: an expression, an
+embed, an ordering or a filter."""
+
+_NOT_AN_OPERAND = (Selectable, Ordering, Filter)
 
 
 def _and_parts(node: _Node[Row]) -> tuple[_Node[Row], ...]:

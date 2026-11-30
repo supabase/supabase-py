@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from .filter import ColumnExpression, Filter, FilterOperator, Row, Value
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, eq=False)
 class _StoredColumn(ColumnExpression[Row, Value]):
     """A stored column of the table whose rows are `Row`: a `Column` when the
     database forbids `NULL`, a `NullableColumn` when it allows it."""
@@ -18,7 +18,7 @@ class _StoredColumn(ColumnExpression[Row, Value]):
         return self.name
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, eq=False)
 class Column(_StoredColumn[Row, Value]):
     """A stored column of the table whose rows are `Row`, which the database
     does not allow to be `NULL`; a `NullableColumn` is one that it does.
@@ -37,7 +37,7 @@ class Column(_StoredColumn[Row, Value]):
     """
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, eq=False)
 class NullableColumn(_StoredColumn[Row, Value]):
     """A stored column the database allows to be `NULL`, see `Column`.
 
@@ -54,7 +54,7 @@ class NullableColumn(_StoredColumn[Row, Value]):
         return self._compare(FilterOperator.IS, None)
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, eq=False)
 class ComputedField(ColumnExpression[Row, Value]):
     """A computed field of the table whose rows are `Row`: a function whose
     only argument is the table's row type, which PostgREST exposes like a

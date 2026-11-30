@@ -204,7 +204,7 @@ class RealtimeChannelOptions:
                 for a ``~`` on a group, which the filter string cannot express:
 
                 ```python
-                Messages.room_id.eq(200) & ~Messages.status.in_(["draft"])
+                (Messages.room_id == 200) & ~Messages.status.in_(["draft"])
                 ```
             id: Not sent to the server, which gives each binding its own id in its reply
                 to the join.

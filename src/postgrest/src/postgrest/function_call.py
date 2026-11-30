@@ -20,7 +20,7 @@ class FunctionCall[Row, Result]:
 
         books = (
             client.rpc(FunctionCall.rows("search_books", BooksRow, arguments={"query": "dune"}))
-            .where(Books.pages.gt(300))
+            .where(Books.pages > 300)
             .order(Books.title)
             .execute()
         )

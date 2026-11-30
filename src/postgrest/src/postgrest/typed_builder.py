@@ -475,7 +475,7 @@ class TypedFilterBuilder[Executor: (TableExecutor, AsyncTableExecutor), Row, T](
             books = (
                 client.table(Books.table)
                 .select()
-                .where((Books.is_done.eq(False) & Books.priority.gt(3)) | Books.id.eq(7))
+                .where((Books.is_done.eq(False) & (Books.priority > 3)) | (Books.id == 7))
                 .execute()
             )
 
@@ -483,7 +483,7 @@ class TypedFilterBuilder[Executor: (TableExecutor, AsyncTableExecutor), Row, T](
 
             filter = Books.is_done.eq(False)
             if priority is not None:
-                filter = filter & Books.priority.gte(priority)
+                filter = filter & (Books.priority >= priority)
 
         Repeated calls combine with `&`. A filter on another table is a type
         error.
@@ -526,7 +526,7 @@ class TypedMutationBuilder[Executor: (TableExecutor, AsyncTableExecutor), Row]:
     def where(self, filter: Filter[Row]) -> TypedFilterBuilder[Executor, Row, None]:
         """Only the rows satisfying `filter`, see `TypedFilterBuilder.where`:
 
-        client.table(Books.table).update({"title": "x"}).where(Books.id.eq(1)).execute()
+        client.table(Books.table).update({"title": "x"}).where(Books.id == 1).execute()
         """
         return self.all().where(filter)
 
@@ -726,7 +726,7 @@ class TypedQueryBuilder[
         """Update the rows chosen with `where()`, or every row with `all()`,
         to `values`, the `Update` type of the table:
 
-            client.table(Books.table).update({"title": "x"}).where(Books.id.eq(1)).execute()
+            client.table(Books.table).update({"title": "x"}).where(Books.id == 1).execute()
 
         Nothing is sent before one of them is called. The request resolves to
         `None`; a trailing `select()` returns the updated rows instead. On a
@@ -750,7 +750,7 @@ class TypedQueryBuilder[
     def delete(self) -> TypedMutationBuilder[Executor, Row] | None:
         """Delete the rows chosen with `where()`, or every row with `all()`:
 
-            client.table(Books.table).delete().where(Books.id.eq(1)).execute()
+            client.table(Books.table).delete().where(Books.id == 1).execute()
 
         Nothing is sent before one of them is called. The request resolves to
         `None`; a trailing `select()` returns the deleted rows instead.

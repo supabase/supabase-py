@@ -7,7 +7,7 @@ line. The pyrefly check of the package excludes this directory.
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 
 from postgrest import Column, ComputedField, Filter, NullableColumn, TextSearchType
@@ -51,6 +51,17 @@ pinned_raw: Filter[BooksRow] = Filter[BooksRow].raw("cost::text", "eq.10")
 ad_hoc: Filter[Any] = NullableColumn("deleted_at").is_null() & Column("id").eq("7")
 mixed: Filter[BooksRow] = Books.id.eq(1) & Column("legacy").eq(2)
 
+equal: Filter[BooksRow] = Books.id == 7
+unequal: Filter[BooksRow] = Books.title != "x"
+ordered: Filter[BooksRow] = (Books.id < 1) | (Books.id <= 2) | (Books.id > 3)
+reflected: Filter[BooksRow] = (1 < Books.id) & (Books.id >= 4)  # noqa: SIM300
+nullable_operator: Filter[BooksRow] = Books.published_on > datetime.now(UTC)
+computed_operator: Filter[BooksRow] = Books.full_title == "x"
+operators_compose: Filter[BooksRow] = (Books.id == 1) & ~Books.published_on.is_null()
+same_column: bool = Books.id == Authors.id
+other_column: bool = Books.id != Books.title
+listed: bool = Books.id in [Books.title, Authors.id]
+
 comparison: Comparison[BooksRow] | None = (~Books.id.eq(7)).comparison
 if comparison is not None:
     column: ColumnExpression[BooksRow, Any] = comparison.column
@@ -70,3 +81,8 @@ mixed_or: Filter[BooksRow] = Books.id.eq(1) | Authors.id.eq(1)  # error: other t
 not_nullable: Filter[BooksRow] = Books.id.is_null()  # error: Column has no is_null()
 not_boolean: Filter[BooksRow] = Books.title.is_true()  # error: str is not bool
 not_boolean_either: Filter[BooksRow] = Books.id.is_false()  # error: int is not bool
+
+mismatched: Filter[BooksRow] = Books.id == "seven"  # error: a bool
+wrong_operator_bound: Filter[BooksRow] = Books.title < 7  # error: int is not str
+other_table_operator: Filter[BooksRow] = Authors.id == 1  # error: other table
+mixed_operators = (Books.id == 1) & (Authors.id == 1)  # error: other table

@@ -125,7 +125,7 @@ class PostgrestClient[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
         rows decode into its `Row` type and whose writes take its `Insert`
         and `Update` types:
 
-            books = client.table(Books.table).select().where(Books.id.eq(1)).execute()
+            books = client.table(Books.table).select().where(Books.id == 1).execute()
 
         With the name of a table it is an alias to `from_`, the string
         builder.
@@ -208,7 +208,7 @@ class PostgrestClient[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
 
             books = (
                 client.rpc(FunctionCall.rows("search_books", BooksRow, arguments={"query": "dune"}))
-                .where(Books.pages.gt(300))
+                .where(Books.pages > 300)
                 .execute()
             )
 

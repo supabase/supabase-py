@@ -276,7 +276,7 @@ class SupabaseClient[
         rows decode into its `Row` type and whose writes take its `Insert`
         and `Update` types:
 
-            books = client.table(Books.table).select().where(Books.id.eq(1)).execute()
+            books = client.table(Books.table).select().where(Books.id == 1).execute()
 
         A `Table` created with `schema=` queries that schema, without a call
         to `schema()`.
@@ -369,7 +369,7 @@ class SupabaseClient[
 
             books = (
                 client.rpc(FunctionCall.rows("search_books", BooksRow, arguments={"query": "dune"}))
-                .where(Books.pages.gt(300))
+                .where(Books.pages > 300)
                 .execute()
             )
 
