@@ -589,21 +589,46 @@ class TypedTransformBuilder[Executor: (TableExecutor, AsyncTableExecutor), Row, 
         self: TypedTransformBuilder[Executor, Row, list[tuple[Any]]],
     ) -> TypedTransformBuilder[Executor, Row, list[Any]]:
         """Resolve to the values of the one selected entry instead of a
-        1-tuple per row, as `Session.scalars()` does in SQLAlchemy:
-
-            ids = client.select(Books.id).scalars().execute()
-            total = client.select(Books.price.sum()).scalars().single().execute()
-            new_ids = (
-                client.insert(Books).values(rows).returning(Books.id).scalars().execute()
-            )
+        1-tuple per row, as `Session.scalars()` does in SQLAlchemy.
 
         Only the decoding changes, the request stays the same. It applies to
-        a `select()` or a `returning()` of one column, expression or embed;
-        anything else is a type error.
+        a `select()` or a `returning()` of one column, expression or embed,
+        before `single()` or `maybe_single()`.
 
         Returns:
             This request, resolving to a list of the values.
+
+        Raises:
+            TypeError: For a request that does not read one entry as a
+                1-tuple per row, such as a `select()` of a `Table`, a
+                `Projection` or several columns.
+
+        Examples:
+            Read the ids of the books:
+
+            ```python
+            ids = client.select(Books.id).scalars().execute()
+            ```
+
+            Read one aggregate:
+
+            ```python
+            total = client.select(Books.pages.sum()).scalars().single().execute()
+            ```
+
+            Read the ids of inserted rows:
+
+            ```python
+            new_ids = (
+                client.insert(Books).values(rows).returning(Books.id).scalars().execute()
+            )
+            ```
         """
+        if not (isinstance(self._convert, _Tuples) and len(self._convert.columns) == 1):
+            raise TypeError(
+                "scalars() applies to a select() or returning() of one entry, "
+                "before single() or maybe_single()"
+            )
         return replace(self, _convert=_scalars(self._convert))
 
 
@@ -893,7 +918,7 @@ def _returned(
             return projection.columns, _projected_rows(projection, model)
         case _:
             selected = _distinct_embeds(_selectables(entries))
-            return selected, _tuples(table, selected)
+            return selected, _Tuples(table, selected)
 
 
 def _check_returned_table(
@@ -1000,17 +1025,20 @@ def _rows[Row](row_type: type[Row]) -> Callable[[TableResult], list[Row]]:
     return lambda result: adapter.validate_python(result.data)
 
 
-def _tuples[Row](
-    table: TableDefinition[Row, Any, Any], columns: tuple[Selectable[Row], ...]
-) -> Callable[[TableResult], list[tuple[Any, ...]]]:
-    def tuples(result: TableResult) -> list[tuple[Any, ...]]:
+@dataclass(frozen=True)
+class _Tuples[Row]:
+    """Converts the response rows into a tuple of the values of `columns`
+    per row."""
+
+    table: TableDefinition[Row, Any, Any]
+    columns: tuple[Selectable[Row], ...]
+
+    def __call__(self, result: TableResult) -> list[tuple[Any, ...]]:
         rows = (
-            PartialRow(table, columns, row)
+            PartialRow(self.table, self.columns, row)
             for row in _ROWS.validate_python(result.data)
         )
-        return [tuple(column._read(row) for column in columns) for row in rows]
-
-    return tuples
+        return [tuple(column._read(row) for column in self.columns) for row in rows]
 
 
 def _projected_rows[Model: BaseModel](

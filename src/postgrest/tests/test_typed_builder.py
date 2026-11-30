@@ -463,6 +463,30 @@ class TestShapes:
         assert executor.only_request.returning is True
         assert ids == [9]
 
+    def test_scalars_reads_an_embed(self) -> None:
+        builder = RecordingClient(TableResult(data=[{"novels(count)": [{"count": 3}]}]))
+
+        counts = builder.select(Authors.novels.count()).scalars().execute()
+
+        assert counts == [3]
+
+    def test_scalars_rejects_what_does_not_read_one_entry(self) -> None:
+        client, executor = books()
+        queries: list[TypedTransformBuilder[TableExecutor, Any, Any]] = [
+            client.select(Books),
+            client.select(BookCard),
+            client.select(Books.id, Books.title),
+            client.select(Books.id).single(),
+            client.select(Books.id).scalars(),
+            client.insert(Books).values({"title": "x"}),
+            client.insert(Books).values({"title": "x"}).returning(),
+        ]
+
+        for query in queries:
+            with pytest.raises(TypeError, match="scalars\\(\\) applies to"):
+                query.scalars()
+        assert executor.requests == []
+
     def test_count_adds_the_count_to_the_data(self) -> None:
         builder, executor = books()
 
