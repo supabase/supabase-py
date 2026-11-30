@@ -1,8 +1,12 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import TYPE_CHECKING, override
 
 from .filter import ColumnExpression, Filter, FilterOperator, Row, Value
+
+if TYPE_CHECKING:
+    from .partial_row import PartialRow
 
 
 @dataclass(frozen=True, eq=False)
@@ -36,6 +40,11 @@ class Column(_StoredColumn[Row, Value]):
     leaves `Row` and `Value` as `Any`.
     """
 
+    @override
+    def _read(self, row: PartialRow[Row]) -> Value:
+        value: Value = row._value(self)
+        return value
+
 
 @dataclass(frozen=True, eq=False)
 class NullableColumn(_StoredColumn[Row, Value]):
@@ -64,7 +73,7 @@ class ComputedField(ColumnExpression[Row, Value]):
     since the function can return `NULL`. `Value` is the Python type of a
     present value.
 
-    A `select_only()` reads the field through `value_type`, so a `date`
+    Selecting it reads the field through `value_type`, so a `date`
     field comes back as a `date`. Without it the value is the decoded JSON,
     which is right for `str`, `int`, `float`, `bool` and JSON values. `Row`
     cannot decode the field, since a `select()` of every column never

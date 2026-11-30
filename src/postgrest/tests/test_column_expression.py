@@ -2,8 +2,15 @@ from dataclasses import FrozenInstanceError
 from datetime import datetime
 
 import pytest
+from pydantic import JsonValue
 
-from postgrest import Column, ColumnExpression, ComputedField, NullableColumn
+from postgrest import (
+    Column,
+    ColumnExpression,
+    ComputedField,
+    DerivedExpression,
+    NullableColumn,
+)
 
 
 class TodoRow:
@@ -32,6 +39,30 @@ def test_a_column_is_a_value() -> None:
     assert Column("id") != ComputedField("id")
     assert hash(Todos.id) == hash(Column("id"))
     assert {Todos.id: "selected"}[Column("id")] == "selected"
+
+
+def test_a_column_knows_the_class_it_is_declared_on() -> None:
+    assert Todos.id._table is Todos
+    assert Todos.due._table is Todos
+    assert Todos.full_name._table is Todos
+    assert Column("id")._table is None
+
+
+def test_what_is_derived_from_a_column_knows_its_class() -> None:
+    assert Todos.id.sum()._table is Todos
+    assert Todos.id.cast("text", str)._table is Todos
+    assert Column[TodoRow, JsonValue]("data").json_text("key")._table is None
+    assert DerivedExpression.count_all()._table is None
+
+
+def test_the_declaring_class_leaves_equality_and_hashing_alone() -> None:
+    class Other:
+        id = Column[TodoRow, int]("id")
+
+    assert Other.id._table is Other
+    assert Other.id == Todos.id
+    assert hash(Other.id) == hash(Todos.id)
+    assert repr(Other.id) == repr(Column("id"))
 
 
 def test_a_column_is_frozen() -> None:

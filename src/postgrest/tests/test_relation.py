@@ -1,4 +1,4 @@
-from dataclasses import dataclass, field, replace
+from dataclasses import replace
 from datetime import date
 from typing import Any
 
@@ -12,17 +12,20 @@ from postgrest import (
     EmbeddedScope,
     NullableColumn,
     PartialRow,
+    Relation,
     Selectable,
     Table,
     TableDefinition,
     TableOperation,
     TableRequest,
     TableResult,
+    ToManyEmbed,
     ToManyRelation,
+    ToOneEmbed,
     ToOneRelation,
-    TypedQueryBuilder,
 )
 from postgrest.table_executor import _render
+from tests.recording import RecordingClient
 
 
 class AuthorsRow(BaseModel):
@@ -73,16 +76,6 @@ class Reviews:
     novel = ToOneRelation[ReviewsRow, NovelsRow]("novels", NovelsRow)
 
 
-@dataclass
-class Recording:
-    result: TableResult = field(default_factory=TableResult)
-    requests: list[TableRequest] = field(default_factory=list)
-
-    def execute(self, request: TableRequest) -> TableResult:
-        self.requests.append(request)
-        return self.result
-
-
 def select(
     *columns: Selectable[Any],
     scopes: tuple[EmbeddedScope[Any], ...] = (),
@@ -109,20 +102,30 @@ def select_list_of(request: TableRequest) -> str | None:
     return _render(request).query.get("select")
 
 
-def novels() -> tuple[
-    Recording, TypedQueryBuilder[Any, NovelsRow, dict[str, Any], dict[str, Any]]
-]:
-    executor = Recording(TableResult(data=[]))
-    return executor, TypedQueryBuilder(Novels.__table__, executor)
+def novels(result: TableResult | None = None) -> RecordingClient:
+    return RecordingClient(result or TableResult(data=[]))
 
 
 class TestSelectList:
     def test_an_embed_renders_its_columns_in_parentheses(self) -> None:
         embed = Authors.novels.select([Novels.id, Novels.title])
 
-        assert embed == Embed(Authors.novels, (Novels.id, Novels.title))
+        assert embed == ToManyEmbed(Authors.novels, (Novels.id, Novels.title))
         assert embed.response_key == "novels"
         assert select_list(Authors.name, embed) == "name,novels(id,title)"
+
+    def test_a_relation_embeds_as_its_own_kind(self) -> None:
+        assert isinstance(Novels.author.select(), ToOneEmbed)
+        assert isinstance(Authors.novels.select(), ToManyEmbed)
+        assert (
+            type(Relation[NovelsRow, AuthorsRow]("authors", AuthorsRow).select())
+            is Embed
+        )
+
+    def test_a_relation_and_its_embeds_know_their_table(self) -> None:
+        assert Novels.author._owner is Novels
+        assert Novels.author.select()._table is Novels
+        assert Authors.novels.count()._table is Authors
 
     def test_an_embed_without_columns_selects_every_column(self) -> None:
         assert select_list(Authors.novels.select()) == "novels(*)"
@@ -179,12 +182,10 @@ class TestSelectList:
             Authors.novels.select([])
 
     def test_an_embed_twice_is_rejected(self) -> None:
-        _, builder = novels()
+        builder = novels()
 
         with pytest.raises(ValueError, match="embedded twice"):
-            builder.select_only(
-                [Novels.author.select([Authors.id]), Novels.author.select()]
-            )
+            builder.select(Novels.author.select([Authors.id]), Novels.author.select())
         with pytest.raises(ValueError, match="embedded twice"):
             Authors.novels.select([Novels.reviews.select(), Novels.reviews.select()])
 
@@ -421,39 +422,39 @@ class TestIsNull:
 
 class TestBuilder:
     def test_embedded_and_requiring_collect_scopes(self) -> None:
-        executor, builder = novels()
+        builder = novels()
 
-        builder.select_only([Novels.title, Novels.reviews.select()]).embedded(
+        builder.select(Novels.title, Novels.reviews.select()).embedded(
             Novels.reviews, lambda reviews: reviews.order(Reviews.rating.desc())
         ).requiring(Novels.author).execute()
 
-        (request,) = executor.requests
+        request = builder.recording.only_request
         assert request.embedded_scopes == (
             EmbeddedScope(Novels.reviews, orderings=(Reviews.rating.desc(),)),
             EmbeddedScope(Novels.author, requires_match=True),
         )
 
     def test_requiring_applies_its_scope(self) -> None:
-        executor, builder = novels()
+        builder = novels()
 
-        builder.select_only([Novels.reviews.select()]).requiring(
+        builder.select(Novels.reviews.select()).requiring(
             Novels.reviews, lambda reviews: reviews.where(Reviews.rating.eq(5))
         ).execute()
 
-        (request,) = executor.requests
+        request = builder.recording.only_request
         assert query(request) == {
             "select": "reviews!inner(*)",
             "reviews.rating": "eq.5",
         }
 
     def test_a_returning_write_embeds(self) -> None:
-        executor, builder = novels()
+        builder = novels()
 
-        builder.delete().where(Novels.id.eq(1)).select_only(
-            [Novels.id, Novels.author.select([Authors.name])]
+        builder.delete(Novels).where(Novels.id == 1).returning(
+            Novels.id, Novels.author.select([Authors.name])
         ).execute()
 
-        (request,) = executor.requests
+        request = builder.recording.only_request
         assert query(request)["select"] == ("id,authors!novels_author_id_fkey(name)")
 
 
@@ -550,17 +551,16 @@ class TestReads:
 
         assert row.to_row() == AuthorsRow(id=1, name="Ada")
 
-    def test_a_select_only_with_embeds_reads_nested_rows(self) -> None:
-        executor, builder = novels()
-        executor.result = TableResult(
-            data=[{"title": "Dune", "authors": {"name": "Frank"}}]
+    def test_a_select_with_embeds_reads_nested_rows(self) -> None:
+        builder = novels(
+            TableResult(data=[{"title": "Dune", "authors": {"name": "Frank"}}])
         )
 
-        (row,) = builder.select_only(
-            [Novels.title, Novels.author.select([Authors.name])]
+        ((title, author),) = builder.select(
+            Novels.title, Novels.author.select([Authors.name])
         ).execute()
 
-        author = row[Novels.author]
+        assert title == "Dune"
         assert author is not None
         assert author[Authors.name] == "Frank"
 

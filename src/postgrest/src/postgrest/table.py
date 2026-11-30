@@ -12,6 +12,8 @@ from typing import (
     ForwardRef,
     Generic,
     Never,
+    Self,
+    cast,
     get_args,
     get_origin,
 )
@@ -93,9 +95,9 @@ class TableDefinition(Generic[Row, Insert, Update]):
     a `select()` row never carries them."""
 
     relations: tuple[Relation[Row, Any], ...] = ()
-    """The relations of the table to other tables, which a model passed to
-    `select_as()` can embed through a field named after the attribute the
-    relation is declared as, or after its `response_key`."""
+    """The relations of the table to other tables, which a `Projection` can
+    embed through a field named after the attribute the relation is
+    declared as, or after its `response_key`."""
 
     schema: str | None = None
     """The schema the table lives in, or `None` to query it in the schema of
@@ -163,7 +165,7 @@ class Table(Generic[Row, Insert, Update]):
             __relations__ = (author,)
             __schema__ = "public"
 
-        client.table(Books).select().execute()
+        client.select(Books).execute()
 
     The configuration of the table has dunder names, so a column can be
     named anything, `name`, `schema` and `primary_key` included. It is
@@ -220,6 +222,68 @@ class Table(Generic[Row, Insert, Update]):
             schema=cls.__schema__,
         )
         type.__setattr__(cls, "__table__", definition)
+
+
+class Projection[T: Table[Any, Any, Any]](BaseModel):
+    """A pydantic model of the columns of a table a query reads, declared
+    with the table as its type argument:
+
+        class AuthorName(BaseModel):
+            name: str
+
+        class BookCard(Projection[Books]):
+            id: int
+            title: str
+            author: AuthorName
+
+        cards: list[BookCard] = client.select(BookCard).execute()
+        # select=id,title,authors(name)
+
+    Unlike a tuple of columns, a model can be serialized, returned from a
+    web framework, or passed on to code that expects it.
+
+    Each field names, by its alias and then by its name, a stored column of
+    the table, a computed field, or a relation in `Table.__relations__` by
+    the attribute it is declared as or by its `response_key`. A field of a
+    model type embeds a to-one relation, and a field of a `list` of a model
+    type a to-many one. A nested model is a plain `BaseModel`, mapped
+    against the `target_table` of the relation, or the stored columns of
+    its `target_type` without one.
+
+    A type checker cannot compare a model with the row type, so the model
+    is checked against the table before the first request is built, once
+    per table and model. `select()` raises `TypeError` listing every field
+    that names nothing on the table, whose type differs from the one the
+    row type declares for its column, that cannot be `None` while its
+    column can be `NULL`, or that is a single model on a to-many relation
+    or a list on a to-one one.
+    """
+
+    @classmethod
+    def _projected_table(cls) -> type[T]:
+        return cast("type[T]", _projection_table(cls))
+
+    @classmethod
+    def _projected_model(cls) -> type[Self]:
+        return cls
+
+
+def _projection_table(model: type[Projection[Any]]) -> type[Table[Any, Any, Any]]:
+    """The `Table` subclass `model` gives `Projection`.
+
+    Raises `TypeError` for a model that gives `Projection` no table.
+    """
+    for klass in model.__mro__:
+        metadata = getattr(klass, "__pydantic_generic_metadata__", None)
+        if metadata is None or metadata["origin"] is not Projection:
+            continue
+        (table,) = metadata["args"]
+        if isinstance(table, type) and issubclass(table, Table):
+            return table
+    raise TypeError(
+        f"{model.__name__} must give its table to Projection, as in "
+        f"class {model.__name__}(Projection[Books])"
+    )
 
 
 def _type_arguments(cls: type[Table[Any, Any, Any]]) -> tuple[Any, Any, Any]:

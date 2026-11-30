@@ -8,21 +8,16 @@ from postgrest import (
     CountedResponse,
     CountMethod,
     DerivedExpression,
+    Filter,
     SyncPostgrestClient,
-    TableExecutor,
-    TypedQueryBuilder,
 )
 from tests.typed_schema import (
     Books,
-    BooksInsert,
     BooksRow,
-    BooksUpdate,
     BookTitles,
     BookTitlesRow,
     Places,
 )
-
-type TypedBooks = TypedQueryBuilder[TableExecutor, BooksRow, BooksInsert, BooksUpdate]
 
 DUNE = BooksRow(
     id=1,
@@ -36,72 +31,65 @@ DUNE = BooksRow(
 
 
 @pytest.fixture
-def books(postgrest_client: SyncPostgrestClient) -> Iterator[TypedBooks]:
-    """The typed builder of `books`, which forgets the rows a test wrote: the
-    seeded rows have ids below 100 and the written ones from 100 on."""
-    builder = postgrest_client.table(Books)
-    yield builder
-    builder.delete().where(Books.id.gte(100)).execute()
+def client(
+    postgrest_client: SyncPostgrestClient,
+) -> Iterator[SyncPostgrestClient]:
+    """The client, which forgets the rows a test wrote to `books`: the seeded
+    rows have ids below 100 and the written ones from 100 on."""
+    yield postgrest_client
+    postgrest_client.delete(Books).where(Books.id >= 100).execute()
 
 
-def test_select_decodes_every_row(books: TypedBooks) -> None:
-    rows = books.select().order(Books.id).execute()
+def test_select_decodes_every_row(client: SyncPostgrestClient) -> None:
+    rows = client.select(Books).order(Books.id).execute()
 
     assert [row.id for row in rows] == [1, 2, 3]
     assert rows[0] == DUNE
     assert rows[2].published_on is None
 
 
-def test_select_only_reads_through_the_entries(books: TypedBooks) -> None:
+def test_select_of_columns_reads_tuples(client: SyncPostgrestClient) -> None:
     rows = (
-        books.select_only(
-            [Books.id, Books.published_on, Books.title_upper, Books.next_publication]
+        client.select(
+            Books.id, Books.published_on, Books.title_upper, Books.next_publication
         )
-        .where(Books.id.eq(1))
+        .where(Books.id == 1)
         .execute()
     )
 
-    (row,) = rows
-    assert row[Books.id] == 1
-    assert row[Books.published_on] == date(1965, 8, 1)
-    assert row[Books.title_upper] == "DUNE"
-    assert row[Books.next_publication] == date(1966, 8, 1)
-    with pytest.raises(KeyError):
-        row[Books.title]
+    assert rows == [(1, date(1965, 8, 1), "DUNE", date(1966, 8, 1))]
 
 
-def test_select_only_of_every_column_converts_into_the_row(
-    books: TypedBooks,
+def test_select_of_every_column_decodes_each_value(
+    client: SyncPostgrestClient,
 ) -> None:
     rows = (
-        books.select_only(
-            [
-                Books.id,
-                Books.title,
-                Books.isbn,
-                Books.pages,
-                Books.published_on,
-                Books.tags,
-                Books.metadata,
-            ]
+        client.select(
+            Books.id,
+            Books.title,
+            Books.isbn,
+            Books.pages,
+            Books.published_on,
+            Books.tags,
+            Books.metadata,
         )
-        .where(Books.id.eq(3))
+        .where(Books.id == 3)
         .execute()
     )
 
-    assert rows[0].to_row() == BooksRow(id=3, title="Untitled", pages=0, tags=[])
+    assert rows == [(3, "Untitled", None, 0, None, [], None)]
 
 
-def test_where_composes_filters(books: TypedBooks) -> None:
+def test_where_composes_filters(client: SyncPostgrestClient) -> None:
     rows = (
-        books.select()
+        client.select(Books)
         .where((Books.pages.gt(300) | Books.isbn.is_null()) & ~Books.id.eq(1))
         .execute()
     )
     assert [row.id for row in rows] == [3]
 
     rows = (
-        books.select()
+        client.select(Books)
         .where(Books.pages.gte(0))
         .where(Books.id.lte(2))
         .order(Books.id)
@@ -110,12 +98,12 @@ def test_where_composes_filters(books: TypedBooks) -> None:
     assert [row.id for row in rows] == [1, 2]
 
 
-def test_array_and_json_filters(books: TypedBooks) -> None:
-    rows = books.select().where(Books.tags.contains(["cyberpunk"])).execute()
+def test_array_and_json_filters(client: SyncPostgrestClient) -> None:
+    rows = client.select(Books).where(Books.tags.contains(["cyberpunk"])).execute()
     assert [row.id for row in rows] == [2]
 
     rows = (
-        books.select()
+        client.select(Books)
         .where(Books.metadata.contains({"awards": ["Nebula"]}))
         .order(Books.id)
         .execute()
@@ -123,64 +111,72 @@ def test_array_and_json_filters(books: TypedBooks) -> None:
     assert [row.id for row in rows] == [1, 2]
 
 
-def test_json_paths_filter_order_and_select(books: TypedBooks) -> None:
+def test_json_paths_filter_order_and_select(client: SyncPostgrestClient) -> None:
     first_award = Books.metadata.json_object("awards").json_text_at(0)
     third_award = Books.metadata.json_object("awards").json_text_at(2)
     rows = (
-        books.select_only([Books.id, first_award, third_award])
+        client.select(Books.id, first_award, third_award)
         .where(~first_award.is_null())
         .order(third_award.desc().nulls_last())
         .execute()
     )
 
-    assert [row[Books.id] for row in rows] == [2, 1]
-    assert [row[first_award] for row in rows] == ["Hugo", "Hugo"]
-    assert [row[third_award] for row in rows] == ["Philip K. Dick", None]
+    assert rows == [(2, "Hugo", "Philip K. Dick"), (1, "Hugo", None)]
 
 
-def test_a_json_object_path_sends_its_operand_as_json(books: TypedBooks) -> None:
+def test_a_json_object_path_sends_its_operand_as_json(
+    client: SyncPostgrestClient,
+) -> None:
     awards = Books.metadata.json_object("awards")
     rows = (
-        books.select_only([Books.id, awards])
+        client.select(Books.id, awards)
         .where(awards.json_object_at(1).eq("Nebula"))
         .order(Books.id)
         .execute()
     )
 
-    assert [row[Books.id] for row in rows] == [1, 2]
-    assert rows[0][awards] == ["Hugo", "Nebula"]
+    assert [book_id for book_id, _ in rows] == [1, 2]
+    assert rows[0][1] == ["Hugo", "Nebula"]
 
 
-def test_a_json_path_whose_key_needs_quoting_or_shortening(books: TypedBooks) -> None:
+def test_a_json_path_whose_key_needs_quoting_or_shortening(
+    client: SyncPostgrestClient,
+) -> None:
     quoted = Books.metadata.json_text('a "quoted", spaced key')
     long = Books.metadata.json_text("k" * 80)
-    rows = books.select_only([Books.id, quoted, long]).where(Books.id.eq(1)).execute()
+    query = client.select(Books.id, quoted, long).where(Books.id == 1)
+    rows = query.execute()
+    raw = query.executor.execute(query.request)
 
-    assert rows[0][quoted] is None
-    assert rows[0][long] is None
-    assert rows[0].json.keys() == {"id", quoted.response_key, long.response_key}
+    assert rows == [(1, None, None)]
+    assert isinstance(raw.data, list)
+    (row,) = raw.data
+    assert isinstance(row, dict)
+    assert row.keys() == {"id", quoted.response_key, long.response_key}
 
 
-def test_a_cast_reads_as_its_value_type(books: TypedBooks) -> None:
+def test_a_cast_reads_as_its_value_type(client: SyncPostgrestClient) -> None:
     pages = Books.pages.cast("text", str)
-    rows = books.select_only([Books.pages, pages]).where(Books.id.eq(1)).execute()
+    rows = client.select(Books.pages, pages).where(Books.id == 1).execute()
 
-    assert rows[0][Books.pages] == 412
-    assert rows[0][pages] == "412"
+    assert rows == [(412, "412")]
 
 
-def test_aggregates(books: TypedBooks) -> None:
-    entries = [
-        Books.pages.sum(),
-        Books.pages.avg(),
-        Books.pages.min(),
-        Books.published_on.max(),
-        Books.isbn.count(),
-        DerivedExpression.count_all(),
-    ]
-    row = books.select_only(entries).single().execute()
+def test_aggregates(client: SyncPostgrestClient) -> None:
+    row = (
+        client.select(
+            Books.pages.sum(),
+            Books.pages.avg(),
+            Books.pages.min(),
+            Books.published_on.max(),
+            Books.isbn.count(),
+            DerivedExpression.count_all(),
+        )
+        .single()
+        .execute()
+    )
 
-    assert [row[entry] for entry in entries] == [
+    assert list(row) == [
         683,
         pytest.approx(683 / 3),
         0,
@@ -190,74 +186,76 @@ def test_aggregates(books: TypedBooks) -> None:
     ]
 
 
-def test_order_limit_and_range(books: TypedBooks) -> None:
-    rows = books.select().order(Books.pages.desc()).execute()
+def test_order_limit_and_range(client: SyncPostgrestClient) -> None:
+    rows = client.select(Books).order(Books.pages.desc()).execute()
     assert [row.id for row in rows] == [1, 2, 3]
 
-    rows = books.select().order(Books.published_on.desc().nulls_first()).execute()
+    rows = client.select(Books).order(Books.published_on.desc().nulls_first()).execute()
     assert [row.id for row in rows] == [3, 2, 1]
 
-    rows = books.select().order(Books.id).limit(2).execute()
+    rows = client.select(Books).order(Books.id).limit(2).execute()
     assert [row.id for row in rows] == [1, 2]
 
-    rows = books.select().order(Books.id).range(1, 2).execute()
+    rows = client.select(Books).order(Books.id).range(1, 2).execute()
     assert [row.id for row in rows] == [2, 3]
 
 
-def test_single_and_maybe_single(books: TypedBooks) -> None:
-    row = books.select().where(Books.id.eq(2)).single().execute()
+def test_single_and_maybe_single(client: SyncPostgrestClient) -> None:
+    row = client.select(Books).where(Books.id.eq(2)).single().execute()
     assert row.title == "Neuromancer"
 
-    maybe = books.select().where(Books.id.eq(2)).maybe_single().execute()
+    maybe = client.select(Books).where(Books.id.eq(2)).maybe_single().execute()
     assert maybe is not None
     assert maybe.title == "Neuromancer"
 
-    assert books.select().where(Books.id.eq(999)).maybe_single().execute() is None
+    assert client.select(Books).where(Books.id.eq(999)).maybe_single().execute() is None
 
     with pytest.raises(APIError) as error:
-        books.select().where(Books.id.lte(2)).maybe_single().execute()
+        client.select(Books).where(Books.id.lte(2)).maybe_single().execute()
     assert error.value.code == "406"
 
     with pytest.raises(APIError):
-        books.select().where(Books.id.lte(2)).single().execute()
+        client.select(Books).where(Books.id.lte(2)).single().execute()
 
 
-def test_count(books: TypedBooks) -> None:
-    response = books.select().order(Books.id).limit(1).count().execute()
+def test_count(client: SyncPostgrestClient) -> None:
+    response = client.select(Books).order(Books.id).limit(1).count().execute()
     assert response.count == 3
     assert [row.id for row in response.data] == [1]
 
-    assert books.count().where(Books.isbn.is_null()).execute() == 1
-    assert books.count(CountMethod.estimated).execute() == 3
-    assert isinstance(books.count(CountMethod.planned).execute(), int)
+    assert (
+        client.select(Books).where(Books.isbn.is_null()).count().head().execute() == 1
+    )
+    assert client.select(Books).count(CountMethod.estimated).head().execute() == 3
+    assert isinstance(
+        client.select(Books).count(CountMethod.planned).head().execute(), int
+    )
 
 
-def test_head(books: TypedBooks) -> None:
-    assert books.select().where(Books.id.eq(1)).head().execute() is None
+def test_head(client: SyncPostgrestClient) -> None:
+    assert client.select(Books).where(Books.id.eq(1)).head().execute() is None
 
 
-def test_csv(books: TypedBooks) -> None:
-    text = books.select_only([Books.id, Books.title]).order(Books.id).csv().execute()
+def test_csv(client: SyncPostgrestClient) -> None:
+    text = client.select(Books.id, Books.title).order(Books.id).csv().execute()
 
     assert text.splitlines() == ["id,title", "1,Dune", "2,Neuromancer", "3,Untitled"]
 
 
-def test_explain(books: TypedBooks) -> None:
-    plan = books.select().where(Books.id.eq(1)).explain().execute()
+def test_explain(client: SyncPostgrestClient) -> None:
+    plan = client.select(Books).where(Books.id.eq(1)).explain().execute()
     assert "Aggregate" in plan
 
-    plan_json = books.select().explain(analyze=True, format="json").execute()
+    plan_json = client.select(Books).explain(analyze=True, format="json").execute()
     assert isinstance(plan_json, list)
 
-    plan = books.insert({"title": "Plan"}).explain().execute()
+    plan = client.insert(Books).values({"title": "Plan"}).explain().execute()
     assert "Insert on books" in plan
-    assert books.count().where(Books.title.eq("Plan")).execute() == 0
+    assert _count(client, Books.title == "Plan") == 0
 
 
 def test_geojson(postgrest_client: SyncPostgrestClient) -> None:
-    collection = (
-        postgrest_client.table(Places).select().order(Places.id).geojson().execute()
-    )
+    collection = postgrest_client.select(Places).order(Places.id).geojson().execute()
 
     assert collection["type"] == "FeatureCollection"
     features = collection["features"]
@@ -268,29 +266,21 @@ def test_geojson(postgrest_client: SyncPostgrestClient) -> None:
     assert null_island["geometry"] == {"type": "Point", "coordinates": [0, 0]}
 
 
-def test_strip_nulls(books: TypedBooks) -> None:
-    rows = books.select().where(Books.id.eq(3)).strip_nulls().execute()
+def test_strip_nulls(client: SyncPostgrestClient) -> None:
+    rows = client.select(Books).where(Books.id.eq(3)).strip_nulls().execute()
     assert rows[0].isbn is None
     assert rows[0].published_on is None
 
     partial = (
-        books.select_only([Books.id, Books.isbn])
-        .where(Books.id.eq(3))
-        .strip_nulls()
-        .execute()
+        client.select(Books.id, Books.isbn).where(Books.id == 3).strip_nulls().execute()
     )
-    assert partial[0].json == {"id": 3}
-    assert partial[0][Books.isbn] is None
+    assert partial == [(3, None)]
 
 
-def test_a_view_reads_its_row_type(postgrest_client: SyncPostgrestClient) -> None:
-    titles = (
-        postgrest_client.table(BookTitles)
-        .select()
-        .order(BookTitles.id)
-        .limit(2)
-        .execute()
-    )
+def test_a_view_reads_its_row_type(
+    postgrest_client: SyncPostgrestClient,
+) -> None:
+    titles = postgrest_client.select(BookTitles).order(BookTitles.id).limit(2).execute()
 
     assert titles == [
         BookTitlesRow(id=1, title="Dune"),
@@ -298,12 +288,15 @@ def test_a_view_reads_its_row_type(postgrest_client: SyncPostgrestClient) -> Non
     ]
 
 
-def test_insert_one_row(books: TypedBooks) -> None:
-    assert books.insert({"title": "Emma", "pages": 474}).execute() is None
+def test_insert_one_row(client: SyncPostgrestClient) -> None:
+    assert (
+        client.insert(Books).values({"title": "Emma", "pages": 474}).execute() is None
+    )
 
     row = (
-        books.insert({"title": "Persuasion", "published_on": date(1817, 12, 20)})
-        .select()
+        client.insert(Books)
+        .values({"title": "Persuasion", "published_on": date(1817, 12, 20)})
+        .returning()
         .single()
         .execute()
     )
@@ -313,15 +306,16 @@ def test_insert_one_row(books: TypedBooks) -> None:
     assert row.published_on == date(1817, 12, 20)
     assert row.tags == []
 
-    assert books.count().where(Books.id.gte(100)).execute() == 2
+    assert _count(client, Books.id >= 100) == 2
 
 
-def test_insert_rows_with_defaults(books: TypedBooks) -> None:
+def test_insert_rows_with_defaults(client: SyncPostgrestClient) -> None:
     rows = (
-        books.insert(
+        client.insert(Books)
+        .values(
             [{"title": "A"}, {"title": "B", "pages": 2}, {"title": "C", "isbn": None}]
         )
-        .select()
+        .returning()
         .order(Books.id)
         .execute()
     )
@@ -333,106 +327,159 @@ def test_insert_rows_with_defaults(books: TypedBooks) -> None:
     ]
 
 
-def test_insert_returns_some_columns(books: TypedBooks) -> None:
+def test_insert_returns_some_columns(client: SyncPostgrestClient) -> None:
     rows = (
-        books.insert({"title": "D"})
-        .select_only([Books.id, Books.title_upper])
+        client.insert(Books)
+        .values({"title": "D"})
+        .returning(Books.id, Books.title_upper)
         .execute()
     )
 
-    assert rows[0][Books.id] >= 100
-    assert rows[0][Books.title_upper] == "D"
+    ((book_id, title_upper),) = rows
+    assert book_id >= 100
+    assert title_upper == "D"
 
 
-def test_upsert(books: TypedBooks) -> None:
-    books.upsert({"id": 1000, "title": "E", "isbn": "isbn-1000"}).execute()
+def test_upsert(client: SyncPostgrestClient) -> None:
+    (
+        client.insert(Books)
+        .values({"id": 1000, "title": "E", "isbn": "isbn-1000"})
+        .on_conflict_do_update()
+        .execute()
+    )
 
-    row = books.upsert({"id": 1000, "title": "F"}).select().single().execute()
+    row = (
+        client.insert(Books)
+        .values({"id": 1000, "title": "F"})
+        .on_conflict_do_update()
+        .returning()
+        .single()
+        .execute()
+    )
     assert (row.id, row.title, row.isbn) == (1000, "F", "isbn-1000")
 
     row = (
-        books.upsert({"title": "G", "isbn": "isbn-1000"}, on_conflict=[Books.isbn])
-        .select()
+        client.insert(Books)
+        .values({"title": "G", "isbn": "isbn-1000"})
+        .on_conflict_do_update(Books.isbn)
+        .returning()
         .single()
         .execute()
     )
     assert (row.id, row.title) == (1000, "G")
 
     ignored = (
-        books.upsert({"id": 1000, "title": "H"}, ignore_duplicates=True)
-        .select()
+        client.insert(Books)
+        .values({"id": 1000, "title": "H"})
+        .on_conflict_do_nothing()
+        .returning()
         .execute()
     )
     assert ignored == []
-    row = books.select().where(Books.id.eq(1000)).single().execute()
+    row = client.select(Books).where(Books.id.eq(1000)).single().execute()
     assert row.title == "G"
 
 
-def test_update(books: TypedBooks) -> None:
-    inserted = books.insert({"title": "I"}).select().single().execute()
+def test_update(client: SyncPostgrestClient) -> None:
+    inserted = (
+        client.insert(Books).values({"title": "I"}).returning().single().execute()
+    )
 
-    assert books.update({"pages": 9}).where(Books.id.eq(inserted.id)).execute() is None
+    assert (
+        client.update(Books)
+        .values({"pages": 9})
+        .where(Books.id == inserted.id)
+        .execute()
+        is None
+    )
 
     rows = (
-        books.update({"title": "J"}).where(Books.id.eq(inserted.id)).select().execute()
+        client.update(Books)
+        .values({"title": "J"})
+        .where(Books.id == inserted.id)
+        .returning()
+        .execute()
     )
     assert [(row.title, row.pages) for row in rows] == [("J", 9)]
 
 
-def test_update_all_in_a_dry_run(books: TypedBooks) -> None:
-    rows = books.update({"pages": 1}).all().dry_run().select().order(Books.id).execute()
+def test_update_all_in_a_dry_run(client: SyncPostgrestClient) -> None:
+    rows = (
+        client.update(Books)
+        .values({"pages": 1})
+        .all()
+        .dry_run()
+        .returning()
+        .order(Books.id)
+        .execute()
+    )
     assert [row.pages for row in rows] == [1, 1, 1]
 
-    row = books.select().where(Books.id.eq(1)).single().execute()
+    row = client.select(Books).where(Books.id.eq(1)).single().execute()
     assert row.pages == 412
 
 
-def test_delete(books: TypedBooks) -> None:
-    books.insert([{"title": "K"}, {"title": "L"}]).execute()
+def test_delete(client: SyncPostgrestClient) -> None:
+    client.insert(Books).values([{"title": "K"}, {"title": "L"}]).execute()
 
     deleted = (
-        books.delete()
+        client.delete(Books)
         .where(Books.title.in_(["K", "L"]))
-        .select()
+        .returning()
         .order(Books.title)
         .execute()
     )
     assert [row.title for row in deleted] == ["K", "L"]
-    assert books.count().execute() == 3
+    assert client.select(Books).count().head().execute() == 3
 
-    response = books.delete().all().dry_run().count().execute()
+    response = client.delete(Books).all().dry_run().count().execute()
     assert response == CountedResponse(None, 3)
-    assert books.count().execute() == 3
+    assert client.select(Books).count().head().execute() == 3
 
 
-def test_max_affected(books: TypedBooks) -> None:
-    books.insert([{"title": "M"}, {"title": "M"}]).execute()
+def test_max_affected(client: SyncPostgrestClient) -> None:
+    client.insert(Books).values([{"title": "M"}, {"title": "M"}]).execute()
 
     with pytest.raises(APIError) as error:
-        books.delete().where(Books.title.eq("M")).max_affected(1).execute()
+        client.delete(Books).where(Books.title == "M").max_affected(1).execute()
     assert error.value.code == "PGRST124"
 
     response = (
-        books.delete().where(Books.title.eq("M")).max_affected(2).count().execute()
+        client.delete(Books)
+        .where(Books.title.eq("M"))
+        .max_affected(2)
+        .count()
+        .execute()
     )
     assert response == CountedResponse(None, 2)
 
 
-def test_dry_run_of_an_insert(books: TypedBooks) -> None:
-    row = books.insert({"title": "Ghost"}).select().single().dry_run().execute()
+def test_dry_run_of_an_insert(client: SyncPostgrestClient) -> None:
+    row = (
+        client.insert(Books)
+        .values({"title": "Ghost"})
+        .returning()
+        .single()
+        .dry_run()
+        .execute()
+    )
     assert row.title == "Ghost"
 
-    assert books.count().where(Books.title.eq("Ghost")).execute() == 0
+    assert _count(client, Books.title == "Ghost") == 0
 
 
-def test_request_options_apply(books: TypedBooks) -> None:
-    rows = books.select().retry(False).request_timeout(10).execute()
+def test_request_options_apply(client: SyncPostgrestClient) -> None:
+    rows = client.select(Books).retry(False).request_timeout(10).execute()
 
     assert len(rows) == 3
 
 
-def test_an_error_answer_raises(books: TypedBooks) -> None:
+def test_an_error_answer_raises(client: SyncPostgrestClient) -> None:
     with pytest.raises(APIError) as error:
-        books.select().where(Books.title.raw("nonsense.x")).execute()
+        client.select(Books).where(Books.title.raw("nonsense.x")).execute()
 
     assert error.value.status_code == 400
+
+
+def _count(client: SyncPostgrestClient, filter: Filter[BooksRow]) -> int:
+    return client.select(Books).where(filter).count().head().execute()

@@ -12,6 +12,7 @@ from .utils import _quote
 if TYPE_CHECKING:
     from collections.abc import Iterable
 
+    from .partial_row import PartialRow
     from .table import Table  # noqa: TC004, the table module imports this one
 
 Row = TypeVar("Row", default=Any)
@@ -41,16 +42,13 @@ class Relation(Generic[Row, Target]):
         class Authors(Table[AuthorsRow]):
             books = ToManyRelation[AuthorsRow, BooksRow]("books", BooksRow)
 
-    A relation is put into a `select_only()` list with `select()`, and its
-    rows are read from the `PartialRow` through the relation itself:
+    A relation is put into a `select()` list with `select()`, and its rows
+    are read as `PartialRow`s:
 
-        books = (
-            client.table(Books)
-            .select_only([Books.title, Books.author.select([Authors.name])])
-            .execute()
-        )
-        author = books[0][Books.author]
-        name = None if author is None else author[Authors.name]
+        for title, author in client.select(
+            Books.title, Books.author.select([Authors.name])
+        ).execute():
+            name = None if author is None else author[Authors.name]
     """
 
     name: str
@@ -92,7 +90,7 @@ class Relation(Generic[Row, Target]):
     )
     """A function returning the `Table` subclass the relation points at, or `None`.
 
-    `select_as()` maps a model nested in a projection against this table, to
+    A `Projection` maps a model nested in it against this table, to
     reach its computed fields and relations. It is a function, called on
     first use, since two tables that point at each other cannot both be
     declared first:
@@ -108,8 +106,11 @@ class Relation(Generic[Row, Target]):
 
     _attribute: str | None = field(default=None, init=False, compare=False, repr=False)
 
+    _owner: type | None = field(default=None, init=False, compare=False, repr=False)
+
     def __set_name__(self, owner: type, name: str) -> None:
         object.__setattr__(self, "_attribute", name)
+        object.__setattr__(self, "_owner", owner)
 
     @property
     def response_key(self) -> str:
@@ -135,7 +136,7 @@ class Relation(Generic[Row, Target]):
     def select(
         self, columns: Iterable[Selectable[Target]] | None = None
     ) -> Embed[Row, Target]:
-        """The related table as an entry of a `select_only()` list: `columns`
+        """The related table as an entry of a `select()` list: `columns`
         of it, or every column when none are given.
 
             Books.author.select([Authors.id, Authors.name])  # authors(id,name)
@@ -148,32 +149,23 @@ class Relation(Generic[Row, Target]):
         Raises `ValueError` for an empty `columns`; leave it out to select
         every column.
         """
-        if columns is None:
-            return Embed(self, ())
-        selected = _selected(columns)
-        if not selected:
-            raise ValueError(
-                "select() needs at least one column; leave the columns out "
-                "for every column"
-            )
-        return Embed(self, selected)
+        return Embed(self, _embedded_columns(columns))
 
     def is_null(self) -> Filter[Row]:
         """Only the rows with no embedded row, `authors=is.null`:
 
-            client.table(Books).select_only(
-                [Books.title, Books.author.select()]
-            ).where(Books.author.is_null() | (Books.title == "Dune"))
+            client.select(Books.title, Books.author.select()).where(
+                Books.author.is_null() | (Books.title == "Dune")
+            )
 
         Negate it for the rows with one, which is what `requiring()` does as
         well, but unlike `requiring()` it composes with `|`. A filter of the
         embed in `embedded()` counts: a row whose embedded rows all fail it
         has no embedded row.
 
-        The relation has to be in the `select_only()` list. It applies to a
-        read only: `execute()` raises `ValueError` for it in the `where()`
-        of an update, a delete or a count, since it does not narrow the rows
-        those affect.
+        The relation has to be in the `select()` list. It applies to a read
+        only: `execute()` raises `ValueError` for it in the `where()` of an
+        update or a delete, since it does not narrow the rows those affect.
         """
         return Filter(_EmbedIsNull(self.response_key, "is.null"))
 
@@ -184,9 +176,17 @@ class ToOneRelation(Relation[Row, Target]):
     the foreign key, or a unique key of the other table points at it. See
     `Relation`.
 
-    It reads from a `PartialRow` as a `PartialRow` of `Target`, or `None`
-    when the key is `NULL` or points at no row.
+    It reads as a `PartialRow` of `Target`, or `None` when the key is
+    `NULL` or points at no row.
     """
+
+    @override
+    def select(
+        self, columns: Iterable[Selectable[Target]] | None = None
+    ) -> ToOneEmbed[Row, Target]:
+        """The related row as an entry of a `select()` list, see
+        `Relation.select`."""
+        return ToOneEmbed(self, _embedded_columns(columns))
 
 
 @dataclass(frozen=True)
@@ -194,20 +194,25 @@ class ToManyRelation(Relation[Row, Target]):
     """A relation to any number of rows of the other table, which holds the
     foreign key. See `Relation`.
 
-    It reads from a `PartialRow` as a list of `PartialRow`s of `Target`,
-    empty when no row points at this one.
+    It reads as a list of `PartialRow`s of `Target`, empty when no row
+    points at this one.
     """
 
-    def count(self) -> EmbeddedCount[Row]:
-        """The number of related rows, `books(count)`, read from a
-        `PartialRow` as an `int`:
+    @override
+    def select(
+        self, columns: Iterable[Selectable[Target]] | None = None
+    ) -> ToManyEmbed[Row, Target]:
+        """The related rows as an entry of a `select()` list, see
+        `Relation.select`."""
+        return ToManyEmbed(self, _embedded_columns(columns))
 
-            authors = (
-                client.table(Authors)
-                .select_only([Authors.name, Authors.books.count()])
-                .execute()
-            )
-            book_count = authors[0][Authors.books.count()]
+    def count(self) -> EmbeddedCount[Row]:
+        """The number of related rows, `books(count)`, read as an `int`:
+
+            for name, book_count in client.select(
+                Authors.name, Authors.books.count()
+            ).execute():
+                ...
 
         Unlike `Expression.count()` it needs no `db-aggregates-enabled`
         setting.
@@ -217,10 +222,11 @@ class ToManyRelation(Relation[Row, Target]):
 
 @dataclass(frozen=True)
 class Embed(Selectable[Row], Generic[Row, Target]):
-    """A related table as an entry of a `select_only()` list, created by
+    """A related table as an entry of a `select()` list, created by
     `Relation.select()`.
 
-    The embedded rows are read from a `PartialRow` through `relation`.
+    A `ToOneEmbed` or a `ToManyEmbed` reads as the rows embedded through
+    `relation`.
     """
 
     relation: Relation[Row, Target]
@@ -240,11 +246,44 @@ class Embed(Selectable[Row], Generic[Row, Target]):
         (entry,) = _select_entries((self,), ())
         return entry
 
+    @property
+    @override
+    def _table(self) -> type | None:
+        return self.relation._owner
+
+    @override
+    def _read(self, row: PartialRow[Row]) -> object:
+        value: object = row._value(self.relation)
+        return value
+
+
+@dataclass(frozen=True)
+class ToOneEmbed(Embed[Row, Target]):
+    """The related row of a `ToOneRelation` as an entry of a `select()`
+    list, read as a `PartialRow` of `Target`, or `None` when there is no
+    related row."""
+
+    @override
+    def _read(self, row: PartialRow[Row]) -> PartialRow[Target] | None:
+        value: PartialRow[Target] | None = row._value(self.relation)
+        return value
+
+
+@dataclass(frozen=True)
+class ToManyEmbed(Embed[Row, Target]):
+    """The related rows of a `ToManyRelation` as an entry of a `select()`
+    list, read as a list of `PartialRow`s of `Target`."""
+
+    @override
+    def _read(self, row: PartialRow[Row]) -> list[PartialRow[Target]]:
+        value: list[PartialRow[Target]] = row._value(self.relation)
+        return value
+
 
 @dataclass(frozen=True)
 class EmbeddedCount(Selectable[Row]):
     """The number of rows of a to-many relation as an entry of a
-    `select_only()` list, created by `ToManyRelation.count()`.
+    `select()` list, created by `ToManyRelation.count()`.
 
     It comes back under its own key, `books(count)`, so it can sit next to
     an embed of the same relation, and is sent after every embed, so the
@@ -264,6 +303,16 @@ class EmbeddedCount(Selectable[Row]):
     def _selected_as(self) -> str:
         return f"{_quote(self.response_key)}:{self.relation._target}(count)"
 
+    @property
+    @override
+    def _table(self) -> type | None:
+        return self.relation._owner
+
+    @override
+    def _read(self, row: PartialRow[Row]) -> int:
+        count: int = row._value(self)
+        return count
+
 
 @dataclass(frozen=True)
 class EmbeddedScope(Generic[Target]):
@@ -271,8 +320,7 @@ class EmbeddedScope(Generic[Target]):
     built in the callback of `embedded()` or `requiring()`:
 
         authors = (
-            client.table(Authors)
-            .select_only([Authors.name, Authors.books.select([Books.title])])
+            client.select(Authors.name, Authors.books.select([Books.title]))
             .embedded(
                 Authors.books,
                 lambda books: books.where(Books.title.ilike("%dune%"))
@@ -285,8 +333,8 @@ class EmbeddedScope(Generic[Target]):
 
     Everything here applies to the embedded rows of each parent row and
     targets the related table, whose rows are `Target`, so a filter on
-    another table is a type error. The embed has to be in the
-    `select_only()` list.
+    another table is a type error. The embed has to be in the `select()`
+    list.
     """
 
     relation: Relation[Any, Target]
@@ -318,7 +366,7 @@ class EmbeddedScope(Generic[Target]):
 
         The parent rows stay, with an empty list or `None` where no embedded
         row matches, unless the scope was opened with `requiring()`.
-        `filter` can name a column the `select_only()` list leaves out.
+        `filter` can name a column the `select()` list leaves out.
         Repeated calls combine with `&`.
         """
         combined = filter if self.filter is None else self.filter & filter
@@ -393,6 +441,23 @@ def _requiring[Target](
     `scope` applied when given."""
     opened = EmbeddedScope(relation, requires_match=True)
     return opened if scope is None else scope(opened)
+
+
+def _embedded_columns[Target](
+    columns: Iterable[Selectable[Target]] | None,
+) -> tuple[Selectable[Target], ...]:
+    """The entries of an embed: `columns`, or none for every column.
+
+    Raises `ValueError` for an empty `columns`.
+    """
+    if columns is None:
+        return ()
+    selected = _selected(columns)
+    if not selected:
+        raise ValueError(
+            "select() needs at least one column; leave the columns out for every column"
+        )
+    return selected
 
 
 def _selected[Row](columns: Iterable[Selectable[Row]]) -> tuple[Selectable[Row], ...]:

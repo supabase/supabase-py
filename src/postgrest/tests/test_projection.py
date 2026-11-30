@@ -1,4 +1,3 @@
-from dataclasses import dataclass, field
 from datetime import date
 from typing import Annotated, Any
 
@@ -9,16 +8,19 @@ from postgrest import (
     Column,
     ComputedField,
     NullableColumn,
+    Projection,
     Table,
     TableDefinition,
+    TableOperation,
     TableRequest,
     TableResult,
     ToManyRelation,
     ToOneRelation,
-    TypedQueryBuilder,
 )
 from postgrest._projection import _declared_projection
 from postgrest.table_executor import _render
+from postgrest.typed_builder import _returned
+from tests.recording import RecordingClient
 
 
 class AuthorsRow(BaseModel):
@@ -74,31 +76,18 @@ class Novels(Table[NovelsRow, dict[str, Any], dict[str, Any]]):
     __relations__ = (author, editor, translator, reviews)
 
 
-@dataclass
-class Recording:
-    result: TableResult = field(default_factory=TableResult)
-    requests: list[TableRequest] = field(default_factory=list)
-
-    def execute(self, request: TableRequest) -> TableResult:
-        self.requests.append(request)
-        return self.result
-
-
-def novels(
-    result: TableResult | None = None,
-) -> tuple[
-    Recording, TypedQueryBuilder[Any, NovelsRow, dict[str, Any], dict[str, Any]]
-]:
-    executor = Recording(result or TableResult(data=[]))
-    return executor, TypedQueryBuilder(Novels.__table__, executor)
+def novels(result: TableResult | None = None) -> RecordingClient:
+    return RecordingClient(result or TableResult(data=[]))
 
 
 def select_list(
-    model: type[BaseModel], table: TableDefinition[Any, Any, Any] = Novels.__table__
+    model: type[Projection[Any]],
+    table: TableDefinition[Any, Any, Any] = Novels.__table__,
 ) -> str | None:
-    executor = Recording(TableResult(data=[]))
-    TypedQueryBuilder(table, executor).select_as(model).execute()
-    (request,) = executor.requests
+    columns, _ = _returned(table, (model,))
+    request = TableRequest(
+        table=table, operation=TableOperation.SELECT, columns=columns
+    )
     return _render(request).query.get("select")
 
 
@@ -106,7 +95,7 @@ class AuthorName(BaseModel):
     name: str
 
 
-class EarlyCard(BaseModel):
+class EarlyCard(Projection[Novels]):
     id: int
     author: "LateAuthor"
 
@@ -128,14 +117,14 @@ class Shadowed(Table[NovelsRow]):
 
 class TestSelectList:
     def test_a_flat_model_selects_its_fields(self) -> None:
-        class NovelTitle(BaseModel):
+        class NovelTitle(Projection[Novels]):
             id: int
             title: str
 
         assert select_list(NovelTitle) == "id,title"
 
     def test_an_alias_names_the_column(self) -> None:
-        class NovelTitle(BaseModel):
+        class NovelTitle(Projection[Novels]):
             key: int = Field(alias="id")
             heading: str = Field(alias="title")
 
@@ -144,52 +133,52 @@ class TestSelectList:
     def test_a_field_matched_by_name_reads_the_column_under_its_alias(
         self,
     ) -> None:
-        class NovelTitle(BaseModel):
+        class NovelTitle(Projection[Novels]):
             title: str = Field(alias="heading")
 
-        _, builder = novels(TableResult(data=[{"title": "Dune"}]))
+        builder = novels(TableResult(data=[{"title": "Dune"}]))
 
         assert select_list(NovelTitle) == "title"
-        assert builder.select_as(NovelTitle).execute() == [NovelTitle(heading="Dune")]
+        assert builder.select(NovelTitle).execute() == [NovelTitle(heading="Dune")]
 
     def test_a_model_that_validates_by_name_reads_the_field_name(self) -> None:
-        class NovelTitle(BaseModel):
+        class NovelTitle(Projection[Novels]):
             model_config = ConfigDict(validate_by_alias=False, validate_by_name=True)
             title: str = Field(alias="heading")
 
-        _, builder = novels(TableResult(data=[{"title": "Dune"}]))
+        builder = novels(TableResult(data=[{"title": "Dune"}]))
 
-        assert builder.select_as(NovelTitle).execute() == [NovelTitle(title="Dune")]
+        assert builder.select(NovelTitle).execute() == [NovelTitle(title="Dune")]
 
     def test_a_model_that_validates_by_name_selects_its_alias_first(self) -> None:
-        class NovelAuthor(BaseModel):
+        class NovelAuthor(Projection[Novels]):
             model_config = ConfigDict(validate_by_alias=False, validate_by_name=True)
             id: int | None = Field(alias="author_id")
 
-        _, builder = novels(TableResult(data=[{"author_id": 3}]))
+        builder = novels(TableResult(data=[{"author_id": 3}]))
 
         assert select_list(NovelAuthor) == "author_id"
-        assert builder.select_as(NovelAuthor).execute() == [NovelAuthor(id=3)]
+        assert builder.select(NovelAuthor).execute() == [NovelAuthor(id=3)]
 
     def test_a_forward_reference_is_resolved_first(self) -> None:
         assert select_list(EarlyCard) == "id,authors!novels_author_id_fkey(name)"
 
     def test_a_computed_field_is_selected_by_name(self) -> None:
-        class NovelTitle(BaseModel):
+        class NovelTitle(Projection[Novels]):
             title_upper: str | None
             word_count: int
 
         assert select_list(NovelTitle) == "title_upper,word_count"
 
     def test_a_nested_model_embeds_a_to_one_relation_under_the_field(self) -> None:
-        class NovelCard(BaseModel):
+        class NovelCard(Projection[Novels]):
             id: int
             author: AuthorName | None
 
         assert select_list(NovelCard) == ("id,authors!novels_author_id_fkey(name)")
 
     def test_a_field_named_after_the_response_key_needs_no_alias(self) -> None:
-        class NovelCard(BaseModel):
+        class NovelCard(Projection[Novels]):
             editor: AuthorName
 
         assert select_list(NovelCard) == "editor:authors!novels_editor_id_fkey(name)"
@@ -198,7 +187,7 @@ class TestSelectList:
         class Rating(BaseModel):
             rating: int
 
-        class NovelCard(BaseModel):
+        class NovelCard(Projection[Novels]):
             reviews: list[Rating]
 
         assert select_list(NovelCard) == "reviews(rating)"
@@ -208,7 +197,7 @@ class TestSelectList:
             title: str
             author: AuthorName
 
-        class AuthorCard(BaseModel):
+        class AuthorCard(Projection[Authors]):
             name: str
             novels: list[NovelTitle]
 
@@ -217,11 +206,11 @@ class TestSelectList:
         )
 
     def test_the_rows_decode_into_the_model(self) -> None:
-        class NovelCard(BaseModel):
+        class NovelCard(Projection[Novels]):
             id: int
             author: AuthorName | None
 
-        _, builder = novels(
+        builder = novels(
             TableResult(
                 data=[
                     {"id": 1, "authors": {"name": "Frank Herbert"}},
@@ -230,7 +219,7 @@ class TestSelectList:
             )
         )
 
-        assert builder.select_as(NovelCard).execute() == [
+        assert builder.select(NovelCard).execute() == [
             NovelCard(id=1, author=AuthorName(name="Frank Herbert")),
             NovelCard(id=4, author=None),
         ]
@@ -240,10 +229,10 @@ class TestSelectList:
             heading: str = Field(alias="title")
             author: AuthorName
 
-        class AuthorCard(BaseModel):
+        class AuthorCard(Projection[Authors]):
             novels: list[NovelTitle]
 
-        executor = Recording(
+        builder = RecordingClient(
             TableResult(
                 data=[
                     {
@@ -255,11 +244,7 @@ class TestSelectList:
             )
         )
 
-        cards = (
-            TypedQueryBuilder(Authors.__table__, executor)
-            .select_as(AuthorCard)
-            .execute()
-        )
+        cards = builder.select(AuthorCard).execute()
 
         assert cards == [
             AuthorCard(
@@ -270,17 +255,17 @@ class TestSelectList:
         ]
 
     def test_an_embed_can_be_scoped_and_filtered(self) -> None:
-        class NovelCard(BaseModel):
+        class NovelCard(Projection[Novels]):
             id: int
             author: AuthorName
 
-        executor, builder = novels()
+        builder = novels()
 
-        builder.select_as(NovelCard).requiring(Novels.author).where(
+        builder.select(NovelCard).requiring(Novels.author).where(
             ~Novels.author.is_null()
         ).execute()
 
-        (request,) = executor.requests
+        request = builder.recording.only_request
         rendered = _render(request).query
         assert rendered.get("select") == "id,authors!novels_author_id_fkey!inner(name)"
         assert rendered.get("authors") == "not.is.null"
@@ -290,7 +275,7 @@ class TestSelectList:
             tags: list[str] | None
             metadata: dict[str, JsonValue]
 
-        class Tagged(BaseModel):
+        class Tagged(Projection[Any]):
             tags: list[Any] | None
             metadata: dict[str, Any]
 
@@ -299,30 +284,30 @@ class TestSelectList:
         )
 
     def test_single_decodes_one_model(self) -> None:
-        class NovelTitle(BaseModel):
+        class NovelTitle(Projection[Novels]):
             title: str
 
-        _, builder = novels(TableResult(data={"title": "Dune"}))
+        builder = novels(TableResult(data={"title": "Dune"}))
 
-        assert builder.select_as(NovelTitle).single().execute() == NovelTitle(
-            title="Dune"
-        )
+        assert builder.select(NovelTitle).single().execute() == NovelTitle(title="Dune")
 
     def test_a_write_returns_the_affected_rows_as_models(self) -> None:
-        class NovelTitle(BaseModel):
+        class NovelTitle(Projection[Novels]):
             title: str
 
-        executor, builder = novels(TableResult(data=[{"title": "Dune"}]))
+        builder = novels(TableResult(data=[{"title": "Dune"}]))
 
-        rows = builder.delete().where(Novels.id.eq(1)).select_as(NovelTitle).execute()
+        rows = (
+            builder.delete(Novels).where(Novels.id == 1).returning(NovelTitle).execute()
+        )
 
         assert rows == [NovelTitle(title="Dune")]
-        (request,) = executor.requests
+        request = builder.recording.only_request
         assert request.returning
         assert _render(request).query.get("select") == "title"
 
     def test_the_check_runs_once_per_table_and_model(self) -> None:
-        class NovelTitle(BaseModel):
+        class NovelTitle(Projection[Novels]):
             title: str
 
         _declared_projection.cache_clear()
@@ -332,7 +317,7 @@ class TestSelectList:
         assert _declared_projection.cache_info().hits == 1
 
     def test_equal_tables_keep_their_own_projection(self) -> None:
-        class NovelTitle(BaseModel):
+        class NovelTitle(Projection[Novels]):
             title: str
 
         _declared_projection.cache_clear()
@@ -345,18 +330,17 @@ class TestSelectList:
 class TestRejections:
     def problems(
         self,
-        model: type[BaseModel],
+        model: type[Projection[Any]],
         table: TableDefinition[Any, Any, Any] = Novels.__table__,
     ) -> list[str]:
-        _, builder = novels()
         with pytest.raises(TypeError) as raised:
-            TypedQueryBuilder(table, builder.executor).select_as(model)
+            _returned(table, (model,))
         header, *problems = str(raised.value).splitlines()
         assert header == f"{model.__name__} does not match the {table.name} table:"
         return [problem.removeprefix("  - ") for problem in problems]
 
     def test_a_field_that_names_nothing(self) -> None:
-        class Unknown(BaseModel):
+        class Unknown(Projection[Novels]):
             subtitle: str
 
         assert self.problems(Unknown) == [
@@ -364,7 +348,7 @@ class TestRejections:
         ]
 
     def test_a_type_that_differs_from_the_column(self) -> None:
-        class Mismatch(BaseModel):
+        class Mismatch(Projection[Novels]):
             id: str
             title: list[str]
 
@@ -374,7 +358,7 @@ class TestRejections:
         ]
 
     def test_a_non_nullable_field_on_a_nullable_column(self) -> None:
-        class Mismatch(BaseModel):
+        class Mismatch(Projection[Novels]):
             author_id: int
             title_upper: str
 
@@ -389,7 +373,7 @@ class TestRejections:
         class Rating(BaseModel):
             rating: int
 
-        class Mismatch(BaseModel):
+        class Mismatch(Projection[Novels]):
             reviews: Rating
 
         assert self.problems(Mismatch) == [
@@ -398,7 +382,7 @@ class TestRejections:
         ]
 
     def test_a_list_on_a_to_one_relation(self) -> None:
-        class Mismatch(BaseModel):
+        class Mismatch(Projection[Novels]):
             author: list[AuthorName]
 
         assert self.problems(Mismatch) == [
@@ -407,7 +391,7 @@ class TestRejections:
         ]
 
     def test_a_relation_read_as_a_plain_value(self) -> None:
-        class Mismatch(BaseModel):
+        class Mismatch(Projection[Novels]):
             author: str
 
         assert self.problems(Mismatch) == [
@@ -420,7 +404,7 @@ class TestRejections:
             born_on: date
             age: int
 
-        class Mismatch(BaseModel):
+        class Mismatch(Projection[Novels]):
             author: AuthorBirth
 
         assert self.problems(Mismatch) == [
@@ -435,7 +419,7 @@ class TestRejections:
             name: str
             novels: list[AuthorName]
 
-        class Mismatch(BaseModel):
+        class Mismatch(Projection[Novels]):
             editor: Book
 
         assert self.problems(Mismatch) == [
@@ -444,7 +428,7 @@ class TestRejections:
         ]
 
     def test_a_model_embedded_in_itself(self) -> None:
-        class Cycle(BaseModel):
+        class Cycle(Projection[Authors]):
             name: str
             novels: list["NovelOfCycle"]
 
@@ -458,7 +442,7 @@ class TestRejections:
         ]
 
     def test_a_response_key_shared_by_two_relations(self) -> None:
-        class Ambiguous(BaseModel):
+        class Ambiguous(Projection[Novels]):
             authors: AuthorName
 
         assert self.problems(Ambiguous) == [
@@ -467,7 +451,7 @@ class TestRejections:
         ]
 
     def test_an_attribute_named_like_the_alias_of_another_relation(self) -> None:
-        class Ambiguous(BaseModel):
+        class Ambiguous(Projection[Shadowed]):
             editor: AuthorName = Field(alias="author")
 
         assert self.problems(Ambiguous, Shadowed.__table__) == [
@@ -478,7 +462,7 @@ class TestRejections:
     def test_an_unaliased_field_takes_the_relation_declared_under_its_name(
         self,
     ) -> None:
-        class Card(BaseModel):
+        class Card(Projection[Shadowed]):
             author: AuthorName
 
         assert select_list(Card, Shadowed.__table__) == (
@@ -488,14 +472,14 @@ class TestRejections:
     def test_a_name_only_model_ignores_its_validation_alias_when_selecting(
         self,
     ) -> None:
-        class Card(BaseModel):
+        class Card(Projection[Novels]):
             model_config = ConfigDict(validate_by_alias=False, validate_by_name=True)
             key: int | None = Field(alias="id", validation_alias="author_id")
 
         assert select_list(Card) == "id"
 
     def test_a_relation_embedded_twice(self) -> None:
-        class Twice(BaseModel):
+        class Twice(Projection[Novels]):
             author: AuthorName
             writer: AuthorName = Field(alias="author")
 
@@ -505,7 +489,7 @@ class TestRejections:
         ]
 
     def test_a_column_and_an_embed_under_one_key(self) -> None:
-        class Clash(BaseModel):
+        class Clash(Projection[Any]):
             author: AuthorName
             authors: str = Field(alias="authors")
 
@@ -522,7 +506,7 @@ class TestRejections:
         ]
 
     def test_two_fields_from_different_columns_under_one_key(self) -> None:
-        class Clash(BaseModel):
+        class Clash(Projection[Novels]):
             title: str = Field(alias="heading")
             id: int = Field(alias="heading")
 
@@ -532,7 +516,7 @@ class TestRejections:
         ]
 
     def test_a_nested_type_that_differs(self) -> None:
-        class Mismatch(BaseModel):
+        class Mismatch(Projection[Novels]):
             title: list[int]
 
         assert self.problems(Mismatch) == [
@@ -540,27 +524,27 @@ class TestRejections:
         ]
 
     def test_a_model_without_fields(self) -> None:
-        class Empty(BaseModel):
+        class Empty(Projection[Novels]):
             pass
 
         assert self.problems(Empty) == ["Empty has no fields to select"]
 
     def test_an_alias_choice(self) -> None:
-        class Ambiguous(BaseModel):
+        class Ambiguous(Projection[Novels]):
             title: str = Field(validation_alias=AliasChoices("title", "heading"))
 
         assert self.problems(Ambiguous) == [
             "Ambiguous.title is read through an AliasPath or AliasChoices, which "
-            "select_as() cannot select"
+            "a Projection cannot select"
         ]
 
     def test_every_problem_is_listed_before_anything_is_sent(self) -> None:
-        class Mismatch(BaseModel):
+        class Mismatch(Projection[Novels]):
             id: str
             subtitle: str
 
-        executor, builder = novels()
+        builder = novels()
 
         with pytest.raises(TypeError):
-            builder.select_as(Mismatch)
-        assert executor.requests == []
+            builder.select(Mismatch)
+        assert builder.recording.requests == []

@@ -897,19 +897,28 @@ features:
   database.generated_types.typed_queries:
     status: implemented
     symbols:
-      - PostgrestClient.table
-      - SupabaseClient.table
+      - PostgrestClient.select
+      - PostgrestClient.insert
+      - PostgrestClient.update
+      - PostgrestClient.delete
+      - SupabaseClient.select
+      - SupabaseClient.insert
+      - SupabaseClient.update
+      - SupabaseClient.delete
       - Table
       - TableDefinition
-      - TypedQueryBuilder
-      - TypedQueryBuilder.select
-      - TypedQueryBuilder.select_only
-      - TypedQueryBuilder.select_as
-      - TypedQueryBuilder.insert
-      - TypedQueryBuilder.upsert
-      - TypedQueryBuilder.update
-      - TypedQueryBuilder.delete
-      - TypedQueryBuilder.count
+      - Projection
+      - TypedInsertBuilder
+      - TypedInsertBuilder.values
+      - TypedInsertValuesBuilder
+      - TypedInsertValuesBuilder.on_conflict_do_update
+      - TypedInsertValuesBuilder.on_conflict_do_nothing
+      - TypedUpdateBuilder
+      - TypedUpdateBuilder.values
+      - TypedTransformBuilder.returning
+      - TypedTransformBuilder.count
+      - TypedCountedBuilder
+      - TypedCountedBuilder.head
     supporting_symbols:
       - ColumnExpression
       - ColumnExpression.expression
@@ -1005,9 +1014,6 @@ features:
       - TypedBuilder.retry
       - TypedBuilder.request_timeout
       - TypedTransformBuilder
-      - TypedTransformBuilder.select
-      - TypedTransformBuilder.select_only
-      - TypedTransformBuilder.select_as
       - TypedTransformBuilder.order
       - TypedTransformBuilder.limit
       - TypedTransformBuilder.range
@@ -1018,13 +1024,10 @@ features:
       - TypedTransformBuilder.head
       - TypedTransformBuilder.geojson
       - TypedTransformBuilder.explain
-      - TypedTransformBuilder.count
       - TypedTransformBuilder.single
       - TypedTransformBuilder.maybe_single
       - TypedFilterBuilder
       - TypedFilterBuilder.where
-      - TypedCountBuilder
-      - TypedCountBuilder.where
       - TypedMutationBuilder
       - TypedMutationBuilder.where
       - TypedMutationBuilder.all
@@ -1039,10 +1042,14 @@ features:
       - Relation.select
       - Relation.is_null
       - ToOneRelation
+      - ToOneRelation.select
       - ToManyRelation
+      - ToManyRelation.select
       - ToManyRelation.count
       - Embed
       - Embed.response_key
+      - ToOneEmbed
+      - ToManyEmbed
       - EmbeddedCount
       - EmbeddedCount.response_key
       - EmbeddedScope

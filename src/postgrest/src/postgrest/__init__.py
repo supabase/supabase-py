@@ -23,11 +23,13 @@ from .relation import (
     EmbeddedCount,
     EmbeddedScope,
     Relation,
+    ToManyEmbed,
     ToManyRelation,
+    ToOneEmbed,
     ToOneRelation,
 )
 from .request_builder import APIResponse, RPCResponse, TextAPIResponse
-from .table import Table, TableDefinition
+from .table import Projection, Table, TableDefinition
 from .table_executor import (
     AsyncHttpTableExecutor,
     AsyncTableExecutor,
@@ -45,11 +47,13 @@ from .table_request import (
 from .typed_builder import (
     CountedResponse,
     TypedBuilder,
-    TypedCountBuilder,
+    TypedCountedBuilder,
     TypedFilterBuilder,
+    TypedInsertBuilder,
+    TypedInsertValuesBuilder,
     TypedMutationBuilder,
-    TypedQueryBuilder,
     TypedTransformBuilder,
+    TypedUpdateBuilder,
 )
 from .types import (
     CountMethod,
@@ -90,6 +94,7 @@ __all__ = [
     "NullableColumn",
     "Ordering",
     "PartialRow",
+    "Projection",
     "RPCResponse",
     "Range",
     "RangeBounds",
@@ -108,13 +113,17 @@ __all__ = [
     "TableResult",
     "TextAPIResponse",
     "TextSearchType",
+    "ToManyEmbed",
     "ToManyRelation",
+    "ToOneEmbed",
     "ToOneRelation",
     "TypedBuilder",
-    "TypedCountBuilder",
+    "TypedCountedBuilder",
     "TypedFilterBuilder",
+    "TypedInsertBuilder",
+    "TypedInsertValuesBuilder",
     "TypedMutationBuilder",
-    "TypedQueryBuilder",
     "TypedTransformBuilder",
+    "TypedUpdateBuilder",
     "__version__",
 ]

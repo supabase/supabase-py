@@ -963,7 +963,7 @@ class _Module:
             *Group(f"class {table.class_name}", [base]).lines("", ":"),
             *docstring(
                 f"The `{table.display_name}` {kind}, which "
-                f"`client.table({table.class_name})` queries, with its columns and "
+                f"`client.select({table.class_name})` reads, with its columns and "
                 "relations.",
                 indent=INDENT,
             ),

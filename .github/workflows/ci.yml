@@ -67,6 +67,9 @@ jobs:
       - name: Check docstrings against signatures
         run: uv run --frozen pydoclint --quiet src/*/src
 
+      - name: Check generated select() overloads
+        run: uv run --frozen python .github/scripts/generate_select_overloads.py --check
+
   import-without-httpx:
     name: Import without httpx
     runs-on: ubuntu-latest

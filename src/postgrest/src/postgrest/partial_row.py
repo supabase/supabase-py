@@ -41,50 +41,32 @@ _COUNT = TypeAdapter(int)
 
 @dataclass(frozen=True, repr=False)
 class PartialRow[Row]:
-    """A row of a `select_only()` list, read through the entries of the list.
+    """A row read through the entries that select it: an embedded row of a
+    `select()`, or a record decoded by `TableDefinition.decode_partial()`.
 
     An entry types the read, so `row[Books.title]` is a `str`, a
     `NullableColumn` and a `ComputedField` read as their value or `None`, and
     an entry of another table is a type error:
 
-        books = (
-            client.table(Books)
-            .select_only([Books.id, Books.title, Books.published_on])
-            .execute()
-        )
-        for book in books:
-            title: str = book[Books.title]
-            published_on: date | None = book[Books.published_on]
+        rows = client.select(Authors.name, Authors.books.select([Books.title])).execute()
+        for name, books in rows:
+            for book in books:
+                title: str = book[Books.title]
 
     A value is validated against the field of `Row` the entry is named
     after, its type and the constraints of its `Field`, so a `date` column
-    reads as a `date` as it does from `select()`; the validators and the
-    config of the model itself run in `select()` and `to_row()` only. A
+    reads as a `date` as it does in a row of every column; the validators
+    and the config of the model itself run there and in `to_row()` only. A
     computed field, which `Row` never carries, decodes through the
     `value_type` it was declared with, and as the decoded JSON without one,
     as does an ad hoc `Column` that names no field of `Row`. A JSON path
     reads as the decoded JSON, and a `DerivedExpression` as described by its
     `value_type`; both read as their value or `None`, like an aggregate of
-    no rows:
-
-        total = (
-            client.table(Books)
-            .select_only([Books.pages.sum()])
-            .single()
-            .execute()
-        )
-        pages: int | None = total[Books.pages.sum()]
+    no rows.
 
     A relation reads as the rows embedded through it, a `PartialRow` of the
     related table or `None` for a to-one relation and a list of them for a
-    to-many one, and the count of a relation as an `int`:
-
-        books = (
-            client.table(Books)
-            .select_only([Books.title, Books.author.select([Authors.name])])
-            .execute()
-        )
-        author: PartialRow[AuthorsRow] | None = books[0][Books.author]
+    to-many one, and the count of a relation as an `int`.
 
     Reading an entry the list did not ask for raises `KeyError`, instead of
     returning `None` as a missing key would.
@@ -174,12 +156,8 @@ class PartialRow[Row]:
         comes back under: the name of a column, computed field or relation,
         or the alias of an aliased expression.
 
-            books = (
-                client.table(Books)
-                .select_only([Books.title, Books.author.select([Authors.name])])
-                .execute()
-            )
-            books[0].to_dict()  # {"title": "Dune", "authors": {"name": "Frank Herbert"}}
+            ((author,),) = client.select(Books.author.select([Authors.name])).execute()
+            author.to_dict()  # {"name": "Frank Herbert"}
 
         Each value is decoded as reading its entry decodes it and serialized
         through the same type, so a `date` becomes ISO 8601 text and a

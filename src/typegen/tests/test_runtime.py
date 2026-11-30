@@ -64,7 +64,7 @@ def test_insert_sends_aliased_columns_under_their_names() -> None:
         "address": Address.model_validate({"class": "first", "geo": Geo(lat=1.5)}),
     }
 
-    request = send(lambda client: client.table(Class).insert(row).execute())
+    request = send(lambda client: client.insert(Class).values(row).execute())
 
     assert request.url.path == "/class"
     assert body(request) == {
@@ -82,9 +82,9 @@ def test_update_sends_aliased_columns_under_their_names() -> None:
     changes: ClassUpdate = {"datetime_": datetime.date(2024, 5, 1), "str_": None}
 
     request = send(
-        lambda client: client.table(Class)
-        .update(changes)
-        .where(Class.victory_road_victory_road.eq("won"))
+        lambda client: client.update(Class)
+        .values(changes)
+        .where(Class.victory_road_victory_road == "won")
         .execute()
     )
 
@@ -105,7 +105,7 @@ def test_select_decodes_columns_into_the_row_model() -> None:
         "statuses": ["2nd"],
     }
 
-    request, rows = run(lambda client: client.table(Class).select().execute(), [record])
+    request, rows = run(lambda client: client.select(Class).execute(), [record])
 
     row = ClassRow.model_validate(record)
     assert request.url.params["select"] == "*"
@@ -119,7 +119,7 @@ def test_select_decodes_columns_into_the_row_model() -> None:
 def test_a_key_is_never_the_name_of_another_column() -> None:
     changes: ClassUpdate = {"table_": "kept"}
 
-    request = send(lambda client: client.table(Class).update(changes).all().execute())
+    request = send(lambda client: client.update(Class).values(changes).all().execute())
 
     assert body(request) == {"table_": "kept"}
 
@@ -193,7 +193,7 @@ BOOK = {
 
 
 def test_select_decodes_bytea_into_bytes() -> None:
-    _, rows = run(lambda client: client.table(Books).select().execute(), [BOOK])
+    _, rows = run(lambda client: client.select(Books).execute(), [BOOK])
 
     assert rows == [BooksRow.model_validate(BOOK)]
     assert BooksRow.model_validate(BOOK).cover_image == b"\xff\x00"

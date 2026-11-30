@@ -372,7 +372,7 @@ class BookSummariesRow(BaseModel):
 class InventoryBooks(
     Table[InventoryBooksRow, InventoryBooksInsert, InventoryBooksUpdate]
 ):
-    """The `inventory.books` table, which `client.table(InventoryBooks)` queries, with
+    """The `inventory.books` table, which `client.select(InventoryBooks)` reads, with
     its columns and relations.
     """
 
@@ -392,7 +392,7 @@ class InventoryBooks(
 class InventoryStock(
     Table[InventoryStockRow, InventoryStockInsert, InventoryStockUpdate]
 ):
-    """The `inventory.stock` table, which `client.table(InventoryStock)` queries, with
+    """The `inventory.stock` table, which `client.select(InventoryStock)` reads, with
     its columns and relations.
     """
 
@@ -413,7 +413,7 @@ class InventoryStock(
 
 
 class Authors(Table[AuthorsRow, AuthorsInsert, AuthorsUpdate]):
-    """The `authors` table, which `client.table(Authors)` queries, with its columns and
+    """The `authors` table, which `client.select(Authors)` reads, with its columns and
     relations.
     """
 
@@ -446,7 +446,7 @@ class Authors(Table[AuthorsRow, AuthorsInsert, AuthorsUpdate]):
 
 
 class Books(Table[BooksRow, BooksInsert, BooksUpdate]):
-    """The `books` table, which `client.table(Books)` queries, with its columns and
+    """The `books` table, which `client.select(Books)` reads, with its columns and
     relations.
     """
 
@@ -491,8 +491,8 @@ class Books(Table[BooksRow, BooksInsert, BooksUpdate]):
 
 
 class Profiles(Table[ProfilesRow, ProfilesInsert, ProfilesUpdate]):
-    """The `profiles` table, which `client.table(Profiles)` queries, with its columns
-    and relations.
+    """The `profiles` table, which `client.select(Profiles)` reads, with its columns and
+    relations.
     """
 
     __tablename__ = "profiles"
@@ -504,7 +504,7 @@ class Profiles(Table[ProfilesRow, ProfilesInsert, ProfilesUpdate]):
 
 
 class AuthorStats(Table[AuthorStatsRow, Never, Never]):
-    """The `author_stats` view, which `client.table(AuthorStats)` queries, with its
+    """The `author_stats` view, which `client.select(AuthorStats)` reads, with its
     columns and relations.
     """
 
@@ -521,8 +521,8 @@ class AuthorStats(Table[AuthorStatsRow, Never, Never]):
 
 
 class BookPrices(Table[BookPricesRow, BookPricesInsert, BookPricesUpdate]):
-    """The `book_prices` view, which `client.table(BookPrices)` queries, with its
-    columns and relations.
+    """The `book_prices` view, which `client.select(BookPrices)` reads, with its columns
+    and relations.
     """
 
     __tablename__ = "book_prices"
@@ -547,7 +547,7 @@ class BookPrices(Table[BookPricesRow, BookPricesInsert, BookPricesUpdate]):
 
 
 class BookSubmissions(Table[BookSubmissionsRow, BookSubmissionsInsert, Never]):
-    """The `book_submissions` view, which `client.table(BookSubmissions)` queries, with
+    """The `book_submissions` view, which `client.select(BookSubmissions)` reads, with
     its columns and relations.
     """
 
@@ -558,7 +558,7 @@ class BookSubmissions(Table[BookSubmissionsRow, BookSubmissionsInsert, Never]):
 
 
 class Loans(Table[LoansRow, LoansInsert, LoansUpdate]):
-    """The `loans` view, which `client.table(Loans)` queries, with its columns and
+    """The `loans` view, which `client.select(Loans)` reads, with its columns and
     relations.
     """
 
@@ -586,7 +586,7 @@ class Loans(Table[LoansRow, LoansInsert, LoansUpdate]):
 
 
 class ReviewReplies(Table[ReviewRepliesRow, ReviewRepliesInsert, ReviewRepliesUpdate]):
-    """The `review_replies` view, which `client.table(ReviewReplies)` queries, with its
+    """The `review_replies` view, which `client.select(ReviewReplies)` reads, with its
     columns and relations.
     """
 
@@ -604,7 +604,7 @@ class ReviewReplies(Table[ReviewRepliesRow, ReviewRepliesInsert, ReviewRepliesUp
 
 
 class Reviews(Table[ReviewsRow, ReviewsInsert, ReviewsUpdate]):
-    """The `reviews` view, which `client.table(Reviews)` queries, with its columns and
+    """The `reviews` view, which `client.select(Reviews)` reads, with its columns and
     relations.
     """
 
@@ -637,7 +637,7 @@ class Reviews(Table[ReviewsRow, ReviewsInsert, ReviewsUpdate]):
 
 
 class BookSummaries(Table[BookSummariesRow, Never, Never]):
-    """The `book_summaries` view, which `client.table(BookSummaries)` queries, with its
+    """The `book_summaries` view, which `client.select(BookSummaries)` reads, with its
     columns and relations.
     """
 
