@@ -67,6 +67,11 @@ class TestTable:
 
         assert options.postgres_changes_bindings[0].schema == "public"
 
+    def test_a_class_that_is_not_a_table_is_refused(self) -> None:
+        not_a_table: Any = BooksRow
+        with pytest.raises(TypeError, match="BooksRow is not a Table subclass"):
+            RealtimeChannelOptions().postgres_changes(INSERT, not_a_table)
+
     def test_an_empty_schema_is_sent_as_given(self) -> None:
         options = RealtimeChannelOptions().postgres_changes(INSERT, "books", schema="")
 

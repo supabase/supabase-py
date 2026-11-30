@@ -5,7 +5,16 @@ import typing
 from collections.abc import Iterable, Mapping
 from dataclasses import KW_ONLY, dataclass
 from functools import cache
-from typing import TYPE_CHECKING, Any, ClassVar, Generic, Never, get_args, get_origin
+from typing import (
+    TYPE_CHECKING,
+    Any,
+    ClassVar,
+    ForwardRef,
+    Generic,
+    Never,
+    get_args,
+    get_origin,
+)
 
 from pydantic import BaseModel, TypeAdapter
 from typing_extensions import TypeVar
@@ -162,8 +171,14 @@ class Table(Generic[Row, Insert, Update]):
     bottom.
 
     `Row` is the type a `select()` of every column decodes into. `Insert` and
-    `Update` are the only types the write methods of a typed query accept;
-    a view declares `Table[Row, Never, Never]`, which makes them uncallable.
+    `Update` are the only types the write methods of a typed query accept,
+    and the types its rows and values are validated against before they are
+    sent, see `TableDefinition.insert_type`. A view declares
+    `Table[Row, Never, Never]`, which makes them uncallable, and a table
+    that leaves them out, `Table[Row]`, sends writes as they are given.
+
+    A subclass without a `__tablename__` is not a table, but can hold what
+    several tables share, such as their `__schema__`.
     """
 
     __tablename__: ClassVar[str]
@@ -208,22 +223,27 @@ class Table(Generic[Row, Insert, Update]):
 
 
 def _type_arguments(cls: type[Table[Any, Any, Any]]) -> tuple[Any, Any, Any]:
-    """The `Row`, `Insert` and `Update` types `cls` gives `Table`, as in
-    `class Books(Table[BooksRow, BooksInsert, BooksUpdate])`, or inherits
-    from the table it subclasses."""
-    for base in types.get_original_bases(cls):
-        if get_origin(base) is Table:
+    """The `Row`, `Insert` and `Update` types `cls` or one of its bases
+    gives `Table`, as in `class Books(Table[BooksRow, BooksInsert,
+    BooksUpdate])`.
+
+    Raises `TypeError` when no class gives them, or gives one as a string,
+    which could not be resolved where the rows are decoded.
+    """
+    for klass in cls.__mro__:
+        for base in types.get_original_bases(klass):
+            if get_origin(base) is not Table:
+                continue
             arguments = get_args(base)
             if any(isinstance(argument, typing.TypeVar) for argument in arguments):
-                break
+                continue
+            if any(isinstance(argument, (str, ForwardRef)) for argument in arguments):
+                raise TypeError(
+                    f"{cls.__name__} gives Table a type as a string; "
+                    "give the type itself, declared before the table"
+                )
             row_type, insert_type, update_type = arguments
             return row_type, insert_type, update_type
-        if isinstance(base, type) and issubclass(base, Table):
-            try:
-                parent: TableDefinition[Any, Any, Any] = base.__table__
-            except AttributeError:
-                continue
-            return parent.row_type, parent.insert_type, parent.update_type
     raise TypeError(
         f"{cls.__name__} must give its row types to Table, as in "
         f"class {cls.__name__}(Table[Row, Insert, Update])"

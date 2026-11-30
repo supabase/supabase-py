@@ -217,9 +217,14 @@ class RealtimeChannelOptions:
 
         Returns:
             A copy of these options with the listener added.
+
+        Raises:
+            TypeError: When ``table`` is a class that is not a ``Table`` subclass.
         """
         names = None if select is None else _column_names(select)
         if isinstance(table, type):
+            if not issubclass(table, Table):
+                raise TypeError(f"{table.__name__} is not a Table subclass")
             definition = table.__table__
             if schema is None:
                 schema = definition.schema

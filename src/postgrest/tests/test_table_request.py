@@ -123,6 +123,23 @@ class TestTableClass:
         with pytest.raises(AttributeError, match="declares no __tablename__"):
             _ = Table.__table__
 
+    def test_a_table_inherits_the_types_of_a_shared_base(self) -> None:
+        class Library(Table[BookRow, BookInsert, BookUpdate]):
+            __schema__ = "library"
+
+        class LibraryBooks(Library):
+            __tablename__ = "books"
+
+        assert LibraryBooks.__table__.row_type is BookRow
+        assert LibraryBooks.__table__.update_type is BookUpdate
+        assert LibraryBooks.__table__.schema == "library"
+
+    def test_a_type_given_as_a_string_is_refused(self) -> None:
+        with pytest.raises(TypeError, match="as a string"):
+
+            class Forward(Table["BookRow"]):
+                __tablename__ = "forward"
+
     def test_a_table_must_give_its_row_type(self) -> None:
         with pytest.raises(TypeError, match=r"Table\[Row, Insert, Update\]"):
 
