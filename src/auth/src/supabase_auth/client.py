@@ -1160,8 +1160,19 @@ class AsyncSupabaseAuthClient(
 
         The new user is stored in the session as it is once the request
         completes, so a refresh that finished in the meantime is kept. When
-        the session was removed in the meantime, nothing is stored and no
-        `USER_UPDATED` is notified.
+        the session was removed or now belongs to another user, nothing is
+        stored and no `USER_UPDATED` is notified.
+
+        Args:
+            attributes: The user attributes to update.
+            email_redirect_to: The URL to redirect to after the user confirms
+                a new email address.
+
+        Returns:
+            The updated user.
+
+        Raises:
+            AuthSessionMissingError: There is no session.
         """
         session = await self.session_manager.get_session_or_raise()
         pkce_flow = (
@@ -1174,7 +1185,7 @@ class AsyncSupabaseAuthClient(
         manager = self.session_manager
         async with manager.exclusive():
             current = await manager.load_session()
-            if current is None:
+            if current is None or current.user.id != user_response.user.id:
                 return user_response
             current.user = user_response.user
             await manager.save_session(current)
@@ -1817,8 +1828,19 @@ class SyncSupabaseAuthClient(SupabaseAuthHttpClient[SyncHttpIO, _SyncSessionMana
 
         The new user is stored in the session as it is once the request
         completes, so a refresh that finished in the meantime is kept. When
-        the session was removed in the meantime, nothing is stored and no
-        `USER_UPDATED` is notified.
+        the session was removed or now belongs to another user, nothing is
+        stored and no `USER_UPDATED` is notified.
+
+        Args:
+            attributes: The user attributes to update.
+            email_redirect_to: The URL to redirect to after the user confirms
+                a new email address.
+
+        Returns:
+            The updated user.
+
+        Raises:
+            AuthSessionMissingError: There is no session.
         """
         session = self.session_manager.get_session_or_raise()
         pkce_flow = self._start_pkce_flow() if attributes.email is not None else None
@@ -1829,7 +1851,7 @@ class SyncSupabaseAuthClient(SupabaseAuthHttpClient[SyncHttpIO, _SyncSessionMana
         manager = self.session_manager
         with manager.exclusive():
             current = manager.load_session()
-            if current is None:
+            if current is None or current.user.id != user_response.user.id:
                 return user_response
             current.user = user_response.user
             manager.save_session(current)

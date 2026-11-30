@@ -422,3 +422,105 @@ def test_sync_update_user_keeps_a_refresh_that_completed_during_the_request() ->
     assert session.user.user_metadata == {"name": "updated"}
     assert changes[-1].event == AuthChangeEvent.USER_UPDATED
     assert changes[-1].session == session
+
+
+def test_sync_update_user_does_not_restore_a_session_removed_during_the_request() -> (
+    None
+):
+    started = threading.Event()
+    gate = threading.Event()
+
+    def handler(request: Request) -> Response:
+        if request.url.path == "/user":
+            started.set()
+            gate.wait(timeout=1)
+            return Response(200, json=UPDATED_USER)
+        return Response(204)
+
+    client = SyncSupabaseAuthClient(
+        url="http://auth.test",
+        http_session=HttpxSession(client=Client(transport=MockTransport(handler))),
+        auto_refresh_token=False,
+    )
+    manager = client.session_manager
+    manager.save_session(valid_session())
+    changes: list[AuthStateChange] = []
+    client.on_auth_state_change(changes.append)
+
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        update = pool.submit(
+            client.update_user, UserAttributes(data={"name": "updated"})
+        )
+        assert started.wait(timeout=1)
+        client.sign_out("local")
+        gate.set()
+        response = update.result(timeout=1)
+
+    assert response.user.user_metadata == {"name": "updated"}
+    assert manager.storage.get_item(manager.storage_key) is None
+    assert AuthChangeEvent.USER_UPDATED not in [change.event for change in changes]
+
+
+def other_user_session() -> Session:
+    session = valid_session()
+    session.access_token = "other-access"
+    session.user = User.model_validate(
+        {**USER, "id": "22222222-2222-2222-2222-222222222222"}
+    )
+    return session
+
+
+async def test_update_user_does_not_store_the_user_in_another_users_session() -> None:
+    endpoint = AsyncUpdateUserGate()
+    client = endpoint.client()
+    manager = client.session_manager
+    await manager.save_session(valid_session())
+    changes: list[AuthStateChange] = []
+    client.on_auth_state_change(changes.append)
+
+    update = asyncio.create_task(
+        client.update_user(UserAttributes(data={"name": "updated"}))
+    )
+    await asyncio.wait_for(endpoint.started.wait(), timeout=1)
+    await manager.save_session(other_user_session())
+    endpoint.gate.set()
+    await asyncio.wait_for(update, timeout=1)
+
+    stored = await manager.storage.get_item(manager.storage_key)
+    assert stored is not None
+    assert Session.model_validate_json(stored) == other_user_session()
+    assert AuthChangeEvent.USER_UPDATED not in [change.event for change in changes]
+
+
+def test_sync_update_user_does_not_store_the_user_in_another_users_session() -> None:
+    started = threading.Event()
+    gate = threading.Event()
+
+    def handler(request: Request) -> Response:
+        started.set()
+        gate.wait(timeout=1)
+        return Response(200, json=UPDATED_USER)
+
+    client = SyncSupabaseAuthClient(
+        url="http://auth.test",
+        http_session=HttpxSession(client=Client(transport=MockTransport(handler))),
+        auto_refresh_token=False,
+    )
+    manager = client.session_manager
+    manager.save_session(valid_session())
+    changes: list[AuthStateChange] = []
+    client.on_auth_state_change(changes.append)
+
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        update = pool.submit(
+            client.update_user, UserAttributes(data={"name": "updated"})
+        )
+        assert started.wait(timeout=1)
+        manager.save_session(other_user_session())
+        gate.set()
+        update.result(timeout=1)
+
+    stored = manager.storage.get_item(manager.storage_key)
+    assert stored is not None
+    assert Session.model_validate_json(stored) == other_user_session()
+    assert AuthChangeEvent.USER_UPDATED not in [change.event for change in changes]
