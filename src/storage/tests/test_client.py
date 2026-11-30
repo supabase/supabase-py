@@ -1,4 +1,5 @@
 import json
+from collections.abc import Callable
 from typing import Any
 
 import pytest
@@ -263,3 +264,39 @@ async def test_update_bucket_lifecycle_sends_back_fields_it_does_not_know(
     )
 
     assert json.loads(requests[1].content) == {"rules": [stored_rule]}
+
+
+INVALID_BUCKET_IDS = ["", ".", "..", "../auth", "bucket/folder"]
+
+
+def _no_request(request: Request) -> Response:
+    raise AssertionError(f"Unexpected request to {request.url}")
+
+
+BucketAction = Callable[[Any, str], Any]
+
+BUCKET_ACTIONS: dict[str, BucketAction] = {
+    "from_": lambda client, id: client.from_(id).list(),
+    "get_bucket": lambda client, id: client.get_bucket(id),
+    "update_bucket": lambda client, id: client.update_bucket(id, public=True),
+    "empty_bucket": lambda client, id: client.empty_bucket(id),
+    "delete_bucket": lambda client, id: client.delete_bucket(id),
+    "get_bucket_lifecycle": lambda client, id: client.get_bucket_lifecycle(id),
+    "update_bucket_lifecycle": lambda client, id: client.update_bucket_lifecycle(
+        id, []
+    ),
+    "delete_bucket_lifecycle": lambda client, id: client.delete_bucket_lifecycle(id),
+    "analytics_delete": lambda client, id: client.analytics().delete(id),
+}
+
+
+@use_async
+@pytest.mark.parametrize("bucket_id", INVALID_BUCKET_IDS)
+@pytest.mark.parametrize("action", BUCKET_ACTIONS.values(), ids=BUCKET_ACTIONS.keys())
+async def test_bucket_ids_that_are_not_one_path_segment_raise(
+    use_async: bool, bucket_id: str, action: BucketAction
+) -> None:
+    with pytest.raises(ValueError, match="single path segment"):
+        await call_with_client(
+            use_async, _no_request, lambda client: action(client, bucket_id)
+        )

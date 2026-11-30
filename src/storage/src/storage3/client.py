@@ -19,7 +19,7 @@ from yarl import URL
 
 from .analytics import StorageAnalyticsClient
 from .exceptions import StorageApiError, _validate_adapter, _validate_model
-from .file_api import StorageFileApiClient
+from .file_api import StorageFileApiClient, _bucket_id_segment
 from .types import (
     Bucket,
     BucketName,
@@ -74,6 +74,9 @@ class StorageClient[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
 
         Returns:
             A client for the files in the bucket.
+
+        Raises:
+            ValueError: If `id` is empty, `.`, `..` or contains a `/`.
         """
         return StorageFileApiClient(id, self.base_url, self.executor, self)
 
@@ -141,10 +144,13 @@ class StorageClient[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
 
         Returns:
             The bucket.
+
+        Raises:
+            ValueError: If `id` is empty, `.`, `..` or contains a `/`.
         """
         response = yield EmptyRequest(
             method="GET",
-            path=["bucket", id],
+            path=["bucket", _bucket_id_segment(id)],
         )
         return _validate_model(response, Bucket)
 
@@ -220,6 +226,9 @@ class StorageClient[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
 
         Returns:
             The message the server answers with.
+
+        Raises:
+            ValueError: If `id` is empty, `.`, `..` or contains a `/`.
         """
         body = CreateOrUpdateBucketBody(
             id=id,
@@ -231,7 +240,7 @@ class StorageClient[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
         )
         response = yield JSONRequest(
             method="PUT",
-            path=["bucket", id],
+            path=["bucket", _bucket_id_segment(id)],
             body=body,
             exclude_none=True,
         )
@@ -246,10 +255,13 @@ class StorageClient[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
 
         Returns:
             The message the server answers with.
+
+        Raises:
+            ValueError: If `id` is empty, `.`, `..` or contains a `/`.
         """
         response = yield EmptyRequest(
             method="POST",
-            path=["bucket", id, "empty"],
+            path=["bucket", _bucket_id_segment(id), "empty"],
         )
 
         return _validate_model(response, MessageResponse)
@@ -264,10 +276,13 @@ class StorageClient[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
 
         Returns:
             The message the server answers with.
+
+        Raises:
+            ValueError: If `id` is empty, `.`, `..` or contains a `/`.
         """
         response = yield EmptyRequest(
             method="DELETE",
-            path=["bucket", id],
+            path=["bucket", _bucket_id_segment(id)],
         )
         return _validate_model(response, MessageResponse)
 
@@ -284,13 +299,14 @@ class StorageClient[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
             The rules of the policy, or an empty list when the bucket has none.
 
         Raises:
+            ValueError: If `id` is empty, `.`, `..` or contains a `/`.
             StorageApiError: If lifecycle policies are not enabled on the storage
                 service, the bucket is not a standard bucket, or the caller is not
                 authorized.
         """
         response = yield EmptyRequest(
             method="GET",
-            path=["bucket", id, "lifecycle"],
+            path=["bucket", _bucket_id_segment(id), "lifecycle"],
         )
         try:
             return _validate_model(response, _LifecycleConfiguration).rules
@@ -316,10 +332,13 @@ class StorageClient[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
         Returns:
             The stored rules, with the identifiers Storage generated for the
             rules that had none.
+
+        Raises:
+            ValueError: If `id` is empty, `.`, `..` or contains a `/`.
         """
         response = yield JSONRequest(
             method="PUT",
-            path=["bucket", id, "lifecycle"],
+            path=["bucket", _bucket_id_segment(id), "lifecycle"],
             body=_LifecycleConfiguration(rules=list(rules)),
         )
         return _validate_model(response, _LifecycleConfiguration).rules
@@ -334,10 +353,13 @@ class StorageClient[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
 
         Returns:
             The message the server answers with.
+
+        Raises:
+            ValueError: If `id` is empty, `.`, `..` or contains a `/`.
         """
         response = yield EmptyRequest(
             method="DELETE",
-            path=["bucket", id, "lifecycle"],
+            path=["bucket", _bucket_id_segment(id), "lifecycle"],
         )
         return _validate_model(response, MessageResponse)
 
