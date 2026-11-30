@@ -12,10 +12,10 @@ For every table, view and materialized view it generates:
   key left out of an insert gets the database default, and `None` writes
   `NULL`. Columns the database generates itself are left out. A view gets
   them only when it is insertable or updatable, and a materialized view never,
-- a namespace class, `Books`, with a `Column` or `NullableColumn` per column,
-  a `ComputedField` per computed field, a `ToOneRelation` or `ToManyRelation`
-  per foreign key and computed relationship, and the `Table` that
-  `client.table(Books.table)` queries, in its own schema.
+- a `Table` subclass, `Books`, that `client.table(Books)` queries in its own
+  schema, with a `Column` or `NullableColumn` per column, a `ComputedField`
+  per computed field, and a `ToOneRelation` or `ToManyRelation` per foreign
+  key and computed relationship.
 
 Postgres enums become `StrEnum`s and composite types pydantic models. A
 `bytea` column reads as `postgrest.Bytea`, `bytes` decoded from the `\x…`
@@ -61,7 +61,7 @@ from .supabase_schema import Books, BooksInsert, Functions
 
 def recent_books(client: Client) -> None:
     books = (
-        client.table(Books.table)
+        client.table(Books)
         .select()
         .where(Books.title.like("%Python%") & ~Books.published_on.is_null())
         .order(Books.created_at.desc())
@@ -69,7 +69,7 @@ def recent_books(client: Client) -> None:
         .execute()
     )
     row: BooksInsert = {"title": "A typed row", "author_id": 2}
-    client.table(Books.table).insert(row).execute()
+    client.table(Books).insert(row).execute()
     matches = client.rpc(Functions.search_books(query="dune")).execute()
 ```
 

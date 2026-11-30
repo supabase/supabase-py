@@ -139,11 +139,12 @@ class ClassRow(BaseModel):
     starts: datetime.time | None = None
     statuses: list[Status] | None = None
     str_: str | None = Field(default=None, alias="str")
-    table__: str | None = Field(default=None, alias="table")
+    table: str | None = None
     table_: str | None = None
     """Ends in \"\"\""""
     took: str | None = None
-    victory_road: str | None = Field(default=None, alias="victory road")
+    victory_road_victory_road: str | None = Field(default=None, alias="victory road")
+    victory_road: str | None = None
     статус: Status | None = None
 
 
@@ -169,10 +170,13 @@ class ClassInsert(TypedDict):
     starts: NotRequired[datetime.time | None]
     statuses: NotRequired[list[Status] | None]
     str_: NotRequired[Annotated[str | None, Field(alias="str")]]
-    table__: NotRequired[Annotated[str | None, Field(alias="table")]]
+    table: NotRequired[str | None]
     table_: NotRequired[str | None]
     took: NotRequired[str | None]
-    victory_road: NotRequired[Annotated[str | None, Field(alias="victory road")]]
+    victory_road_victory_road: NotRequired[
+        Annotated[str | None, Field(alias="victory road")]
+    ]
+    victory_road: NotRequired[str | None]
     статус: NotRequired[Status | None]
 
 
@@ -198,10 +202,11 @@ class ClassUpdate(TypedDict, total=False):
     starts: datetime.time | None
     statuses: list[Status] | None
     str_: Annotated[str | None, Field(alias="str")]
-    table__: Annotated[str | None, Field(alias="table")]
+    table: str | None
     table_: str | None
     took: str | None
-    victory_road: Annotated[str | None, Field(alias="victory road")]
+    victory_road_victory_road: Annotated[str | None, Field(alias="victory road")]
+    victory_road: str | None
     статус: Status | None
 
 
@@ -464,27 +469,24 @@ class LegacyViewUpdate(TypedDict, total=False):
     id: int
 
 
-class OtherItems:
-    """The columns and relations of the `other.items` table, and the table
-    `client.table(OtherItems.table)` queries.
+class OtherItems(Table[OtherItemsRow, OtherItemsInsert, OtherItemsUpdate]):
+    """The `other.items` table, which `client.table(OtherItems)` queries, with its
+    columns and relations.
     """
 
+    __tablename__ = "items"
+    __schema__ = "other"
     id = Column[OtherItemsRow, int]("id")
     status = Column[OtherItemsRow, OtherStatus]("status")
-    table: Table[OtherItemsRow, OtherItemsInsert, OtherItemsUpdate] = Table(
-        "items",
-        OtherItemsRow,
-        insert_type=OtherItemsInsert,
-        update_type=OtherItemsUpdate,
-        schema="other",
-    )
 
 
-class Class:
-    """The columns and relations of the `class` table, and the table
-    `client.table(Class.table)` queries.
+class Class(Table[ClassRow, ClassInsert, ClassUpdate]):
+    """The `class` table, which `client.table(Class)` queries, with its columns and
+    relations.
     """
 
+    __tablename__ = "class"
+    __schema__ = "public"
     n_2fa = Column[ClassRow, bool]("2fa")
     name_Name = NullableColumn[ClassRow, str]("Name")
     address = NullableColumn[ClassRow, Address]("address")
@@ -509,57 +511,48 @@ class Class:
     starts = NullableColumn[ClassRow, datetime.time]("starts")
     statuses = NullableColumn[ClassRow, list[Status]]("statuses")
     str_ = NullableColumn[ClassRow, str]("str")
-    table__ = NullableColumn[ClassRow, str]("table")
+    table = NullableColumn[ClassRow, str]("table")
     table_ = NullableColumn[ClassRow, str]("table_")
     """Ends in \"\"\""""
     took = NullableColumn[ClassRow, str]("took")
-    victory_road = NullableColumn[ClassRow, str]("victory road")
+    victory_road_victory_road = NullableColumn[ClassRow, str]("victory road")
+    victory_road = NullableColumn[ClassRow, str]("victory_road")
     статус = NullableColumn[ClassRow, Status]("статус")
     class_label = ComputedField[ClassRow, str]("class_label")
-    table: Table[ClassRow, ClassInsert, ClassUpdate] = Table(
-        "class",
-        ClassRow,
-        insert_type=ClassInsert,
-        update_type=ClassUpdate,
-        primary_key=(id,),
-        computed_fields=(class_label,),
-        schema="public",
-    )
+    __primary_key__ = (id,)
+    __computed_fields__ = (class_label,)
 
 
-class DocumentTags:
-    """The columns and relations of the `document_tags` table, and the table
-    `client.table(DocumentTags.table)` queries.
+class DocumentTags(Table[DocumentTagsRow, DocumentTagsInsert, DocumentTagsUpdate]):
+    """The `document_tags` table, which `client.table(DocumentTags)` queries, with its
+    columns and relations.
     """
 
+    __tablename__ = "document_tags"
+    __schema__ = "public"
     document_id = Column[DocumentTagsRow, int]("document_id")
     tag_id = Column[DocumentTagsRow, int]("tag_id")
     documents = ToOneRelation[DocumentTagsRow, DocumentsRow](
         "documents",
         DocumentsRow,
-        target_table=lambda: Documents.table,
+        target_table=lambda: Documents,
     )
     tags = ToManyRelation[DocumentTagsRow, TagsRow](
         "tags",
         TagsRow,
-        target_table=lambda: Tags.table,
+        target_table=lambda: Tags,
     )
-    table: Table[DocumentTagsRow, DocumentTagsInsert, DocumentTagsUpdate] = Table(
-        "document_tags",
-        DocumentTagsRow,
-        insert_type=DocumentTagsInsert,
-        update_type=DocumentTagsUpdate,
-        primary_key=(document_id, tag_id),
-        relations=(documents, tags),
-        schema="public",
-    )
+    __primary_key__ = (document_id, tag_id)
+    __relations__ = (documents, tags)
 
 
-class Documents:
-    """The columns and relations of the `documents` table, and the table
-    `client.table(Documents.table)` queries.
+class Documents(Table[DocumentsRow, DocumentsInsert, DocumentsUpdate]):
+    """The `documents` table, which `client.table(Documents)` queries, with its columns
+    and relations.
     """
 
+    __tablename__ = "documents"
+    __schema__ = "public"
     author_id = Column[DocumentsRow, int]("author_id")
     editor_id = NullableColumn[DocumentsRow, int]("editor_id")
     id = Column[DocumentsRow, int]("id")
@@ -568,43 +561,38 @@ class Documents:
     document_tags = ToManyRelation[DocumentsRow, DocumentTagsRow](
         "document_tags",
         DocumentTagsRow,
-        target_table=lambda: DocumentTags.table,
+        target_table=lambda: DocumentTags,
     )
     people_by_author_id = ToOneRelation[DocumentsRow, PeopleRow](
         "people",
         PeopleRow,
         constraint="documents_author_id_fkey",
         alias="people_by_author_id",
-        target_table=lambda: People.table,
+        target_table=lambda: People,
     )
     people_by_editor_id = ToOneRelation[DocumentsRow, PeopleRow](
         "people",
         PeopleRow,
         constraint="documents_editor_id_fkey",
         alias="people_by_editor_id",
-        target_table=lambda: People.table,
+        target_table=lambda: People,
     )
     tags = ToManyRelation[DocumentsRow, TagsRow](
         "tags",
         TagsRow,
-        target_table=lambda: Tags.table,
+        target_table=lambda: Tags,
     )
-    table: Table[DocumentsRow, DocumentsInsert, DocumentsUpdate] = Table(
-        "documents",
-        DocumentsRow,
-        insert_type=DocumentsInsert,
-        update_type=DocumentsUpdate,
-        primary_key=(id,),
-        relations=(document_tags, people_by_author_id, people_by_editor_id, tags),
-        schema="public",
-    )
+    __primary_key__ = (id,)
+    __relations__ = (document_tags, people_by_author_id, people_by_editor_id, tags)
 
 
-class Friendships:
-    """The columns and relations of the `friendships` table, and the table
-    `client.table(Friendships.table)` queries.
+class Friendships(Table[FriendshipsRow, FriendshipsInsert, FriendshipsUpdate]):
+    """The `friendships` table, which `client.table(Friendships)` queries, with its
+    columns and relations.
     """
 
+    __tablename__ = "friendships"
+    __schema__ = "public"
     friend_id = Column[FriendshipsRow, int]("friend_id")
     person_id = Column[FriendshipsRow, int]("person_id")
     people_by_friend_id = ToOneRelation[FriendshipsRow, PeopleRow](
@@ -612,46 +600,36 @@ class Friendships:
         PeopleRow,
         constraint="friendships_friend_id_fkey",
         alias="people_by_friend_id",
-        target_table=lambda: People.table,
+        target_table=lambda: People,
     )
     people_by_person_id = ToOneRelation[FriendshipsRow, PeopleRow](
         "people",
         PeopleRow,
         constraint="friendships_person_id_fkey",
         alias="people_by_person_id",
-        target_table=lambda: People.table,
+        target_table=lambda: People,
     )
-    table: Table[FriendshipsRow, FriendshipsInsert, FriendshipsUpdate] = Table(
-        "friendships",
-        FriendshipsRow,
-        insert_type=FriendshipsInsert,
-        update_type=FriendshipsUpdate,
-        primary_key=(person_id, friend_id),
-        relations=(people_by_friend_id, people_by_person_id),
-        schema="public",
-    )
+    __primary_key__ = (person_id, friend_id)
+    __relations__ = (people_by_friend_id, people_by_person_id)
 
 
-class Functions:
-    """The columns and relations of the `functions` table, and the table
-    `client.table(Functions.table)` queries.
+class Functions(Table[FunctionsRow, FunctionsInsert, FunctionsUpdate]):
+    """The `functions` table, which `client.table(Functions)` queries, with its columns
+    and relations.
     """
 
+    __tablename__ = "functions"
+    __schema__ = "public"
     id = Column[FunctionsRow, int]("id")
-    table: Table[FunctionsRow, FunctionsInsert, FunctionsUpdate] = Table(
-        "functions",
-        FunctionsRow,
-        insert_type=FunctionsInsert,
-        update_type=FunctionsUpdate,
-        schema="public",
-    )
 
 
-class People:
-    """The columns and relations of the `people` table, and the table
-    `client.table(People.table)` queries.
+class People(Table[PeopleRow, PeopleInsert, PeopleUpdate]):
+    """The `people` table, which `client.table(People)` queries, with its columns and
+    relations.
     """
 
+    __tablename__ = "people"
+    __schema__ = "public"
     id = Column[PeopleRow, int]("id")
     mentor_id = NullableColumn[PeopleRow, int]("mentor_id")
     name = Column[PeopleRow, str]("name")
@@ -660,80 +638,65 @@ class People:
         DocumentsRow,
         constraint="documents_author_id_fkey",
         alias="documents_via_author_id",
-        target_table=lambda: Documents.table,
+        target_table=lambda: Documents,
     )
     documents_via_editor_id = ToManyRelation[PeopleRow, DocumentsRow](
         "documents",
         DocumentsRow,
         constraint="documents_editor_id_fkey",
         alias="documents_via_editor_id",
-        target_table=lambda: Documents.table,
+        target_table=lambda: Documents,
     )
     friendships_via_friend_id = ToManyRelation[PeopleRow, FriendshipsRow](
         "friendships",
         FriendshipsRow,
         constraint="friendships_friend_id_fkey",
         alias="friendships_via_friend_id",
-        target_table=lambda: Friendships.table,
+        target_table=lambda: Friendships,
     )
     friendships_via_person_id = ToManyRelation[PeopleRow, FriendshipsRow](
         "friendships",
         FriendshipsRow,
         constraint="friendships_person_id_fkey",
         alias="friendships_via_person_id",
-        target_table=lambda: Friendships.table,
+        target_table=lambda: Friendships,
     )
-    table: Table[PeopleRow, PeopleInsert, PeopleUpdate] = Table(
-        "people",
-        PeopleRow,
-        insert_type=PeopleInsert,
-        update_type=PeopleUpdate,
-        primary_key=(id,),
-        relations=(
-            documents_via_author_id,
-            documents_via_editor_id,
-            friendships_via_friend_id,
-            friendships_via_person_id,
-        ),
-        schema="public",
+    __primary_key__ = (id,)
+    __relations__ = (
+        documents_via_author_id,
+        documents_via_editor_id,
+        friendships_via_friend_id,
+        friendships_via_person_id,
     )
 
 
-class Table_:
-    """The columns and relations of the `table` table, and the table
-    `client.table(Table_.table)` queries.
+class Table_(Table[TableRow, TableInsert, TableUpdate]):
+    """The `table` table, which `client.table(Table_)` queries, with its columns and
+    relations.
     """
 
+    __tablename__ = "table"
+    __schema__ = "public"
     id = Column[TableRow, int]("id")
-    table: Table[TableRow, TableInsert, TableUpdate] = Table(
-        "table",
-        TableRow,
-        insert_type=TableInsert,
-        update_type=TableUpdate,
-        schema="public",
-    )
 
 
-class None_:
-    """The columns and relations of the `none` table, and the table
-    `client.table(None_.table)` queries.
+class None_(Table[NoneRow, NoneInsert, NoneUpdate]):
+    """The `none` table, which `client.table(None_)` queries, with its columns and
+    relations.
     """
 
+    __tablename__ = "none"
+    __schema__ = "public"
     flag = Column[NoneRow, HiddenFlag]("flag")
-    table: Table[NoneRow, NoneInsert, NoneUpdate] = Table(
-        "none",
-        NoneRow,
-        insert_type=NoneInsert,
-        update_type=NoneUpdate,
-        schema="public",
-    )
 
 
-class Tags:
-    """The columns and relations of the `tags` table, and the table
-    `client.table(Tags.table)` queries.
+class Tags(Table[TagsRow, TagsInsert, TagsUpdate]):
+    """The `tags` table, which `client.table(Tags)` queries, with its columns and
+    relations.
     """
 
+    __tablename__ = "tags"
+    __schema__ = "public"
     id__id = NullableColumn[TagsRow, int]("_id")
     document_tags = NullableColumn[TagsRow, str]("document_tags")
     id = Column[TagsRow, int]("id")
@@ -742,66 +705,46 @@ class Tags:
         "document_tags",
         DocumentTagsRow,
         alias="document_tags_via_tag_id",
-        target_table=lambda: DocumentTags.table,
+        target_table=lambda: DocumentTags,
     )
-    table: Table[TagsRow, TagsInsert, TagsUpdate] = Table(
-        "tags",
-        TagsRow,
-        insert_type=TagsInsert,
-        update_type=TagsUpdate,
-        relations=(document_tags_via_tag_id,),
-        schema="public",
-    )
+    __relations__ = (document_tags_via_tag_id,)
 
 
-class ReadOnlyRemote:
-    """The columns and relations of the `read_only_remote` table, and the table
-    `client.table(ReadOnlyRemote.table)` queries.
+class ReadOnlyRemote(Table[ReadOnlyRemoteRow, Never, Never]):
+    """The `read_only_remote` table, which `client.table(ReadOnlyRemote)` queries, with
+    its columns and relations.
     """
 
+    __tablename__ = "read_only_remote"
+    __schema__ = "public"
     id = Column[ReadOnlyRemoteRow, int]("id")
-    table: Table[ReadOnlyRemoteRow, Never, Never] = Table(
-        "read_only_remote",
-        ReadOnlyRemoteRow,
-        schema="public",
-    )
 
 
-class Remote:
-    """The columns and relations of the `remote` table, and the table
-    `client.table(Remote.table)` queries.
+class Remote(Table[RemoteRow, RemoteInsert, RemoteUpdate]):
+    """The `remote` table, which `client.table(Remote)` queries, with its columns and
+    relations.
     """
 
+    __tablename__ = "remote"
+    __schema__ = "public"
     id = Column[RemoteRow, int]("id")
-    table: Table[RemoteRow, RemoteInsert, RemoteUpdate] = Table(
-        "remote",
-        RemoteRow,
-        insert_type=RemoteInsert,
-        update_type=RemoteUpdate,
-        schema="public",
-    )
 
 
-class LegacyView:
-    """The columns and relations of the `legacy_view` view, and the table
-    `client.table(LegacyView.table)` queries.
+class LegacyView(Table[LegacyViewRow, LegacyViewInsert, LegacyViewUpdate]):
+    """The `legacy_view` view, which `client.table(LegacyView)` queries, with its
+    columns and relations.
     """
 
+    __tablename__ = "legacy_view"
+    __schema__ = "public"
     id = Column[LegacyViewRow, int]("id")
-    table: Table[LegacyViewRow, LegacyViewInsert, LegacyViewUpdate] = Table(
-        "legacy_view",
-        LegacyViewRow,
-        insert_type=LegacyViewInsert,
-        update_type=LegacyViewUpdate,
-        schema="public",
-    )
 
 
 class KeywordsRow(BaseModel):
     """A row the `keywords` function returns."""
 
     class_: str | None = Field(default=None, alias="class")
-    table_: int = Field(alias="table")
+    table: int
     weird_name: str | None = Field(default=None, alias="Weird Name")
 
 
@@ -811,7 +754,7 @@ class Keywords:
     """
 
     class_ = NullableColumn[KeywordsRow, str]("class")
-    table_ = Column[KeywordsRow, int]("table")
+    table = Column[KeywordsRow, int]("table")
     weird_name = NullableColumn[KeywordsRow, str]("Weird Name")
 
 

@@ -49,7 +49,7 @@ client = SyncPostgrestClient(
 async_client = AsyncPostgrestClient(
     "https://example.com", http_session=AsyncHttpxSession(client=AsyncClient())
 )
-books = client.table(Books.table)
+books = client.table(Books)
 
 assert_type(books.select().execute(), list[BooksRow])
 assert_type(
@@ -92,10 +92,10 @@ assert_type(partial[Books.mood_or_default], Mood | None)
 author = partial[Books.authors]
 assert_type(author, PartialRow[AuthorsRow] | None)
 assert_type(None if author is None else author[Authors.name], str | None)
-recent = client.table(Authors.table).select_only([Authors.recent_books.select()])
+recent = client.table(Authors).select_only([Authors.recent_books.select()])
 assert_type(recent.execute()[0][Authors.recent_books], list[PartialRow[BooksRow]])
 assert_type(
-    client.table(Authors.table)
+    client.table(Authors)
     .select_only([Authors.name, Authors.latest_book.select([Books.title])])
     .execute()[0][Authors.latest_book],
     PartialRow[BooksRow] | None,
@@ -112,20 +112,20 @@ books.insert({"title": "Dune"})  # error: author_id is required
 books.insert({"title": "Dune", "author_id": 1, "rating": "5"})  # error: a float
 books.update({"pages": 1})  # error: no such column
 
-stock = client.table(InventoryStock.table)
+stock = client.table(InventoryStock)
 assert_type(stock.select().execute(), list[InventoryStockRow])
 stock.insert({"book_id": 1, "copy_id": 1, "condition": InventoryCondition.USED})
 stock.insert({"book_id": 1, "copy_id": 1, "id": 2})  # error: id is always generated
 
-stats = client.table(AuthorStats.table)
+stats = client.table(AuthorStats)
 assert_type(stats.select().execute(), list[AuthorStatsRow])
 stats.insert({"author_id": 1})  # error: a view that is not insertable
 stats.update({"author_id": 1})  # error: a view that is not updatable
-client.table(BookPrices.table).update({"price": 1.0}).where(BookPrices.id.eq(1))
-client.table(BookPrices.table).update({"discounted_price": 1.0})  # error: computed
-client.table(BookSubmissions.table).insert({"title": "x", "author_name": "y"})
-client.table(BookSubmissions.table).update({"title": "x"})  # error: insert only
-client.table(BookSummaries.table).insert({"title": "x"})  # error: materialized
+client.table(BookPrices).update({"price": 1.0}).where(BookPrices.id.eq(1))
+client.table(BookPrices).update({"discounted_price": 1.0})  # error: computed
+client.table(BookSubmissions).insert({"title": "x", "author_name": "y"})
+client.table(BookSubmissions).update({"title": "x"})  # error: insert only
+client.table(BookSummaries).insert({"title": "x"})  # error: materialized
 
 search = client.rpc(Functions.search_books(query="dune", mood=Mood.HAPPY))
 assert_type(
@@ -158,7 +158,7 @@ client.rpc(Functions.count_books()).where(Books.id.eq(1))  # error: a value
 
 
 async def main() -> None:
-    async_books = async_client.table(Books.table)
+    async_books = async_client.table(Books)
     assert_type(await async_books.select().execute(), list[BooksRow])
     assert_type(
         await async_client.rpc(Functions.search_books(query="x")).execute(),

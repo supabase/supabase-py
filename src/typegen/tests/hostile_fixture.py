@@ -408,6 +408,9 @@ def hostile_metadata() -> JsonObject:
                 CLASS_TABLE, "public", "class", "victory road", "text", nullable=True
             ),
             column(
+                CLASS_TABLE, "public", "class", "victory_road", "text", nullable=True
+            ),
+            column(
                 CLASS_TABLE,
                 "public",
                 "class",
