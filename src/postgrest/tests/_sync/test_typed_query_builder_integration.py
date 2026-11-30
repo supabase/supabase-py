@@ -39,7 +39,7 @@ DUNE = BooksRow(
 def books(postgrest_client: SyncPostgrestClient) -> Iterator[TypedBooks]:
     """The typed builder of `books`, which forgets the rows a test wrote: the
     seeded rows have ids below 100 and the written ones from 100 on."""
-    builder = postgrest_client.table(Books.table)
+    builder = postgrest_client.table(Books)
     yield builder
     builder.delete().where(Books.id.gte(100)).execute()
 
@@ -256,11 +256,7 @@ def test_explain(books: TypedBooks) -> None:
 
 def test_geojson(postgrest_client: SyncPostgrestClient) -> None:
     collection = (
-        postgrest_client.table(Places.table)
-        .select()
-        .order(Places.id)
-        .geojson()
-        .execute()
+        postgrest_client.table(Places).select().order(Places.id).geojson().execute()
     )
 
     assert collection["type"] == "FeatureCollection"
@@ -289,7 +285,7 @@ def test_strip_nulls(books: TypedBooks) -> None:
 
 def test_a_view_reads_its_row_type(postgrest_client: SyncPostgrestClient) -> None:
     titles = (
-        postgrest_client.table(BookTitles.table)
+        postgrest_client.table(BookTitles)
         .select()
         .order(BookTitles.id)
         .limit(2)

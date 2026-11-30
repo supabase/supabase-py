@@ -12,7 +12,7 @@ from .partial_row import _ROWS, PartialRow
 from .relation import EmbeddedScope, _requiring
 from .relation import _selected as _distinct_embeds
 from .table import (
-    Table,
+    TableDefinition,
     _insert_payload,
     _row_adapter,
     _rows_adapter,
@@ -135,7 +135,7 @@ class TypedTransformBuilder[Executor: (TableExecutor, AsyncTableExecutor), Row, 
     def select(self) -> TypedTransformBuilder[Executor, Row, list[Row]]:
         """Return the rows a write affected, decoded into `Row`:
 
-            books = client.table(Books.table).insert(row).select().execute()
+            books = client.table(Books).insert(row).select().execute()
 
         Without it a write resolves to `None`. See `select_only()` to return
         some columns only.
@@ -154,7 +154,7 @@ class TypedTransformBuilder[Executor: (TableExecutor, AsyncTableExecutor), Row, 
         read through the same entries:
 
             rows = (
-                client.table(Books.table)
+                client.table(Books)
                 .insert(row)
                 .select_only([Books.id])
                 .execute()
@@ -177,7 +177,7 @@ class TypedTransformBuilder[Executor: (TableExecutor, AsyncTableExecutor), Row, 
         columns its fields name:
 
             cards = (
-                client.table(Books.table)
+                client.table(Books)
                 .insert(row)
                 .select_as(BookCard)
                 .execute()
@@ -233,7 +233,7 @@ class TypedTransformBuilder[Executor: (TableExecutor, AsyncTableExecutor), Row, 
         gets:
 
             authors = (
-                client.table(Authors.table)
+                client.table(Authors)
                 .select_only([Authors.name, Authors.books.select([Books.title])])
                 .embedded(
                     Authors.books,
@@ -267,7 +267,7 @@ class TypedTransformBuilder[Executor: (TableExecutor, AsyncTableExecutor), Row, 
         `embedded()`:
 
             authors = (
-                client.table(Authors.table)
+                client.table(Authors)
                 .select_only([Authors.name, Authors.books.select([Books.title])])
                 .requiring(
                     Authors.books,
@@ -306,7 +306,7 @@ class TypedTransformBuilder[Executor: (TableExecutor, AsyncTableExecutor), Row, 
         persisted while the result is what it would have been:
 
             book = (
-                client.table(Books.table)
+                client.table(Books)
                 .insert(row)
                 .select()
                 .single()
@@ -421,7 +421,7 @@ class TypedTransformBuilder[Executor: (TableExecutor, AsyncTableExecutor), Row, 
     ) -> TypedBuilder[Executor, CountedResponse[T]]:
         """Ask for the number of rows the request matches next to its data:
 
-            response = client.table(Books.table).select().count().execute()
+            response = client.table(Books).select().count().execute()
             books: list[BooksRow] = response.data
             total: int = response.count
 
@@ -473,7 +473,7 @@ class TypedFilterBuilder[Executor: (TableExecutor, AsyncTableExecutor), Row, T](
         of the columns and composed with `&`, `|` and `~`:
 
             books = (
-                client.table(Books.table)
+                client.table(Books)
                 .select()
                 .where((Books.is_done.eq(False) & (Books.priority > 3)) | (Books.id == 7))
                 .execute()
@@ -526,14 +526,14 @@ class TypedMutationBuilder[Executor: (TableExecutor, AsyncTableExecutor), Row]:
     def where(self, filter: Filter[Row]) -> TypedFilterBuilder[Executor, Row, None]:
         """Only the rows satisfying `filter`, see `TypedFilterBuilder.where`:
 
-        client.table(Books.table).update({"title": "x"}).where(Books.id == 1).execute()
+        client.table(Books).update({"title": "x"}).where(Books.id == 1).execute()
         """
         return self.all().where(filter)
 
     def all(self) -> TypedFilterBuilder[Executor, Row, None]:
         """Every row of the table, on purpose:
 
-            client.table(Books.table).delete().all().execute()
+            client.table(Books).delete().all().execute()
 
         A filter can still be added afterwards, and `max_affected()` bounds
         how many rows the request may touch.
@@ -549,23 +549,23 @@ class TypedQueryBuilder[
     Update,
 ]:
     """The typed counterpart of `RequestBuilder`, returned by
-    `PostgrestClient.table` for a `Table`.
+    `PostgrestClient.table` for a `Table` subclass.
 
     Rows come back decoded into `Row`, and the write methods accept only the
     `Insert` and `Update` types of the table, so a table that declares them
     as `Never`, a view for example, cannot be written to:
 
         books = (
-            client.table(Books.table)
+            client.table(Books)
             .select()
             .where(Books.title.like("%Python%"))
             .order(Books.id.desc())
             .execute()
         )
-        client.table(Books.table).insert({"title": "Python"}).execute()
+        client.table(Books).insert({"title": "Python"}).execute()
     """
 
-    table: Table[Row, Insert, Update]
+    table: TableDefinition[Row, Insert, Update]
     """The table the queries address."""
 
     executor: Executor
@@ -578,7 +578,7 @@ class TypedQueryBuilder[
     def select(self) -> TypedFilterBuilder[Executor, Row, list[Row]]:
         """Read every column of the rows, decoded into `Row`:
 
-            books: list[BooksRow] = client.table(Books.table).select().execute()
+            books: list[BooksRow] = client.table(Books).select().execute()
 
         See `select_only()` to read some columns only.
         """
@@ -591,7 +591,7 @@ class TypedQueryBuilder[
         """Read `columns` of the rows only, as `PartialRow`s read through the
         same entries, so a column left out cannot be read by mistake:
 
-            books = client.table(Books.table).select_only([Books.id, Books.title]).execute()
+            books = client.table(Books).select_only([Books.id, Books.title]).execute()
             title: str = books[0][Books.title]
 
         Every entry has to belong to this table. An entry is a column, a
@@ -627,14 +627,14 @@ class TypedQueryBuilder[
                 title: str
                 author: AuthorName
 
-            cards = client.table(Books.table).select_as(BookCard).execute()
+            cards = client.table(Books).select_as(BookCard).execute()
             # select=id,title,authors(name)
 
         Unlike a `PartialRow` of `select_only()`, a model can be serialized,
         returned from a web framework, or passed on to code that expects it.
 
         Each field names, by its alias and then by its name, a stored column
-        of the table, a computed field, or a relation in `Table.relations`
+        of the table, a computed field, or a relation in `Table.__relations__`
         by the attribute it is declared as or by its `response_key`. A
         field of a model type embeds a to-one relation, and a field of a
         `list` of a model type a to-many one; the nested model is mapped
@@ -663,8 +663,8 @@ class TypedQueryBuilder[
     ) -> TypedTransformBuilder[Executor, Row, None]:
         """Insert one row, or every row of an iterable, into the table:
 
-            client.table(Books.table).insert({"title": "Dune"}).execute()
-            client.table(Books.table).insert([{"title": "Dune"}, {"title": "Emma"}]).execute()
+            client.table(Books).insert({"title": "Dune"}).execute()
+            client.table(Books).insert([{"title": "Dune"}, {"title": "Emma"}]).execute()
 
         A row is a mapping of column names to values, the `Insert` type of
         the table. A column left out of a row gets its database default, even
@@ -703,7 +703,7 @@ class TypedQueryBuilder[
         without it the primary key is the target. With `ignore_duplicates`
         a conflicting row is skipped instead of merged:
 
-            client.table(Users.table).upsert(
+            client.table(Users).upsert(
                 {"email": "a@example.com", "name": "Ada"},
                 on_conflict=[Users.email],
             ).execute()
@@ -726,7 +726,7 @@ class TypedQueryBuilder[
         """Update the rows chosen with `where()`, or every row with `all()`,
         to `values`, the `Update` type of the table:
 
-            client.table(Books.table).update({"title": "x"}).where(Books.id == 1).execute()
+            client.table(Books).update({"title": "x"}).where(Books.id == 1).execute()
 
         Nothing is sent before one of them is called. The request resolves to
         `None`; a trailing `select()` returns the updated rows instead. On a
@@ -750,7 +750,7 @@ class TypedQueryBuilder[
     def delete(self) -> TypedMutationBuilder[Executor, Row] | None:
         """Delete the rows chosen with `where()`, or every row with `all()`:
 
-            client.table(Books.table).delete().where(Books.id == 1).execute()
+            client.table(Books).delete().where(Books.id == 1).execute()
 
         Nothing is sent before one of them is called. The request resolves to
         `None`; a trailing `select()` returns the deleted rows instead.
@@ -769,7 +769,7 @@ class TypedQueryBuilder[
         `where()`:
 
             open_books = (
-                client.table(Books.table).count().where(Books.is_done.eq(False)).execute()
+                client.table(Books).count().where(Books.is_done.eq(False)).execute()
             )
 
         `method` is how PostgREST counts. See `TypedTransformBuilder.count`
@@ -787,7 +787,9 @@ def _function_call_builder[Executor: (TableExecutor, AsyncTableExecutor)](
     """The typed builder that runs `call` through `executor`: one that takes
     filters for a call that returns rows, and one that only runs for a call
     that returns a value."""
-    table = Table[Any, Never, Never](call.name, call.return_type, schema=call.schema)
+    table = TableDefinition[Any, Never, Never](
+        call.name, call.return_type, schema=call.schema
+    )
     request = TableRequest(
         table=table,
         operation=TableOperation.RPC,
@@ -817,7 +819,7 @@ def _rows[Row](row_type: type[Row]) -> Callable[[TableResult], list[Row]]:
 
 
 def _partial_rows[Row](
-    table: Table[Row, Any, Any], columns: tuple[Selectable[Row], ...]
+    table: TableDefinition[Row, Any, Any], columns: tuple[Selectable[Row], ...]
 ) -> Callable[[TableResult], list[PartialRow[Row]]]:
     return lambda result: [
         PartialRow(table, columns, row) for row in _ROWS.validate_python(result.data)

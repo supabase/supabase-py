@@ -31,21 +31,21 @@ class Relation(Generic[Row, Target]):
     this table holds the key, a `ToManyRelation` when the other one does.
 
     Declared once per foreign key and side, normally by the generator, as a
-    class attribute of the table's namespace class:
+    class attribute of the table's `Table` subclass:
 
-        class Books:
+        class Books(Table[BooksRow]):
             author = ToOneRelation[BooksRow, AuthorsRow](
                 "authors", AuthorsRow, constraint="books_author_id_fkey"
             )
 
-        class Authors:
+        class Authors(Table[AuthorsRow]):
             books = ToManyRelation[AuthorsRow, BooksRow]("books", BooksRow)
 
     A relation is put into a `select_only()` list with `select()`, and its
     rows are read from the `PartialRow` through the relation itself:
 
         books = (
-            client.table(Books.table)
+            client.table(Books)
             .select_only([Books.title, Books.author.select([Authors.name])])
             .execute()
         )
@@ -75,7 +75,7 @@ class Relation(Generic[Row, Target]):
     Two relations to the same table both come back under its name, so all
     but one of them need an alias to be embedded side by side:
 
-        class Books:
+        class Books(Table[BooksRow]):
             author = ToOneRelation[BooksRow, AuthorsRow](
                 "authors", AuthorsRow, constraint="books_author_id_fkey"
             )
@@ -87,19 +87,19 @@ class Relation(Generic[Row, Target]):
             )
     """
 
-    target_table: Callable[[], Table[Target, Any, Any]] | None = field(
+    target_table: Callable[[], type[Table[Target, Any, Any]]] | None = field(
         default=None, compare=False, repr=False
     )
-    """A function returning the `Table` the relation points at, or `None`.
+    """A function returning the `Table` subclass the relation points at, or `None`.
 
     `select_as()` maps a model nested in a projection against this table, to
     reach its computed fields and relations. It is a function, called on
     first use, since two tables that point at each other cannot both be
     declared first:
 
-        class Books:
+        class Books(Table[BooksRow]):
             author = ToOneRelation[BooksRow, AuthorsRow](
-                "authors", AuthorsRow, target_table=lambda: Authors.table
+                "authors", AuthorsRow, target_table=lambda: Authors
             )
 
     Without it a nested model can only name the stored columns of
@@ -161,7 +161,7 @@ class Relation(Generic[Row, Target]):
     def is_null(self) -> Filter[Row]:
         """Only the rows with no embedded row, `authors=is.null`:
 
-            client.table(Books.table).select_only(
+            client.table(Books).select_only(
                 [Books.title, Books.author.select()]
             ).where(Books.author.is_null() | (Books.title == "Dune"))
 
@@ -203,7 +203,7 @@ class ToManyRelation(Relation[Row, Target]):
         `PartialRow` as an `int`:
 
             authors = (
-                client.table(Authors.table)
+                client.table(Authors)
                 .select_only([Authors.name, Authors.books.count()])
                 .execute()
             )
@@ -271,7 +271,7 @@ class EmbeddedScope(Generic[Target]):
     built in the callback of `embedded()` or `requiring()`:
 
         authors = (
-            client.table(Authors.table)
+            client.table(Authors)
             .select_only([Authors.name, Authors.books.select([Books.title])])
             .embedded(
                 Authors.books,

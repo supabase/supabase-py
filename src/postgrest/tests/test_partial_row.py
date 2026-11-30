@@ -5,14 +5,21 @@ from typing import Annotated, Any
 import pytest
 from pydantic import BaseModel, Field, PlainSerializer, ValidationError
 
-from postgrest import Column, ComputedField, NullableColumn, PartialRow, Table
+from postgrest import (
+    Column,
+    ComputedField,
+    NullableColumn,
+    PartialRow,
+    Table,
+    TableDefinition,
+)
 from tests.typed_schema import Books, BooksRow
 
 ROW = {"id": 1, "title": "Dune", "published_on": "1965-08-01", "title_upper": "DUNE"}
 
 
 def row(*columns: Any, json: dict[str, Any] = ROW) -> PartialRow[BooksRow]:
-    return PartialRow(Books.table, columns, json)
+    return PartialRow(Books.__table__, columns, json)
 
 
 class TestReads:
@@ -80,9 +87,9 @@ class AliasedRow(BaseModel):
     class_: int = Field(alias="class")
 
 
-class Aliased:
+class Aliased(Table[AliasedRow, Any, Any]):
+    __tablename__ = "aliased"
     class_ = Column[AliasedRow, int]("class")
-    table = Table[AliasedRow, Any, Any]("aliased", AliasedRow)
 
 
 @dataclass
@@ -90,35 +97,35 @@ class DataclassRow:
     published_on: date | None
 
 
-class Dataclasses:
+class Dataclasses(Table[DataclassRow, Any, Any]):
+    __tablename__ = "dataclasses"
     published_on = NullableColumn[DataclassRow, date]("published_on")
-    table = Table[DataclassRow, Any, Any]("dataclasses", DataclassRow)
 
 
 class ConstrainedRow(BaseModel):
     pages: Annotated[int, Field(gt=0)]
 
 
-class Constrained:
+class Constrained(Table[ConstrainedRow, Any, Any]):
+    __tablename__ = "constrained"
     pages = Column[ConstrainedRow, int]("pages")
-    table = Table[ConstrainedRow, Any, Any]("constrained", ConstrainedRow)
 
 
 class TestRowTypes:
     def test_the_constraints_of_a_field_apply(self) -> None:
-        partial = PartialRow(Constrained.table, (Constrained.pages,), {"pages": 0})
+        partial = PartialRow(Constrained.__table__, (Constrained.pages,), {"pages": 0})
 
         with pytest.raises(ValidationError, match="greater than 0"):
             partial[Constrained.pages]
 
     def test_a_pydantic_alias_names_the_field(self) -> None:
-        partial = PartialRow(Aliased.table, (Aliased.class_,), {"class": "3"})
+        partial = PartialRow(Aliased.__table__, (Aliased.class_,), {"class": "3"})
 
         assert partial[Aliased.class_] == 3
 
     def test_the_annotations_of_a_dataclass_decode_its_fields(self) -> None:
         partial = PartialRow(
-            Dataclasses.table,
+            Dataclasses.__table__,
             (Dataclasses.published_on,),
             {"published_on": "2020-01-02"},
         )
@@ -126,7 +133,7 @@ class TestRowTypes:
         assert partial[Dataclasses.published_on] == date(2020, 1, 2)
 
     def test_a_row_type_without_fields_reads_the_decoded_value(self) -> None:
-        legacy = Table[dict[str, Any], Any, Any]("legacy", dict)
+        legacy = TableDefinition[dict[str, Any], Any, Any]("legacy", dict)
         partial = PartialRow(legacy, (Column("when"),), {"when": "2020-01-02"})
 
         assert partial[Column("when")] == "2020-01-02"
@@ -143,7 +150,7 @@ class TestToRow:
             "tags": ["science fiction"],
             "metadata": None,
         }
-        partial = row(*Books.table.primary_key, json=json)
+        partial = row(*Books.__table__.primary_key, json=json)
 
         assert partial.to_row() == BooksRow(
             id=1,
@@ -186,7 +193,9 @@ class TestToDictSerializers:
             cents: Annotated[int, PlainSerializer(lambda cents: f"{cents / 100:.2f}")]
 
         cents = Column[PricedRow, int]("cents")
-        partial = PartialRow(Table("priced", PricedRow), (cents,), {"cents": 125})
+        partial = PartialRow(
+            TableDefinition("priced", PricedRow), (cents,), {"cents": 125}
+        )
 
         assert partial.to_dict() == {"cents": "1.25"}
 

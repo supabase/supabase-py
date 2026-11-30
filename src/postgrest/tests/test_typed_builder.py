@@ -24,6 +24,7 @@ from postgrest import (
     ResultShape,
     SyncPostgrestClient,
     Table,
+    TableDefinition,
     TableExecutor,
     TableOperation,
     TableRequest,
@@ -84,17 +85,17 @@ class AsyncRecording:
 
 def books(result: TableResult = ROWS) -> tuple[SyncBooks, Recording]:
     executor = Recording(result)
-    return TypedQueryBuilder(Books.table, executor), executor
+    return TypedQueryBuilder(Books.__table__, executor), executor
 
 
 def untyped_books() -> tuple[SyncBooks, Recording]:
     executor = Recording(TableResult())
-    table = replace(Books.table, insert_type=None, update_type=None)
+    table = replace(Books.__table__, insert_type=None, update_type=None)
     return TypedQueryBuilder(table, executor), executor
 
 
 def request(operation: TableOperation, **fields: Any) -> TableRequest:
-    return TableRequest(table=Books.table, operation=operation, **fields)
+    return TableRequest(table=Books.__table__, operation=operation, **fields)
 
 
 class TestClient:
@@ -114,17 +115,17 @@ class TestClient:
     def test_a_table_gives_the_typed_builder_over_the_http_executor(
         self, sync_client: SyncPostgrestClient
     ) -> None:
-        builder = sync_client.table(Books.table)
+        builder = sync_client.table(Books)
 
         assert isinstance(builder, TypedQueryBuilder)
-        assert builder.table is Books.table
+        assert builder.table is Books.__table__
         assert isinstance(builder.executor, HttpTableExecutor)
         assert builder.executor.client is sync_client
 
     async def test_the_async_client_gives_the_async_executor(
         self, async_client: AsyncPostgrestClient
     ) -> None:
-        builder = async_client.table(Books.table)
+        builder = async_client.table(Books)
 
         assert isinstance(builder.executor, AsyncHttpTableExecutor)
         assert builder.executor.client is async_client
@@ -132,10 +133,10 @@ class TestClient:
     def test_builders_of_one_client_compare_by_request(
         self, sync_client: SyncPostgrestClient
     ) -> None:
-        query = sync_client.table(Books.table).select().where(Books.id.eq(1))
+        query = sync_client.table(Books).select().where(Books.id.eq(1))
 
-        assert query == sync_client.table(Books.table).select().where(Books.id.eq(1))
-        assert query != sync_client.table(Books.table).select()
+        assert query == sync_client.table(Books).select().where(Books.id.eq(1))
+        assert query != sync_client.table(Books).select()
 
     def test_a_name_still_gives_the_string_builder(
         self, sync_client: SyncPostgrestClient
@@ -170,7 +171,7 @@ class TestSelect:
         )
         assert rows == [
             PartialRow(
-                Books.table,
+                Books.__table__,
                 (Books.id, Books.published_on),
                 {"id": 1, "published_on": None},
             )
@@ -389,10 +390,8 @@ class TicketsUpdate(TypedDict, total=False):
     victory_road: Annotated[str, Field(alias="victory road")]
 
 
-class Tickets:
-    table = Table(
-        "tickets", TicketsRow, insert_type=TicketsInsert, update_type=TicketsUpdate
-    )
+class Tickets(Table[TicketsRow, TicketsInsert, TicketsUpdate]):
+    __tablename__ = "tickets"
 
 
 class TestWrites:
@@ -432,7 +431,7 @@ class TestWrites:
     def test_insert_serializes_a_model_as_pydantic_does(self) -> None:
         _, executor = books(TableResult())
         legacy = TypedQueryBuilder(
-            Table[dict[str, Any], Any, Any]("books", dict), executor
+            TableDefinition[dict[str, Any], Any, Any]("books", dict), executor
         )
 
         legacy.insert(Insert(title="x")).execute()
@@ -446,7 +445,7 @@ class TestWrites:
     def test_insert_sends_bytes_as_hex_for_bytea(self) -> None:
         _, executor = books(TableResult())
         legacy = TypedQueryBuilder(
-            Table[dict[str, Any], Any, Any]("books", dict), executor
+            TableDefinition[dict[str, Any], Any, Any]("books", dict), executor
         )
 
         legacy.insert({"cover": b"\x00\xff"}).execute()
@@ -511,7 +510,7 @@ class TestWrites:
 
     def test_insert_leaves_the_unset_fields_of_a_model_type_out(self) -> None:
         executor = Recording(TableResult())
-        table = Table("books", BooksRow, insert_type=Insert)
+        table = TableDefinition("books", BooksRow, insert_type=Insert)
         builder = TypedQueryBuilder(table, executor)
         mapping: Any = {"title": "x"}
 
@@ -525,7 +524,7 @@ class TestWrites:
 
     def test_writes_send_an_aliased_key_under_its_column_name(self) -> None:
         executor = Recording(TableResult())
-        tickets = TypedQueryBuilder(Tickets.table, executor)
+        tickets = TypedQueryBuilder(Tickets.__table__, executor)
 
         tickets.insert({"victory_road": "x", "day": date(2020, 1, 2)}).execute()
         by_column_name: Any = [{"victory road": "y"}]
@@ -718,7 +717,7 @@ class TestValue:
         with pytest.raises(FrozenInstanceError):
             query.request = query.request  # pyrefly: ignore[read-only]
         with pytest.raises(FrozenInstanceError):
-            builder.table = Books.table  # pyrefly: ignore[read-only]
+            builder.table = Books.__table__  # pyrefly: ignore[read-only]
 
     def test_builders_with_the_same_request_are_equal(self) -> None:
         builder, _ = books()
@@ -747,7 +746,7 @@ class TestExecute:
 
     async def test_an_async_executor_resolves_when_awaited(self) -> None:
         executor = AsyncRecording(ROWS)
-        builder = TypedQueryBuilder(Books.table, executor)
+        builder = TypedQueryBuilder(Books.__table__, executor)
 
         pending = builder.select().where(Books.id.eq(1)).execute()
 
@@ -771,7 +770,7 @@ class TestExecute:
             ),
         )
 
-        rows = client.table(Books.table).select().where(Books.id.eq(1)).execute()
+        rows = client.table(Books).select().where(Books.id.eq(1)).execute()
 
         (sent,) = transport.seen
         assert sent.url.path == "/rest/v1/books"
@@ -793,7 +792,7 @@ class TestExecute:
             ),
         )
 
-        row = await client.table(Books.table).select().single().execute()
+        row = await client.table(Books).select().single().execute()
 
         (sent,) = transport.seen
         assert sent.headers["Accept"] == "application/vnd.pgrst.object+json"

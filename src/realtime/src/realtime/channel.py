@@ -160,7 +160,7 @@ class RealtimeChannelOptions:
     def postgres_changes[Row](
         self,
         event: RealtimePostgresChangesListenEvent,
-        table: Table[Row, Any, Any],
+        table: type[Table[Row, Any, Any]],
         schema: str | None = None,
         filter: Filter[Row] | str | None = None,
         id: int | None = None,
@@ -172,7 +172,7 @@ class RealtimeChannelOptions:
     def postgres_changes(
         self,
         event: RealtimePostgresChangesListenEvent,
-        table: Table[Any, Any, Any] | str | None = None,
+        table: type[Table[Any, Any, Any]] | str | None = None,
         schema: str | None = None,
         filter: Filter[Any] | str | None = None,
         id: int | None = None,
@@ -185,10 +185,10 @@ class RealtimeChannelOptions:
 
         Args:
             event: The change event to listen for (``INSERT``, ``UPDATE``, ``DELETE`` or ``*``)
-            table: The table to monitor, by name or as a typed ``Table``.
+            table: The table to monitor, by name or as a ``Table`` subclass.
                 Defaults to all tables
             schema: The database schema to monitor. Defaults to the schema of
-                a typed ``Table``, and to ``public``
+                a ``Table`` subclass, and to ``public``
             filter: Optional filter, evaluated server-side, as a typed
                 ``Filter`` of the table or as a string in the form
                 ``column=operator.value`` (e.g. ``"id=eq.1"`` or ``"title=like.%foo%"``).
@@ -210,24 +210,31 @@ class RealtimeChannelOptions:
                 to the join.
             select: Optional list of columns to receive instead of the full row.
                 Reduces payload size (helpful for large ``bytea``/``jsonb`` columns). The
-                listed columns must be selectable by the subscribing role. With a typed
-                ``Table`` the primary key is always included, so a change can be told
-                apart from the others; read the record with ``Table.decode_partial()``.
+                listed columns must be selectable by the subscribing role. With a ``Table``
+                subclass the primary key is always included, so a change can be told
+                apart from the others; read the record with
+                ``Books.__table__.decode_partial()``.
 
         Returns:
             A copy of these options with the listener added.
+
+        Raises:
+            TypeError: When ``table`` is a class that is not a ``Table`` subclass.
         """
         names = None if select is None else _column_names(select)
-        if isinstance(table, Table):
+        if isinstance(table, type):
+            if not issubclass(table, Table):
+                raise TypeError(f"{table.__name__} is not a Table subclass")
+            definition = table.__table__
             if schema is None:
-                schema = table.schema
+                schema = definition.schema
             if names is not None:
                 names += [
                     column.name
-                    for column in table.primary_key
+                    for column in definition.primary_key
                     if column.name not in names
                 ]
-            table = table.name
+            table = definition.name
         if isinstance(filter, Filter):
             filter = filter._realtime_filter()
         binding = PostgresChangesBinding(

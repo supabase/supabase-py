@@ -25,6 +25,7 @@ from postgrest import (
     NullableColumn,
     SyncPostgrestClient,
     Table,
+    TableDefinition,
     TableExecutor,
     TableOperation,
     TableRequest,
@@ -49,18 +50,15 @@ class AuthorsRow:
     pass
 
 
-class Books:
+class Books(Table[BooksRow, BooksInsert, BooksUpdate]):
+    __tablename__ = "books"
     id = Column[BooksRow, int]("id")
     title = Column[BooksRow, str]("title")
     published_on = NullableColumn[BooksRow, datetime]("published_on")
     full_title = ComputedField[BooksRow, str]("full_title")
-    table = Table[BooksRow, BooksInsert, BooksUpdate](
-        "books",
-        BooksRow,
-        primary_key=(id,),
-        computed_fields=(full_title,),
-        schema="public",
-    )
+    __primary_key__ = (id,)
+    __computed_fields__ = (full_title,)
+    __schema__ = "public"
 
 
 class Authors:
@@ -68,43 +66,55 @@ class Authors:
     full_name = ComputedField[AuthorsRow, str]("full_name")
 
 
-view = Table[BooksRow, Never, Never]("books_view", BooksRow)
-keyless = Table[BooksRow, BooksInsert, BooksUpdate]("books", BooksRow)
-inferred = Table("books", BooksRow, insert_type=BooksInsert, update_type=BooksUpdate)
-inferred_insert: Table[BooksRow, BooksInsert, BooksUpdate] = inferred
-not_inferred_as_update: Table[BooksRow, BooksUpdate, BooksUpdate] = inferred  # error:
-wrong_insert = Table[BooksRow, BooksInsert, BooksUpdate](
-    "books",
-    BooksRow,
-    insert_type=BooksUpdate,  # error:
-)
+class View(Table[BooksRow, Never, Never]):
+    __tablename__ = "books_view"
 
-wrong_row = Table[BooksRow, BooksInsert, BooksUpdate]("books", AuthorsRow)  # error:
-foreign_key = Table[BooksRow, BooksInsert, BooksUpdate](
-    "books",
-    BooksRow,
-    primary_key=(Authors.id,),  # error:
+
+class ForeignKey(Table[BooksRow, BooksInsert, BooksUpdate]):
+    __tablename__ = "books"
+    __primary_key__ = (Authors.id,)  # error:
+
+
+class NullableKey(Table[BooksRow, BooksInsert, BooksUpdate]):
+    __tablename__ = "books"
+    published_on = NullableColumn[BooksRow, datetime]("published_on")
+    __primary_key__ = (published_on,)  # error:
+
+
+class ForeignField(Table[BooksRow, BooksInsert, BooksUpdate]):
+    __tablename__ = "books"
+    __computed_fields__ = (Authors.full_name,)  # error:
+
+
+class WrongSchema(Table[BooksRow, BooksInsert, BooksUpdate]):
+    __tablename__ = "books"
+    __schema__ = 1  # error:
+
+
+definition: TableDefinition[BooksRow, BooksInsert, BooksUpdate] = Books.__table__
+not_the_insert: TableDefinition[BooksRow, BooksUpdate] = Books.__table__  # error:
+view_definition: TableDefinition[BooksRow, Never, Never] = View.__table__
+decoded: BooksRow = Books.__table__.decode_row({"id": 1})
+not_decoded_as: AuthorsRow = Books.__table__.decode_row({"id": 1})  # error:
+
+inferred = TableDefinition(
+    "books", BooksRow, insert_type=BooksInsert, update_type=BooksUpdate
 )
-nullable_key = Table[BooksRow, BooksInsert, BooksUpdate](
-    "books",
-    BooksRow,
-    primary_key=(Books.published_on,),  # error:
-)
-foreign_field = Table[BooksRow, BooksInsert, BooksUpdate](
-    "books",
-    BooksRow,
-    computed_fields=(Authors.full_name,),  # error:
-)
+inferred_insert: TableDefinition[BooksRow, BooksInsert, BooksUpdate] = inferred
+not_inferred_as: TableDefinition[BooksRow, BooksUpdate] = inferred  # error:
+wrong_row = TableDefinition[BooksRow]("books", AuthorsRow)  # error:
 
 select = TableRequest(
-    table=Books.table,
+    table=Books.__table__,
     operation=TableOperation.SELECT,
     columns=(Books.id, Books.full_title),
     filter=Books.id.gt(1) & ~Books.published_on.is_null(),
     orderings=(Books.title.desc(), Books.id),
     on_conflict=(Books.title, Books.published_on),
 )
-call = TableRequest(table=view, operation=TableOperation.RPC, payload={"query": "x"})
+call = TableRequest(
+    table=View.__table__, operation=TableOperation.RPC, payload={"query": "x"}
+)
 
 sync_client = SyncPostgrestClient(
     "https://example.com", http_session=HttpxSession(client=Client())

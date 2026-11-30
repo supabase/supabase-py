@@ -30,7 +30,7 @@ from .relation import (
     ToManyRelation,
     ToOneRelation,
 )
-from .table import Table, _row_adapter
+from .table import TableDefinition, _row_adapter
 
 if TYPE_CHECKING:
     from .column_expression import NullableColumn
@@ -48,7 +48,7 @@ class PartialRow[Row]:
     an entry of another table is a type error:
 
         books = (
-            client.table(Books.table)
+            client.table(Books)
             .select_only([Books.id, Books.title, Books.published_on])
             .execute()
         )
@@ -68,7 +68,7 @@ class PartialRow[Row]:
     no rows:
 
         total = (
-            client.table(Books.table)
+            client.table(Books)
             .select_only([Books.pages.sum()])
             .single()
             .execute()
@@ -80,7 +80,7 @@ class PartialRow[Row]:
     to-many one, and the count of a relation as an `int`:
 
         books = (
-            client.table(Books.table)
+            client.table(Books)
             .select_only([Books.title, Books.author.select([Authors.name])])
             .execute()
         )
@@ -90,7 +90,7 @@ class PartialRow[Row]:
     returning `None` as a missing key would.
     """
 
-    table: Table[Row, Any, Any]
+    table: TableDefinition[Row, Any, Any]
     """The table the row belongs to, whose `Row` type decodes the values."""
 
     columns: tuple[Selectable[Row], ...]
@@ -105,7 +105,7 @@ class PartialRow[Row]:
 
     _only_present: bool = False
     """Whether the row answers only the keys of `json`, even with no
-    `columns`, as a record decoded by `Table.decode_partial()` does."""
+    `columns`, as a record decoded by `TableDefinition.decode_partial()` does."""
 
     @overload
     def __getitem__[Value](self, entry: Column[Row, Value]) -> Value: ...
@@ -175,7 +175,7 @@ class PartialRow[Row]:
         or the alias of an aliased expression.
 
             books = (
-                client.table(Books.table)
+                client.table(Books)
                 .select_only([Books.title, Books.author.select([Authors.name])])
                 .execute()
             )
@@ -231,7 +231,7 @@ class PartialRow[Row]:
 
     def _embedded(self, relation: Relation[Row, Any], value: JSON) -> Any:
         """The rows embedded through `relation`, as `value` holds them."""
-        table = Table(relation.name, relation.target_type)
+        table = TableDefinition(relation.name, relation.target_type)
         columns = self._embeds[relation].columns
         match relation, value:
             case ToOneRelation(), None:

@@ -55,7 +55,8 @@ class AuthorsRow:
     pass
 
 
-class Books:
+class Books(Table[BooksRow, BooksInsert, BooksUpdate]):
+    __tablename__ = "books"
     id = Column[BooksRow, int]("id")
     title = Column[BooksRow, str]("title")
     published_on = NullableColumn[BooksRow, date]("published_on")
@@ -63,12 +64,8 @@ class Books:
     metadata = NullableColumn[BooksRow, JsonValue]("metadata")
     full_title = ComputedField[BooksRow, str]("full_title")
     next_publication = ComputedField[BooksRow, date]("next_publication", date)
-    table = Table[BooksRow, BooksInsert, BooksUpdate](
-        "books",
-        BooksRow,
-        primary_key=(id,),
-        computed_fields=(full_title, next_publication),
-    )
+    __primary_key__ = (id,)
+    __computed_fields__ = (full_title, next_publication)
 
 
 class Authors:
@@ -80,10 +77,10 @@ class BookTitlesRow:
     pass
 
 
-class BookTitles:
+class BookTitles(Table[BookTitlesRow, Never, Never]):
+    __tablename__ = "book_titles"
     id = Column[BookTitlesRow, int]("id")
     title = Column[BookTitlesRow, str]("title")
-    table = Table[BookTitlesRow, Never, Never]("book_titles", BookTitlesRow)
 
 
 sync_client = SyncPostgrestClient(
@@ -93,7 +90,7 @@ async_client = AsyncPostgrestClient(
     "https://example.com", http_session=AsyncHttpxSession(client=AsyncClient())
 )
 
-books = sync_client.table(Books.table)
+books = sync_client.table(Books)
 assert_type(books, TypedQueryBuilder[TableExecutor, BooksRow, BooksInsert, BooksUpdate])
 assert_type(sync_client.table("books"), RequestBuilder[SyncHttpIO])
 assert_type(async_client.table("books"), RequestBuilder[AsyncHttpIO])
@@ -236,7 +233,7 @@ assert_type(books.delete().where(Books.id.eq(1)).execute(), None)
 assert_type(books.delete().all().select().execute(), list[BooksRow])
 books.delete().execute()  # error:
 
-titles = sync_client.table(BookTitles.table)
+titles = sync_client.table(BookTitles)
 assert_type(titles.select().execute(), list[BookTitlesRow])
 titles.insert({"title": "x"})  # error:
 titles.upsert({"title": "x"})  # error:
@@ -264,7 +261,7 @@ legacy.update([update_row])  # error:
 
 
 async def main() -> None:
-    async_books = async_client.table(Books.table)
+    async_books = async_client.table(Books)
     assert_type(
         async_books,
         TypedQueryBuilder[AsyncTableExecutor, BooksRow, BooksInsert, BooksUpdate],

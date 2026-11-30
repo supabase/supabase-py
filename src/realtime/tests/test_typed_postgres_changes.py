@@ -22,7 +22,8 @@ class BooksRow(BaseModel):
     published_at: datetime | None = None
 
 
-class Books:
+class Books(Table[BooksRow]):
+    __tablename__ = "books"
     id = Column[BooksRow, int]("id")
     title = Column[BooksRow, str]("title")
     subtitle = NullableColumn[BooksRow, str]("subtitle")
@@ -30,13 +31,12 @@ class Books:
     is_done = Column[BooksRow, bool]("is_done")
     tags = Column[BooksRow, list[str]]("tags")
     published_at = NullableColumn[BooksRow, datetime]("published_at")
-    table = Table("books", BooksRow, primary_key=(id,), schema="library")
+    __primary_key__ = (id,)
+    __schema__ = "library"
 
 
 def binding(**arguments: Any) -> PostgresChangesBinding:
-    options = RealtimeChannelOptions().postgres_changes(
-        INSERT, Books.table, **arguments
-    )
+    options = RealtimeChannelOptions().postgres_changes(INSERT, Books, **arguments)
     (only,) = options.postgres_changes_bindings
     return only
 
@@ -60,11 +60,17 @@ class TestTable:
         assert binding(schema="archive").schema == "archive"
 
     def test_a_table_without_a_schema_is_listened_to_in_public(self) -> None:
-        table = Table("books", BooksRow)
+        class Unkeyed(Table[BooksRow]):
+            __tablename__ = "books"
 
-        options = RealtimeChannelOptions().postgres_changes(INSERT, table)
+        options = RealtimeChannelOptions().postgres_changes(INSERT, Unkeyed)
 
         assert options.postgres_changes_bindings[0].schema == "public"
+
+    def test_a_class_that_is_not_a_table_is_refused(self) -> None:
+        not_a_table: Any = BooksRow
+        with pytest.raises(TypeError, match="BooksRow is not a Table subclass"):
+            RealtimeChannelOptions().postgres_changes(INSERT, not_a_table)
 
     def test_an_empty_schema_is_sent_as_given(self) -> None:
         options = RealtimeChannelOptions().postgres_changes(INSERT, "books", schema="")
@@ -225,10 +231,11 @@ class TestSelect:
         assert binding(select=["title"]).select == ("title", "id")
 
     def test_a_table_without_a_primary_key_sends_the_columns_only(self) -> None:
-        table = Table("books", BooksRow)
+        class Unkeyed(Table[BooksRow]):
+            __tablename__ = "books"
 
         options = RealtimeChannelOptions().postgres_changes(
-            INSERT, table, select=[Books.title]
+            INSERT, Unkeyed, select=[Books.title]
         )
 
         assert options.postgres_changes_bindings[0].select == ("title",)

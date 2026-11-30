@@ -28,6 +28,7 @@ from postgrest import (
     ReturnMethod,
     SyncPostgrestClient,
     Table,
+    TableDefinition,
     TableExecutor,
     TableOperation,
     TableRequest,
@@ -45,19 +46,20 @@ class BookRow:
     pass
 
 
-class Books:
+class Books(Table[BookRow]):
+    __tablename__ = "books"
     id = Column[BookRow, int]("id")
     title = Column[BookRow, str]("title")
     author_name = Column[BookRow, str]("author.name")
     deleted_at = NullableColumn[BookRow, str]("deleted_at")
-    table = Table("books", BookRow, primary_key=(id,))
+    __primary_key__ = (id,)
 
 
-SEARCH = Table("search_books", BookRow)
+SEARCH = TableDefinition("search_books", BookRow)
 
 
 def books(operation: TableOperation, **fields: Any) -> TableRequest:
-    return TableRequest(table=Books.table, operation=operation, **fields)
+    return TableRequest(table=Books.__table__, operation=operation, **fields)
 
 
 def search(**fields: Any) -> TableRequest:
@@ -512,7 +514,7 @@ class TestRendersWhatTheStringBuilderSends:
 
     def test_a_table_carrying_its_schema_is_queried_in_it(self) -> None:
         client = sync_client(Transport())
-        library = Table("books", BookRow, schema="library")
+        library = TableDefinition("books", BookRow, schema="library")
         of_table = TableRequest(table=library, operation=TableOperation.SELECT)
         of_request = replace(of_table, schema="archive")
 

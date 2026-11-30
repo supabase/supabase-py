@@ -12,7 +12,7 @@ from supabase_utils.types import JSON
 from .column_expression import Column, NullableColumn
 from .filter import Filter, Ordering, Selectable
 from .relation import EmbeddedScope
-from .table import Table
+from .table import TableDefinition
 from .types import CountMethod
 
 
@@ -147,7 +147,7 @@ class TableRequest:
     string builders would have sent. A changed copy is a `dataclasses.replace`.
     """
 
-    table: Table[Any, Any, Any]
+    table: TableDefinition[Any, Any, Any]
     """The table the request addresses.
 
     For `TableOperation.RPC` it describes the function instead: its name,

@@ -43,14 +43,15 @@ class ReviewsRow:
     pass
 
 
-class Authors:
+class Authors(Table[AuthorsRow, Any, Any]):
+    __tablename__ = "authors"
     id = Column[AuthorsRow, int]("id")
     name = Column[AuthorsRow, str]("name")
     books = ToManyRelation[AuthorsRow, BooksRow]("books", BooksRow)
-    table = Table[AuthorsRow, Any, Any]("authors", AuthorsRow)
 
 
-class Books:
+class Books(Table[BooksRow, Any, Any]):
+    __tablename__ = "books"
     id = Column[BooksRow, int]("id")
     title = Column[BooksRow, str]("title")
     published_on = NullableColumn[BooksRow, date]("published_on")
@@ -58,7 +59,6 @@ class Books:
         "authors", AuthorsRow, constraint="books_author_id_fkey"
     )
     reviews = ToManyRelation[BooksRow, ReviewsRow]("reviews", ReviewsRow)
-    table = Table[BooksRow, Any, Any]("books", BooksRow)
 
 
 class Reviews:
@@ -71,8 +71,8 @@ sync_client = SyncPostgrestClient(
 async_client = AsyncPostgrestClient(
     "https://example.com", http_session=AsyncHttpxSession(client=AsyncClient())
 )
-books = sync_client.table(Books.table)
-authors = async_client.table(Authors.table)
+books = sync_client.table(Books)
+authors = async_client.table(Authors)
 
 assert_type(Books.author.select([Authors.name]), Embed[BooksRow, AuthorsRow])
 assert_type(Authors.books.select(), Embed[AuthorsRow, BooksRow])

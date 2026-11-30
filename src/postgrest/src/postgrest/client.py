@@ -108,24 +108,24 @@ class PostgrestClient[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
 
     @overload
     def table[Row, Insert, Update](
-        self: PostgrestClient[SyncHttpIO], table: Table[Row, Insert, Update]
+        self: PostgrestClient[SyncHttpIO], table: type[Table[Row, Insert, Update]]
     ) -> TypedQueryBuilder[TableExecutor, Row, Insert, Update]: ...
     @overload
     def table[Row, Insert, Update](
-        self: PostgrestClient[AsyncHttpIO], table: Table[Row, Insert, Update]
+        self: PostgrestClient[AsyncHttpIO], table: type[Table[Row, Insert, Update]]
     ) -> TypedQueryBuilder[AsyncTableExecutor, Row, Insert, Update]: ...
     @overload
     def table(self, table: str) -> RequestBuilder[HttpIO]: ...
     def table(
-        self: PostgrestClient[Any], table: str | Table[Any, Any, Any]
+        self: PostgrestClient[Any], table: str | type[Table[Any, Any, Any]]
     ) -> RequestBuilder[Any] | TypedQueryBuilder[Any, Any, Any, Any]:
         """Perform a table operation.
 
-        With a `Table` it returns the typed query builder of the table, whose
+        With a `Table` subclass it returns the typed query builder of the table, whose
         rows decode into its `Row` type and whose writes take its `Insert`
         and `Update` types:
 
-            books = client.table(Books.table).select().where(Books.id == 1).execute()
+            books = client.table(Books).select().where(Books.id == 1).execute()
 
         With the name of a table it is an alias to `from_`, the string
         builder.
@@ -133,8 +133,8 @@ class PostgrestClient[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
         if isinstance(table, str):
             return self.from_(table)
         if isinstance(self.executor, AsyncHttpIO):
-            return TypedQueryBuilder(table, AsyncHttpTableExecutor(self))
-        return TypedQueryBuilder(table, HttpTableExecutor(self))
+            return TypedQueryBuilder(table.__table__, AsyncHttpTableExecutor(self))
+        return TypedQueryBuilder(table.__table__, HttpTableExecutor(self))
 
     @overload
     def rpc[Result](

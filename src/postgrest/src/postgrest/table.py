@@ -1,9 +1,20 @@
 from __future__ import annotations
 
+import types
+import typing
 from collections.abc import Iterable, Mapping
 from dataclasses import KW_ONLY, dataclass
 from functools import cache
-from typing import TYPE_CHECKING, Any, Generic
+from typing import (
+    TYPE_CHECKING,
+    Any,
+    ClassVar,
+    ForwardRef,
+    Generic,
+    Never,
+    get_args,
+    get_origin,
+)
 
 from pydantic import BaseModel, TypeAdapter
 from typing_extensions import TypeVar
@@ -30,29 +41,15 @@ Update = TypeVar("Update", default=Any)
 
 
 @dataclass(frozen=True)
-class Table(Generic[Row, Insert, Update]):
-    """A table, view or materialized view of the database, with the Python
-    types its rows are read as and written with.
+class TableDefinition(Generic[Row, Insert, Update]):
+    """What the client knows of a table, view or materialized view: its
+    name, its schema and the Python types its rows are read as and written
+    with.
 
-    Declared once, normally by the generator, as the last attribute of the
-    table's namespace class, since a class body runs top to bottom and the
-    primary key names the columns above it:
+    Built from a `Table` subclass and read through its `__table__`
+    attribute, so its methods do not share the namespace of the columns:
 
-        class Books:
-            id = Column[BooksRow, int]("id")
-            title = Column[BooksRow, str]("title")
-            author = ToOneRelation[BooksRow, AuthorsRow](
-                "authors", AuthorsRow, target_table=lambda: Authors.table
-            )
-            table = Table(
-                "books",
-                BooksRow,
-                insert_type=BooksInsert,
-                update_type=BooksUpdate,
-                primary_key=(id,),
-                relations=(author,),
-                schema="public",
-            )
+        book = Books.__table__.decode_row(change.payload.record)
 
     `Row` is the type a `select()` of every column decodes into. `Insert` and
     `Update` are the only types the write methods of a typed query accept;
@@ -127,13 +124,136 @@ class Table(Generic[Row, Insert, Update]):
         the `record` of a change with a column list. Reading a column the
         record does not hold raises `KeyError`:
 
-            old = Books.table.decode_partial(change.payload.old_record)
+            old = Books.__table__.decode_partial(change.payload.old_record)
             book_id: int = old[Books.id]
         """
         from .partial_row import PartialRow
 
         columns = tuple(Column[Row, Any](name) for name in record)
         return PartialRow(self, columns, dict(record), _only_present=True)
+
+
+class _TableDescriptor:
+    """The `__table__` attribute of `Table`, typed with the type arguments of
+    the subclass it is read from."""
+
+    def __get__(
+        self, instance: object, owner: type[Table[Row, Insert, Update]]
+    ) -> TableDefinition[Row, Insert, Update]:
+        raise AttributeError(
+            f"{owner.__name__} is not a table: it declares no __tablename__"
+        )
+
+
+class Table(Generic[Row, Insert, Update]):
+    """A table, view or materialized view of the database, declared as a
+    subclass whose type arguments are the Python types its rows are read as
+    and written with, and whose class attributes are its columns.
+
+    Declared once, normally by the generator:
+
+        class Books(Table[BooksRow, BooksInsert, BooksUpdate]):
+            __tablename__ = "books"
+            id = Column[BooksRow, int]("id")
+            title = Column[BooksRow, str]("title")
+            author = ToOneRelation[BooksRow, AuthorsRow](
+                "authors", AuthorsRow, target_table=lambda: Authors
+            )
+            __primary_key__ = (id,)
+            __relations__ = (author,)
+            __schema__ = "public"
+
+        client.table(Books).select().execute()
+
+    The configuration of the table has dunder names, so a column can be
+    named anything, `name`, `schema` and `primary_key` included. It is
+    declared after the columns it names, since a class body runs top to
+    bottom.
+
+    `Row` is the type a `select()` of every column decodes into. `Insert` and
+    `Update` are the only types the write methods of a typed query accept,
+    and the types its rows and values are validated against before they are
+    sent, see `TableDefinition.insert_type`. A view declares
+    `Table[Row, Never, Never]`, which makes them uncallable, and a table
+    that leaves them out, `Table[Row]`, sends writes as they are given.
+
+    A subclass without a `__tablename__` is not a table, but can hold what
+    several tables share, such as their `__schema__`.
+    """
+
+    __tablename__: ClassVar[str]
+    """The name of the table in the database."""
+
+    __schema__: ClassVar[str | None] = None
+    """The schema the table lives in, or `None` to query it in the schema of
+    the client, see `TableDefinition.schema`."""
+
+    __primary_key__: tuple[Column[Row, Any], ...] = ()
+    """The columns that identify a row, in key order, see
+    `TableDefinition.primary_key`."""
+
+    __computed_fields__: tuple[ComputedField[Row, Any], ...] = ()
+    """The computed fields of the table, see
+    `TableDefinition.computed_fields`."""
+
+    __relations__: tuple[Relation[Row, Any], ...] = ()
+    """The relations of the table to other tables, see
+    `TableDefinition.relations`."""
+
+    __table__ = _TableDescriptor()
+    """The `TableDefinition` built from the class, which holds its methods,
+    such as `decode_row()`."""
+
+    def __init_subclass__(cls, **kwargs: Any) -> None:
+        super().__init_subclass__(**kwargs)
+        if "__tablename__" not in cls.__dict__:
+            return
+        row_type, insert_type, update_type = _type_arguments(cls)
+        definition = TableDefinition[Any, Any, Any](
+            cls.__tablename__,
+            row_type,
+            insert_type=_write_type(insert_type),
+            update_type=_write_type(update_type),
+            primary_key=cls.__primary_key__,
+            computed_fields=cls.__computed_fields__,
+            relations=cls.__relations__,
+            schema=cls.__schema__,
+        )
+        type.__setattr__(cls, "__table__", definition)
+
+
+def _type_arguments(cls: type[Table[Any, Any, Any]]) -> tuple[Any, Any, Any]:
+    """The `Row`, `Insert` and `Update` types `cls` or one of its bases
+    gives `Table`, as in `class Books(Table[BooksRow, BooksInsert,
+    BooksUpdate])`.
+
+    Raises `TypeError` when no class gives them, or gives one as a string,
+    which could not be resolved where the rows are decoded.
+    """
+    for klass in cls.__mro__:
+        for base in types.get_original_bases(klass):
+            if get_origin(base) is not Table:
+                continue
+            arguments = get_args(base)
+            if any(isinstance(argument, typing.TypeVar) for argument in arguments):
+                continue
+            if any(isinstance(argument, (str, ForwardRef)) for argument in arguments):
+                raise TypeError(
+                    f"{cls.__name__} gives Table a type as a string; "
+                    "give the type itself, declared before the table"
+                )
+            row_type, insert_type, update_type = arguments
+            return row_type, insert_type, update_type
+    raise TypeError(
+        f"{cls.__name__} must give its row types to Table, as in "
+        f"class {cls.__name__}(Table[Row, Insert, Update])"
+    )
+
+
+def _write_type(written: Any) -> Any:
+    """The type a write is validated against, or `None` to send it as it is
+    given: for `Any` and for the `Never` of a view."""
+    return None if written is Any or written is Never else written
 
 
 def _row_adapter[Row](row_type: type[Row]) -> TypeAdapter[Row]:
@@ -154,7 +274,9 @@ def _cached_adapter(decoded_type: Any) -> TypeAdapter[Any]:
     return TypeAdapter(decoded_type)
 
 
-def _insert_payload(table: Table[Any, Any, Any], rows: object, method: str) -> JSON:
+def _insert_payload(
+    table: TableDefinition[Any, Any, Any], rows: object, method: str
+) -> JSON:
     """`rows` as the payload of the insert or upsert `method` of `table`:
     validated against its `insert_type` and dumped by alias when it has one.
 
@@ -172,7 +294,7 @@ def _insert_payload(table: Table[Any, Any, Any], rows: object, method: str) -> J
     return _rows_payload(_written(adapter, list(given)), method)
 
 
-def _update_payload(table: Table[Any, Any, Any], values: object) -> JSON:
+def _update_payload(table: TableDefinition[Any, Any, Any], values: object) -> JSON:
     """`values` as the payload of an update of `table`: validated against
     its `update_type` and dumped by alias when it has one."""
     if table.update_type is None:
