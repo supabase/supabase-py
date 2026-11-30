@@ -351,6 +351,25 @@ class TestPythonOperators:
         assert (Todos.id == Todos.id.asc()) is False
         assert (Todos.id.asc() != Todos.id) is True
 
+    def test_comparing_with_a_filter_is_no_filter(self) -> None:
+        assert (Todos.id == Todos.id.eq(1)) is False
+        assert (Todos.id != Todos.id.eq(1)) is True
+        assert Todos.id.eq(1) not in [Todos.id]
+
+    @pytest.mark.parametrize(
+        "other",
+        [Column("b"), Column("b").asc(), Column("b").sum(), Column("b").eq(1)],
+        ids=["column", "ordering", "derived expression", "filter"],
+    )
+    @pytest.mark.parametrize(
+        "operator", [operator.lt, operator.le, operator.gt, operator.ge]
+    )
+    def test_ordering_against_a_non_operand_is_unsupported(
+        self, operator: Callable[[Any, Any], Any], other: object
+    ) -> None:
+        with pytest.raises(TypeError):
+            operator(Column("a"), other)
+
     def test_expressions_keep_working_in_collections(self) -> None:
         columns = [Todos.id, Todos.due, Todos.metadata.json_text("n")]
 

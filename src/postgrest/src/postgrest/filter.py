@@ -12,6 +12,7 @@ from typing import (
     Any,
     Generic,
     Literal,
+    NoReturn,
     assert_never,
     overload,
     override,
@@ -323,15 +324,16 @@ class ColumnExpression(Expression[Row, Value], Ordering[Row], ABC, Generic[Row, 
 
         .where((Books.price < 10) & (Books.title != "Dune"))
 
-    The operand is typed as for the methods, though a mismatched one falls
-    back to Python's own equality: `Books.id == "seven"` type-checks as a
-    `bool`, which `where()` and `&` reject.
+    The operand is typed as for the methods. A type checker types a
+    mismatched `==` or `!=`, `Books.id == "seven"`, as Python's own `bool`,
+    which `where()` and `&` reject, though at runtime it is a filter.
 
     `&`, `|` and `~` bind tighter than comparisons, so each comparison
     combined with them needs its parentheses. Comparing an expression with
-    another expression, an embed or an ordering is no filter: it tells
-    whether the two are the same, so columns keep working in sets, as
-    dictionary keys and in `in` checks. `NULL` has no operator form:
+    another expression, an embed, an ordering or a filter is no filter: it
+    tells whether the two are the same, so columns keep working in sets, as
+    dictionary keys and in `in` checks, as long as the collection holds no
+    plain values, which `==` turns into filters. `NULL` has no operator form:
     `== None` sends `eq.null`, which is no `IS NULL` test, so use
     `is_null()`.
 
@@ -397,55 +399,63 @@ class ColumnExpression(Expression[Row, Value], Ordering[Row], ABC, Generic[Row, 
 
     @overload
     # pyrefly: ignore[bad-override]
-    def __eq__(self, value: Selectable[Any] | Ordering[Any]) -> bool: ...
+    def __eq__(self, value: _NotAnOperand) -> bool: ...
     @overload
     def __eq__(self, value: Value) -> Filter[Row]: ...
     def __eq__(self, value: object) -> Filter[Row] | bool:
         """Only rows where this expression equals `value`, as `eq()`.
 
-        Compared with another `Selectable` or an `Ordering`, this is no
-        filter but whether the two are the same expression.
+        Compared with an expression, an embed, an ordering or a filter, this
+        is no filter but whether the two are the same expression.
         """
         if isinstance(value, ColumnExpression):
             return self._identity() == value._identity()
-        if isinstance(value, (Selectable, Ordering)):
+        if isinstance(value, _NOT_AN_OPERAND):
             return False
         return self.eq(value)  # pyrefly: ignore[bad-argument-type]
 
     @overload
     # pyrefly: ignore[bad-override]
-    def __ne__(self, value: Selectable[Any] | Ordering[Any]) -> bool: ...
+    def __ne__(self, value: _NotAnOperand) -> bool: ...
     @overload
     def __ne__(self, value: Value) -> Filter[Row]: ...
     def __ne__(self, value: object) -> Filter[Row] | bool:
         """Only rows where this expression does not equal `value`, as `neq()`.
 
-        Compared with another `Selectable` or an `Ordering`, this is no
-        filter but whether the two are different expressions.
+        Compared with an expression, an embed, an ordering or a filter, this
+        is no filter but whether the two are different expressions.
         """
         if isinstance(value, ColumnExpression):
             return self._identity() != value._identity()
-        if isinstance(value, (Selectable, Ordering)):
+        if isinstance(value, _NOT_AN_OPERAND):
             return True
         return self.neq(value)  # pyrefly: ignore[bad-argument-type]
 
     def __lt__(self, value: Value) -> Filter[Row]:
         """Only rows where this expression is less than `value`, as `lt()`."""
+        if isinstance(value, _NOT_AN_OPERAND):
+            return NotImplemented
         return self.lt(value)
 
     def __le__(self, value: Value) -> Filter[Row]:
         """Only rows where this expression is less than or equal to `value`,
         as `lte()`."""
+        if isinstance(value, _NOT_AN_OPERAND):
+            return NotImplemented
         return self.lte(value)
 
     def __gt__(self, value: Value) -> Filter[Row]:
         """Only rows where this expression is greater than `value`, as
         `gt()`."""
+        if isinstance(value, _NOT_AN_OPERAND):
+            return NotImplemented
         return self.gt(value)
 
     def __ge__(self, value: Value) -> Filter[Row]:
         """Only rows where this expression is greater than or equal to
         `value`, as `gte()`."""
+        if isinstance(value, _NOT_AN_OPERAND):
+            return NotImplemented
         return self.gte(value)
 
     def eq(self, value: Value) -> Filter[Row]:
@@ -1016,10 +1026,13 @@ class Filter(Generic[Row]):
         """
         return cls(_Raw(column, operand))
 
-    def __bool__(self) -> bool:
-        """Raises `TypeError`: a filter has no truth value, so a comparison
-        written as a condition, `if Books.id == 1:`, fails instead of always
-        holding."""
+    def __bool__(self) -> NoReturn:
+        """A filter has no truth value, so a comparison written as a
+        condition, `if Books.id == 1:`, fails instead of always holding.
+
+        Raises:
+            TypeError: Always.
+        """
         raise TypeError(
             "a filter has no truth value; pass it to where() instead of "
             "testing it, and combine filters with &, | and ~, not and, or "
@@ -1141,6 +1154,13 @@ def _realtime_conditions(node: _Node[Any]) -> list[str]:
             )
         case _:
             assert_never(node)
+
+
+type _NotAnOperand = Selectable[Any] | Ordering[Any] | Filter[Any]
+"""What a comparison operator never takes as its operand: an expression, an
+embed, an ordering or a filter."""
+
+_NOT_AN_OPERAND = (Selectable, Ordering, Filter)
 
 
 def _and_parts(node: _Node[Row]) -> tuple[_Node[Row], ...]:

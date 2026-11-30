@@ -85,4 +85,4 @@ not_boolean_either: Filter[BooksRow] = Books.id.is_false()  # error: int is not 
 mismatched: Filter[BooksRow] = Books.id == "seven"  # error: a bool
 wrong_operator_bound: Filter[BooksRow] = Books.title < 7  # error: int is not str
 other_table_operator: Filter[BooksRow] = Authors.id == 1  # error: other table
-mixed_ops: Filter[BooksRow] = (Books.id == 1) & (Authors.id == 1)  # error: other table
+mixed_operators = (Books.id == 1) & (Authors.id == 1)  # error: other table
