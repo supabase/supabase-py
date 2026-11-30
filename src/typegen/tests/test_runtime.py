@@ -79,7 +79,7 @@ def test_insert_sends_aliased_columns_under_their_names() -> None:
 
 
 def test_update_sends_aliased_columns_under_their_names() -> None:
-    changes: ClassUpdate = {"datetime_": datetime.date(2024, 5, 1), "table": None}
+    changes: ClassUpdate = {"datetime_": datetime.date(2024, 5, 1), "str_": None}
 
     request = send(
         lambda client: client.table(Class)
@@ -88,7 +88,7 @@ def test_update_sends_aliased_columns_under_their_names() -> None:
         .execute()
     )
 
-    assert body(request) == {"datetime": "2024-05-01", "table": None}
+    assert body(request) == {"datetime": "2024-05-01", "str": None}
     assert request.url.params["victory road"] == "eq.won"
 
 

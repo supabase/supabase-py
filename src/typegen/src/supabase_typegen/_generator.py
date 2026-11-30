@@ -109,8 +109,8 @@ _BASE_MODEL_ATTRIBUTES: Final = frozenset(
 """The attributes of `pydantic.BaseModel`, which no field may shadow."""
 
 _FIELD_RESERVED: Final = _ANNOTATION_NAMES | _BASE_MODEL_ATTRIBUTES
-"""The names no column takes: its name is the field of the row model and
-the attribute of the table class."""
+"""The names no column or attribute takes: its name is the field of a
+generated model and the attribute of a generated class."""
 
 _METHOD_RESERVED: Final = _ANNOTATION_NAMES | {"object", "staticmethod"}
 """The names no method of `Functions` takes."""
