@@ -383,12 +383,14 @@ class RealtimeChannel:
         error = message.payload.get("status") == "error" and isinstance(reason, str)
         self._system_error = reason if error else None
 
-    def _fail_pending_pushes(self) -> None:
+    def _fail_pending_pushes(self, cause: Exception | None = None) -> None:
         closed = self._closed
         self._closed = None
         if closed is None or closed.done():
             return
-        closed.set_exception(ChannelClosedError(self.topic, self._system_error))
+        error = ChannelClosedError(self.topic, self._system_error)
+        error.__cause__ = cause
+        closed.set_exception(error)
         closed.exception()
 
     def _apply_presence(self, message: Message) -> None:
@@ -441,6 +443,7 @@ class RealtimeChannel:
         self._emit_presence([_ChannelFailed(error)])
 
     def _on_connection_lost(self, error: Exception) -> bool:
+        self._fail_pending_pushes(error)
         if self._rejoin_pending:
             self.state = ChannelStates.ERRORED
             return True
@@ -856,7 +859,7 @@ class RealtimeChannel:
             ChannelClosedError: If the channel closes or errors before the
                 server replies.
         """
-        await self.send_presence("untrack", {})
+        await self._send_presence("untrack", {"event": "untrack"})
 
     def presence_state(self) -> RealtimePresenceState:
         """
@@ -1081,13 +1084,12 @@ class RealtimeChannel:
             ChannelClosedError: If the channel closes or errors before the
                 server replies.
         """
+        await self._send_presence(event, {"event": event, "payload": data})
+
+    async def _send_presence(self, event: str, payload: Mapping[str, JSON]) -> None:
         if not self.joined:
             raise ChannelNotJoinedError(f"RealtimeChannel.{event}", self.topic)
-        await self._push(
-            f"presence {event}",
-            ChannelEvents.presence,
-            {"event": event, "payload": data},
-        )
+        await self._push(f"presence {event}", ChannelEvents.presence, payload)
 
     async def _push(
         self, label: str, event: ChannelEvents, payload: Mapping[str, JSON | bytes]
