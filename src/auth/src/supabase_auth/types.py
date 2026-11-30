@@ -183,14 +183,15 @@ class Session(BaseModel):
     refresh_token: str
     expires_in: int
     """
-    The number of seconds until the token expires (since it was issued).
-    Returned when a login is confirmed.
+    The number of seconds the access token is valid for, as the auth service
+    reports it.
     """
     expires_at: int | None = None
     """
-    Unix time, by the local clock, at which the access token expires: the time
-    the session was received plus `expires_in`. The `expires_at` the auth
-    service sends is ignored, since it follows the server clock.
+    Unix time, by the local clock, at which the access token expires. For a
+    session the client receives from the auth service, it is the time of
+    receipt plus `expires_in`, and the `expires_at` the service sends, which
+    follows the server clock, is ignored.
     """
     token_type: str
     user: User
