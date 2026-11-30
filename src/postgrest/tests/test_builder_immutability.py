@@ -3,10 +3,9 @@ from types import SimpleNamespace
 
 import pytest
 from httpx import AsyncClient, Client, MockTransport, Request, Response
-from supabase_utils.http import io
+from supabase_utils.http import io, retry
 from supabase_utils.http.adapters.httpx import AsyncHttpxSession, HttpxSession
 from supabase_utils.http.headers import Headers
-from supabase_utils.http.retry import RetryPolicy
 from yarl import URL
 
 from postgrest import AsyncPostgrestClient, SyncPostgrestClient
@@ -32,7 +31,6 @@ def recording_client(
     return SyncPostgrestClient(
         "https://example.com",
         http_session=HttpxSession(client=http_client),
-        retry=RetryPolicy(jitter=0),
     )
 
 
@@ -129,6 +127,11 @@ def test_executing_one_builder_twice_sends_identical_requests(
 ) -> None:
     sleeps: list[float] = []
     monkeypatch.setattr(io, "time", SimpleNamespace(sleep=sleeps.append))
+
+    def upper_bound(low: float, high: float) -> float:
+        return high
+
+    monkeypatch.setattr(retry, "random", SimpleNamespace(uniform=upper_bound))
     seen: list[Request] = []
     with recording_client(seen, fail_first=True) as client:
         query = client.table("items").select("*").eq("id", 1).request_timeout(3)
@@ -144,7 +147,7 @@ def test_executing_one_builder_twice_sends_identical_requests(
     assert dict(second_execution.headers) == dict(first_attempt.headers)
     assert "x-retry-count" not in query.request.headers
     assert query.request.delay is None
-    assert sleeps == [0.5]
+    assert sleeps == [1]
 
 
 @pytest.mark.parametrize(
@@ -179,11 +182,9 @@ def test_retry_and_request_timeout_return_copies() -> None:
     with recording_client([]) as client:
         query = client.table("items").select("*")
 
-    policy = RetryPolicy(max_retries=1)
     assert query.request_timeout(3).request.timeout == 3
     assert query.retry(False).request.retry is False
     assert query.retry(True).request.retry is True
-    assert query.retry(policy).request.retry is policy
     assert query.request.timeout is None
     assert query.request.retry is None
 

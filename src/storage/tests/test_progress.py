@@ -9,7 +9,6 @@ from httpx import AsyncClient, Client, MockTransport, Request, Response
 from supabase_utils.http import io
 from supabase_utils.http.adapters.httpx import AsyncHttpxSession, HttpxSession
 from supabase_utils.http.body import CHUNK_SIZE, FileContent
-from supabase_utils.http.retry import RetryPolicy
 
 from storage3 import (
     AsyncStorageClient,
@@ -74,12 +73,11 @@ class Storage:
             case _:
                 return Response(200, content=BODY)
 
-    def sync_client(self, retry: RetryPolicy | None = None) -> SyncStorageClient:
+    def sync_client(self) -> SyncStorageClient:
         return SyncStorageClient(
             STORAGE_URL,
             {},
             http_session=HttpxSession(Client(transport=MockTransport(self))),
-            retry=retry,
         )
 
     def async_client(self) -> AsyncStorageClient:
@@ -161,18 +159,14 @@ def test_an_empty_upload_reports_once(storage: Storage, reports: Reports) -> Non
     assert reports == [(0, 0)]
 
 
-def test_a_retried_upload_counts_again_from_zero(
-    reports: Reports, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    sleeps: list[float] = []
-    monkeypatch.setattr(io, "time", SimpleNamespace(sleep=sleeps.append))
+def test_a_failed_upload_is_not_sent_again(reports: Reports) -> None:
     storage = Storage(failures=1)
-    policy = RetryPolicy(retryable_methods={"POST"}, jitter=0)
-    storage.sync_client(retry=policy).from_("bucket").upload(
-        "file.txt", b"hello", on_progress=record(reports)
-    )
-    assert reports == [(0, 5), (5, 5), (0, 5), (5, 5)]
-    assert storage.bodies == [b"hello", b"hello"]
+    with pytest.raises(StorageApiError):
+        storage.sync_client().from_("bucket").upload(
+            "file.txt", b"hello", on_progress=record(reports)
+        )
+    assert reports == [(0, 5), (5, 5)]
+    assert storage.bodies == [b"hello"]
 
 
 async def test_async_upload_reports_every_kind_of_body(

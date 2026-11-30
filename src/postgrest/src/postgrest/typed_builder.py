@@ -33,8 +33,6 @@ from .table_request import (
 from .types import CountMethod
 
 if TYPE_CHECKING:
-    from supabase_utils.http.retry import RetryPolicy
-
     from .column_expression import Column, NullableColumn
     from .filter import Filter, Ordering
     from .function_call import FunctionCall
@@ -97,17 +95,11 @@ class TypedBuilder[Executor: (TableExecutor, AsyncTableExecutor), T]:
     def _with_options(self, **changes: Any) -> Self:
         return self._with(options=replace(self.request.options, **changes))
 
-    def retry(self, policy: RetryPolicy | bool) -> Self:
-        """Decide how this query is retried when a request of it fails in a
-        way worth repeating, instead of leaving it to the `RetryPolicy` of the
-        client.
-
-        `False` never retries it. `True` retries it with the policy of the
-        client, and a `RetryPolicy` with that policy instead, both even when
-        it is not a GET or HEAD request, which opts in a write that is safe
-        to send twice.
-        """
-        return self._with_options(retry=policy)
+    def retry(self, enabled: bool) -> Self:
+        """Switch retries on or off for this query, overriding the `retry` of
+        the client. Only a GET or HEAD request is ever retried, since a write
+        could take effect twice."""
+        return self._with_options(retry=enabled)
 
     def request_timeout(self, seconds: float) -> Self:
         """Fail with `RequestTimeoutError` once a request of this query goes

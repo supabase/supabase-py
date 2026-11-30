@@ -9,7 +9,6 @@ from httpx import Request as HttpxRequest
 from httpx import Response as HttpxResponse
 from pydantic import BaseModel, Field, ValidationError
 from supabase_utils.http.adapters.httpx import AsyncHttpxSession, HttpxSession
-from supabase_utils.http.retry import RetryPolicy
 
 from postgrest import (
     AsyncHttpTableExecutor,
@@ -385,12 +384,10 @@ class TestSelect:
 
     def test_the_options_of_a_request(self) -> None:
         builder, executor = books()
-        policy = RetryPolicy(max_retries=1)
-
-        builder.select(Books).retry(policy).request_timeout(2.5).execute()
+        builder.select(Books).retry(True).request_timeout(2.5).execute()
         builder.select(Books).retry(False).execute()
 
-        assert executor.requests[0].options == RequestOptions(retry=policy, timeout=2.5)
+        assert executor.requests[0].options == RequestOptions(retry=True, timeout=2.5)
         assert executor.requests[1].options == RequestOptions(retry=False)
 
     def test_an_invalid_timeout_is_rejected(self) -> None:

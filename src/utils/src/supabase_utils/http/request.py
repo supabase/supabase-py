@@ -116,9 +116,9 @@ class EmptyRequest:
     timeout: float | None = field(default=None, kw_only=True)
     retry: RetryPolicy | bool | None = field(default=None, kw_only=True)
     """Whether the executor retries the request when it fails in a way its
-    `RetryPolicy` retries. None leaves it to the method of the request, True
-    retries it whatever its method, False never retries it, and a
-    `RetryPolicy` retries it with that policy whatever its method."""
+    `RetryRule` retries. None leaves it to the rule, False never retries it,
+    and what True and a `RetryPolicy` do depends on the rule: see
+    `RetryPolicy.for_request`, `DatabaseRetry` and `StorageRetry`."""
     headers: Headers = field(default_factory=Headers.empty, kw_only=True)
     query: URLQuery = field(default_factory=URLQuery.empty, kw_only=True)
 

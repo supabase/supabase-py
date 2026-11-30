@@ -6,7 +6,6 @@ from enum import StrEnum
 from typing import Any, Literal
 
 from supabase_utils.http.request import validate_request_timeout
-from supabase_utils.http.retry import RetryPolicy
 from supabase_utils.types import JSON
 
 from .column_expression import Column, NullableColumn
@@ -116,16 +115,10 @@ class RequestOptions:
     preference of the same name.
     """
 
-    retry: RetryPolicy | bool | None = None
-    """How the request is retried when it fails in a way worth repeating,
-    instead of leaving it to the `RetryPolicy` of the client.
-
-    `None` leaves it to the method of the request, as the client does.
-    `False` never retries it. `True` retries it with the policy of the
-    client, and a `RetryPolicy` with that policy instead, both even when it
-    is not a GET or HEAD request, which opts in a write that is safe to send
-    twice.
-    """
+    retry: bool | None = None
+    """Whether the request is retried when it fails in a way worth repeating,
+    instead of leaving it to the client. Only a GET or HEAD request is ever
+    retried."""
 
     timeout: float | None = None
     """Seconds the request may go without progress before it fails with
@@ -255,7 +248,7 @@ class TableRequest:
     defaults."""
 
     options: RequestOptions = field(default_factory=RequestOptions)
-    """How the request is sent: its headers, retry policy and timeout."""
+    """How the request is sent: its headers, retry switch and timeout."""
 
 
 @dataclass(frozen=True)

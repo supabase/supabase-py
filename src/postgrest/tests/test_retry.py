@@ -2,14 +2,12 @@ from types import SimpleNamespace
 
 import pytest
 from httpx import AsyncClient, Client, ConnectError, MockTransport, Request, Response
-from supabase_utils.http import io
+from supabase_utils.http import io, retry
 from supabase_utils.http.adapters.httpx import AsyncHttpxSession, HttpxSession
 from supabase_utils.http.errors import SupabaseTransportError
-from supabase_utils.http.retry import RetryPolicy
+from supabase_utils.http.retry import DatabaseRetry
 
 from postgrest import APIError, AsyncPostgrestClient, SyncPostgrestClient
-
-NO_JITTER = RetryPolicy(jitter=0)
 
 
 def flaky_transport(
@@ -24,14 +22,20 @@ def flaky_transport(
     return MockTransport(handler)
 
 
-def sync_client(
-    transport: MockTransport, retry: RetryPolicy | None = None
-) -> SyncPostgrestClient:
+def sync_client(transport: MockTransport, *, retry: bool = True) -> SyncPostgrestClient:
     return SyncPostgrestClient(
         "https://example.com",
         http_session=HttpxSession(client=Client(transport=transport)),
         retry=retry,
     )
+
+
+@pytest.fixture(autouse=True)
+def upper_bound(monkeypatch: pytest.MonkeyPatch) -> None:
+    def upper_bound(low: float, high: float) -> float:
+        return high
+
+    monkeypatch.setattr(retry, "random", SimpleNamespace(uniform=upper_bound))
 
 
 @pytest.fixture
@@ -45,22 +49,33 @@ def retry_counts(seen: list[Request]) -> list[str | None]:
     return [request.headers.get("X-Retry-Count") for request in seen]
 
 
-def test_select_is_retried_with_the_policy_of_the_client(sleeps: list[float]) -> None:
+def test_select_is_retried_up_to_three_times(sleeps: list[float]) -> None:
     seen: list[Request] = []
-    client = sync_client(flaky_transport(seen, 2), retry=NO_JITTER)
-    client.from_("users").select("*").execute()
-    assert retry_counts(seen) == [None, "1", "2"]
-    assert sleeps == [0.5, 1]
+    with pytest.raises(APIError):
+        sync_client(flaky_transport(seen, 5)).from_("users").select("*").execute()
+    assert retry_counts(seen) == [None, "1", "2", "3"]
+    assert sleeps == [1, 2, 4]
 
 
-def test_select_is_retried_on_a_rate_limit_after_retry_after(
-    sleeps: list[float],
-) -> None:
+def test_select_is_retried_after_retry_after(sleeps: list[float]) -> None:
     seen: list[Request] = []
-    transport = flaky_transport(seen, 1, status=429, **{"Retry-After": "4"})
-    sync_client(transport, retry=NO_JITTER).from_("users").select("*").execute()
+    transport = flaky_transport(seen, 1, status=520, **{"Retry-After": "4"})
+    sync_client(transport).from_("users").select("*").execute()
     assert len(seen) == 2
     assert sleeps == [4]
+
+
+@pytest.mark.parametrize("status", [429, 500, 502, 504])
+def test_other_statuses_are_the_answer_of_the_database(
+    sleeps: list[float], status: int
+) -> None:
+    seen: list[Request] = []
+    with pytest.raises(APIError):
+        sync_client(flaky_transport(seen, 1, status=status)).from_("users").select(
+            "*"
+        ).execute()
+    assert len(seen) == 1
+    assert sleeps == []
 
 
 def test_select_is_retried_on_a_network_error(sleeps: list[float]) -> None:
@@ -72,28 +87,31 @@ def test_select_is_retried_on_a_network_error(sleeps: list[float]) -> None:
             raise ConnectError("refused", request=request)
         return Response(200, json=[])
 
-    client = sync_client(MockTransport(handler), retry=NO_JITTER)
-    client.from_("users").select("*").execute()
+    sync_client(MockTransport(handler)).from_("users").select("*").execute()
     assert retry_counts(seen) == [None, "1"]
-    assert sleeps == [0.5]
+    assert sleeps == [1]
 
 
 def test_insert_is_not_retried(sleeps: list[float]) -> None:
     seen: list[Request] = []
-    client = sync_client(flaky_transport(seen, 1), retry=NO_JITTER)
     with pytest.raises(APIError):
-        client.from_("users").insert({"name": "x"}).execute()
+        sync_client(flaky_transport(seen, 1)).from_("users").insert(
+            {"name": "x"}
+        ).execute()
     assert len(seen) == 1
     assert sleeps == []
 
 
-def test_insert_opted_in_with_retry_true_is_retried(sleeps: list[float]) -> None:
+def test_insert_with_retry_switched_on_is_still_sent_once(
+    sleeps: list[float],
+) -> None:
     seen: list[Request] = []
-    client = sync_client(flaky_transport(seen, 1), retry=NO_JITTER)
-    client.from_("users").insert({"name": "x"}).retry(True).execute()
-    assert retry_counts(seen) == [None, "1"]
-    assert seen[1].content == seen[0].content
-    assert sleeps == [0.5]
+    with pytest.raises(APIError):
+        sync_client(flaky_transport(seen, 1)).from_("users").insert(
+            {"name": "x"}
+        ).retry(True).execute()
+    assert len(seen) == 1
+    assert sleeps == []
 
 
 def test_rpc_post_is_not_retried_on_a_network_error() -> None:
@@ -104,43 +122,40 @@ def test_rpc_post_is_not_retried_on_a_network_error() -> None:
         raise ConnectError("refused", request=request)
 
     with pytest.raises(SupabaseTransportError):
-        sync_client(MockTransport(handler)).rpc("fn", {}).execute()
+        sync_client(MockTransport(handler)).rpc("fn", {}).retry(True).execute()
     assert len(seen) == 1
 
 
-def test_query_retry_policy_replaces_the_one_of_the_client(
-    sleeps: list[float],
-) -> None:
+def test_a_query_can_switch_retries_off(sleeps: list[float]) -> None:
     seen: list[Request] = []
-    client = sync_client(flaky_transport(seen, 5), retry=NO_JITTER)
-    query = client.from_("users").select("*")
-    own = RetryPolicy(max_retries=1, base_delay=2, jitter=0)
+    client = sync_client(flaky_transport(seen, 1))
     with pytest.raises(APIError):
-        query.retry(own).execute()
-    assert retry_counts(seen) == [None, "1"]
-    assert sleeps == [2]
-
-
-def test_a_disabled_client_policy_sends_every_query_once(sleeps: list[float]) -> None:
-    seen: list[Request] = []
-    client = sync_client(flaky_transport(seen, 2), retry=RetryPolicy(max_retries=0))
-    with pytest.raises(APIError):
-        client.from_("users").select("*").execute()
-    with pytest.raises(APIError):
-        client.from_("users").select("*").retry(True).execute()
-    assert len(seen) == 2
+        client.from_("users").select("*").retry(False).execute()
+    assert len(seen) == 1
     assert sleeps == []
 
 
-def test_schema_keeps_the_retry_policy() -> None:
-    policy = RetryPolicy(max_retries=7)
-    client = sync_client(flaky_transport([], 0), retry=policy)
-    assert client.schema("private").executor.retry_policy is policy
-
-
-async def test_async_client_takes_a_retry_policy(
-    monkeypatch: pytest.MonkeyPatch,
+def test_a_query_can_switch_retries_on_for_a_client_without_them(
+    sleeps: list[float],
 ) -> None:
+    seen: list[Request] = []
+    client = sync_client(flaky_transport(seen, 2), retry=False)
+    with pytest.raises(APIError):
+        client.from_("users").select("*").execute()
+    client.from_("users").select("*").retry(True).execute()
+    assert retry_counts(seen) == [None, None, "1"]
+    assert sleeps == [1]
+
+
+@pytest.mark.parametrize("enabled", [True, False])
+def test_schema_keeps_the_retry_switch(enabled: bool) -> None:
+    client = sync_client(flaky_transport([], 0), retry=enabled)
+    assert client.schema("private").executor.retry_policy == DatabaseRetry(
+        enabled=enabled
+    )
+
+
+async def test_async_client_retries(monkeypatch: pytest.MonkeyPatch) -> None:
     sleeps: list[float] = []
 
     async def fake_sleep(delay: float) -> None:
@@ -152,11 +167,11 @@ async def test_async_client_takes_a_retry_policy(
         client = AsyncPostgrestClient(
             "https://example.com",
             http_session=AsyncHttpxSession(client=http_client),
-            retry=RetryPolicy(base_delay=0.1, jitter=0),
+            retry=False,
         )
-        assert client.schema("private").executor.retry_policy is (
-            client.executor.retry_policy
+        assert client.schema("private").executor.retry_policy == DatabaseRetry(
+            enabled=False
         )
-        await client.from_("users").select("*").execute()
+        await client.from_("users").select("*").retry(True).execute()
     assert retry_counts(seen) == [None, "1"]
-    assert sleeps == [0.1]
+    assert sleeps == [1]

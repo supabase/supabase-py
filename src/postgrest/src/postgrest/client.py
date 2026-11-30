@@ -10,6 +10,7 @@ from supabase_utils.http.io import (
     HttpSession,
     SyncHttpIO,
 )
+from supabase_utils.http.retry import DatabaseRetry
 from yarl import URL
 
 from .request_builder import (
@@ -33,7 +34,6 @@ if TYPE_CHECKING:
     from collections.abc import Mapping
     from types import TracebackType
 
-    from supabase_utils.http.retry import RetryPolicy
     from supabase_utils.types import JSON
 
     from .function_call import FunctionCall
@@ -572,7 +572,7 @@ class AsyncPostgrestClient(PostgrestClient[AsyncHttpIO]):
         schema: str = "public",
         *,
         request_timeout: float | None = None,
-        retry: RetryPolicy | None = None,
+        retry: bool = True,
     ) -> None:
         """Create a PostgREST client.
 
@@ -585,14 +585,17 @@ class AsyncPostgrestClient(PostgrestClient[AsyncHttpIO]):
                 it fails with `RequestTimeoutError`. None leaves the timeout to
                 the HTTP client. Use `request_timeout()` on a query to override
                 it for that query.
-            retry: How GET and HEAD requests that failed in a way worth
-                repeating are retried. None uses the default `RetryPolicy`.
-                Use `retry()` on a query to override it for that query.
+            retry: Whether GET and HEAD requests are sent up to three more
+                times after a network error or a 503 or 520 response. Use
+                `retry()` on a query to override it for that query.
         """
         user_headers = Headers.from_mapping(headers) if headers else Headers.empty()
+        self._retry = retry
         super().__init__(
             executor=AsyncHttpIO(
-                session=http_session, request_timeout=request_timeout, retry=retry
+                session=http_session,
+                request_timeout=request_timeout,
+                retry=DatabaseRetry(enabled=retry),
             ),
             base_url=URL(base_url),
             default_headers=user_headers,
@@ -607,7 +610,7 @@ class AsyncPostgrestClient(PostgrestClient[AsyncHttpIO]):
             headers=dict(self.default_headers),
             schema=schema,
             request_timeout=self.executor.request_timeout,
-            retry=self.executor.retry_policy,
+            retry=self._retry,
         )
 
     async def __aenter__(self) -> Self:
@@ -632,7 +635,7 @@ class SyncPostgrestClient(PostgrestClient[SyncHttpIO]):
         *,
         schema: str = "public",
         request_timeout: float | None = None,
-        retry: RetryPolicy | None = None,
+        retry: bool = True,
     ) -> None:
         """Create a PostgREST client.
 
@@ -645,14 +648,17 @@ class SyncPostgrestClient(PostgrestClient[SyncHttpIO]):
                 it fails with `RequestTimeoutError`. None leaves the timeout to
                 the HTTP client. Use `request_timeout()` on a query to override
                 it for that query.
-            retry: How GET and HEAD requests that failed in a way worth
-                repeating are retried. None uses the default `RetryPolicy`.
-                Use `retry()` on a query to override it for that query.
+            retry: Whether GET and HEAD requests are sent up to three more
+                times after a network error or a 503 or 520 response. Use
+                `retry()` on a query to override it for that query.
         """
         user_headers = Headers.from_mapping(headers) if headers else Headers.empty()
+        self._retry = retry
         super().__init__(
             executor=SyncHttpIO(
-                session=http_session, request_timeout=request_timeout, retry=retry
+                session=http_session,
+                request_timeout=request_timeout,
+                retry=DatabaseRetry(enabled=retry),
             ),
             base_url=URL(base_url),
             default_headers=user_headers,
@@ -679,5 +685,5 @@ class SyncPostgrestClient(PostgrestClient[SyncHttpIO]):
             schema=schema,
             http_session=self.executor.session,
             request_timeout=self.executor.request_timeout,
-            retry=self.executor.retry_policy,
+            retry=self._retry,
         )

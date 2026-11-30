@@ -2,11 +2,12 @@ from __future__ import annotations
 
 import math
 import random
+from abc import ABC, abstractmethod
 from collections.abc import Set as AbstractSet
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from email.utils import parsedate_to_datetime
-from typing import TYPE_CHECKING, get_args
+from typing import TYPE_CHECKING, ClassVar, Protocol, get_args
 
 from ..types import HTTPRequestMethod
 from .body import FileContent
@@ -71,17 +72,20 @@ class RetryPolicy:
     jitter. The retries end after `max_retries`, or once the next one would
     start after `timeout`.
 
-    Pass one to the client of a service, or to the supabase client for every
-    service, and `max_retries=0` to not retry at all:
+    Pass one to the auth or the edge functions client, or to the supabase
+    client for both, and `max_retries=0` to not retry at all:
 
     ```python
     supabase = create_client(
         url,
         key,
         retry=RetryPolicy(max_retries=5),
-        storage=StorageClientOptions(retry=RetryPolicy(max_retries=0)),
+        functions=FunctionsClientOptions(retry=RetryPolicy(max_retries=0)),
     )
     ```
+
+    The database and storage retry by fixed rules of their own instead, see
+    `DatabaseRetry` and `StorageRetry`.
     """
 
     max_retries: int = 3
@@ -220,6 +224,21 @@ class RetryPolicy:
             return None
         return requested
 
+    def for_request(self, request: Request) -> RetryPolicy | None:
+        """The policy that retries `request`, or None when it is never retried.
+
+        `request.retry` decides: None leaves it to this policy, which retries
+        the request when its method is one of its `retryable_methods`. True
+        retries it with this policy whatever its method, False never retries
+        it, and a `RetryPolicy` retries it with that policy whatever its
+        method.
+        """
+        if request.retry is None:
+            return self if request.method in self.retryable_methods else None
+        if request.retry is False:
+            return None
+        return self if request.retry is True else request.retry
+
 
 def _is_replayable(request: Request) -> bool:
     """Whether the body of `request` can be sent again, for a retry."""
@@ -229,20 +248,174 @@ def _is_replayable(request: Request) -> bool:
     return isinstance(content, FileContent) and content.replayable
 
 
-def _policy_for(request: Request, default: RetryPolicy) -> RetryPolicy | None:
-    """The policy that retries `request`, or None when it is never retried.
+class RetryRule(Protocol):
+    """Decides which requests an executor sends again, and how long it waits
+    before each retry."""
 
-    `request.retry` decides: None leaves it to `default`, which retries the
-    request when its method is one of its `retryable_methods`. True retries it
-    with `default` whatever its method, False never retries it, and a
-    `RetryPolicy` retries it with that policy whatever its method. A request
-    whose body is streamed from an iterator is never retried, since its body
-    cannot be sent again.
-    """
+    @property
+    def max_retries(self) -> int:
+        """How many times a request is sent again after its first attempt."""
+        ...
+
+    def for_request(self, request: Request) -> RetryRule | None:
+        """The rule that retries `request`, or None when it is never retried."""
+        ...
+
+    def backoff(self, retry: int) -> float:
+        """Seconds to wait before the `retry`-th retry, counted from 1."""
+        ...
+
+    def delay(
+        self,
+        outcome: Response
+        | StreamedResponse
+        | AsyncStreamedResponse
+        | SupabaseTransportError,
+        retries: int,
+        elapsed: float = 0.0,
+    ) -> float | None:
+        """Seconds to wait before sending a request again after `outcome`,
+        when `retries` retries were made before and `elapsed` seconds passed
+        since the first attempt was sent, or None when it is not sent
+        again."""
+        ...
+
+
+def _retry_rule_for(request: Request, rule: RetryRule) -> RetryRule | None:
+    """The rule that retries `request` on an executor with `rule`, or None
+    when it is never retried. A request whose body is streamed from an
+    iterator is never retried, since its body cannot be sent again."""
     if not _is_replayable(request):
         return None
-    if request.retry is None:
-        return default if request.method in default.retryable_methods else None
-    if request.retry is False:
+    return rule.for_request(request)
+
+
+def validate_max_attempts(max_attempts: int) -> None:
+    if not (
+        isinstance(max_attempts, int)
+        and not isinstance(max_attempts, bool)
+        and max_attempts >= 1
+    ):
+        raise ValueError(
+            f"max_attempts must be a positive integer, not {max_attempts!r}"
+        )
+
+
+_READ_METHODS: frozenset[HTTPRequestMethod] = frozenset({"GET", "HEAD"})
+
+
+class _FixedRetry(ABC):
+    """A retry rule that the caller cannot tune, as a service specifies it.
+
+    A retry waits the `Retry-After` of the response, up to `_MAX_DELAY`, and
+    otherwise a random duration from 0 to the backoff, which starts at
+    `_BASE_DELAY` and doubles for every retry, up to `_MAX_DELAY`.
+    """
+
+    _BASE_DELAY: ClassVar[float]
+    _MAX_DELAY: ClassVar[float]
+    _STATUSES: ClassVar[frozenset[int]]
+    _STATUSES_NEEDING_RETRY_AFTER: ClassVar[frozenset[int]] = frozenset()
+
+    @property
+    @abstractmethod
+    def max_retries(self) -> int: ...
+
+    def backoff(self, retry: int) -> float:
+        """Seconds to wait before the `retry`-th retry, counted from 1: a
+        random duration from 0 to the base delay doubled for every retry
+        before it, capped at the maximum delay."""
+        if retry < 1:
+            raise ValueError(f"retry must be a positive integer, not {retry!r}")
+        exponent = min(retry - 1, _MAX_EXPONENT)
+        return random.uniform(0, min(self._BASE_DELAY * 2.0**exponent, self._MAX_DELAY))
+
+    def delay(
+        self,
+        outcome: Response
+        | StreamedResponse
+        | AsyncStreamedResponse
+        | SupabaseTransportError,
+        retries: int,
+        elapsed: float = 0.0,
+    ) -> float | None:
+        """Seconds to wait before sending a request again after `outcome`,
+        when `retries` retries were made before, or None when it is not sent
+        again. The retries are bounded by their count alone, so `elapsed` is
+        not used."""
+        if retries >= self.max_retries:
+            return None
+        if isinstance(outcome, SupabaseTransportError):
+            return self.backoff(retries + 1)
+        if outcome.status not in self._STATUSES:
+            return None
+        requested = _retry_after(outcome.headers)
+        if requested is None:
+            if outcome.status in self._STATUSES_NEEDING_RETRY_AFTER:
+                return None
+            return self.backoff(retries + 1)
+        return requested if requested <= self._MAX_DELAY else None
+
+
+@dataclass(frozen=True)
+class DatabaseRetry(_FixedRetry):
+    """The retry rule of the database: GET and HEAD requests are sent up to
+    three more times after a network error or a 503 or 520 response. Every
+    other status is the answer of the database.
+
+    `enabled` switches retries on or off for every request of the client, and
+    the `retry` of a request overrides it for that request. A request that is
+    not a GET or HEAD request is never retried, since a write could take
+    effect twice.
+    """
+
+    enabled: bool = True
+
+    _BASE_DELAY: ClassVar[float] = 1.0
+    _MAX_DELAY: ClassVar[float] = 30.0
+    _STATUSES: ClassVar[frozenset[int]] = frozenset({503, 520})
+
+    @property
+    def max_retries(self) -> int:
+        return 3
+
+    def for_request(self, request: Request) -> DatabaseRetry | None:
+        enabled = self.enabled if request.retry is None else bool(request.retry)
+        return self if enabled and request.method in _READ_METHODS else None
+
+
+@dataclass(frozen=True)
+class StorageRetry(_FixedRetry):
+    """The retry rule of storage: a request that only reads is sent again
+    after a network error or a response that a later attempt may not repeat.
+    A 429 response is retried only when it says with `Retry-After` when to.
+
+    The requests that only read are the GET and HEAD requests, and the ones
+    sent with `retry=True`, like the POST that lists the objects of a bucket.
+    No other request is sent twice, since it could take effect twice.
+    """
+
+    max_attempts: int = 3
+    """How many times a request is sent at most, its first attempt included.
+    1 sends every request once."""
+
+    _BASE_DELAY: ClassVar[float] = 0.5
+    _MAX_DELAY: ClassVar[float] = 20.0
+    _STATUSES: ClassVar[frozenset[int]] = frozenset(
+        {408, 429, 500, 502, 503, 504, 520, 521, 522, 523, 524, 530}
+    )
+    _STATUSES_NEEDING_RETRY_AFTER: ClassVar[frozenset[int]] = frozenset({429})
+
+    def __post_init__(self) -> None:
+        validate_max_attempts(self.max_attempts)
+
+    @property
+    def max_retries(self) -> int:
+        return self.max_attempts - 1
+
+    def for_request(self, request: Request) -> StorageRetry | None:
+        if request.retry is True or (
+            request.retry is None and request.method in _READ_METHODS
+        ):
+            return self
         return None
-    return default if request.retry is True else request.retry

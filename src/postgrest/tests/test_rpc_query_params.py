@@ -5,7 +5,6 @@ from unittest.mock import patch
 import pytest
 from httpx import AsyncClient, Client, MockTransport, Request, Response
 from supabase_utils.http.adapters.httpx import AsyncHttpxSession, HttpxSession
-from supabase_utils.http.retry import RetryPolicy
 from supabase_utils.types import JSON
 
 from postgrest import (
@@ -137,6 +136,10 @@ def test_rpc_retry_can_be_disabled() -> None:
     assert len(attempts) == 1
 
 
+def upper_bound(low: float, high: float) -> float:
+    return high
+
+
 def test_retry_backoff_and_state_do_not_leak_between_executions() -> None:
     retry_counts: list[str | None] = []
 
@@ -148,16 +151,18 @@ def test_retry_backoff_and_state_do_not_leak_between_executions() -> None:
         client = SyncPostgrestClient(
             "https://example.com",
             http_session=HttpxSession(client=http),
-            retry=RetryPolicy(jitter=0),
         )
         builder = client.rpc("fn", {}, get=True)
-        with patch("supabase_utils.http.io.time.sleep") as sleep:
+        with (
+            patch("supabase_utils.http.io.time.sleep") as sleep,
+            patch("supabase_utils.http.retry.random.uniform", upper_bound),
+        ):
             for _ in range(2):
                 with pytest.raises(APIError):
                     builder.execute()
 
     assert retry_counts == [None, "1", "2", "3"] * 2
-    assert [call.args[0] for call in sleep.call_args_list] == [0.5, 1, 2] * 2
+    assert [call.args[0] for call in sleep.call_args_list] == [1, 2, 4] * 2
 
 
 def test_head_select_with_empty_body_returns_count() -> None:
