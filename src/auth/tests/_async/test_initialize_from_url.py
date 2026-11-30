@@ -10,8 +10,8 @@ from supabase_auth import AsyncSupabaseAuthClient
 from supabase_auth.errors import (
     AuthApiError,
     AuthImplicitGrantRedirectError,
+    AuthImplicitGrantRejectedError,
     AuthPKCECodeVerifierMissingError,
-    AuthPKCEGrantCodeExchangeError,
 )
 from supabase_auth.types import (
     AuthChangeEvent,
@@ -330,7 +330,7 @@ async def test_initialize_from_url_rejects_implicit_tokens_with_pkce(
     changes: list[AuthStateChange] = []
     client.on_auth_state_change(changes.append)
 
-    with pytest.raises(AuthPKCEGrantCodeExchangeError):
+    with pytest.raises(AuthImplicitGrantRejectedError):
         await client.initialize_from_url(
             f"https://app.example/callback{separator}{TOKENS}"
         )
@@ -340,7 +340,20 @@ async def test_initialize_from_url_rejects_implicit_tokens_with_pkce(
     assert events(changes) == [AuthChangeEvent.INITIAL_SESSION]
 
 
-async def test_initialize_rejects_implicit_tokens_with_pkce() -> None:
+@pytest.mark.parametrize(
+    ("url", "error"),
+    [
+        (f"https://app.example/callback#{TOKENS}", AuthImplicitGrantRejectedError),
+        (f"https://app.example/callback?{TOKENS}", AuthImplicitGrantRejectedError),
+        (
+            "https://app.example/callback?error_description=denied",
+            AuthImplicitGrantRedirectError,
+        ),
+    ],
+)
+async def test_initialize_with_pkce_recovers_storage_when_sign_in_fails(
+    url: str, error: type[Exception]
+) -> None:
     authorizations: list[str] = []
     client = mock_client(authorizations, flow_type="pkce")
     stored = Session.model_validate(
@@ -350,10 +363,49 @@ async def test_initialize_rejects_implicit_tokens_with_pkce() -> None:
         client.session_manager.storage_key, stored.model_dump_json()
     )
 
-    with pytest.raises(AuthPKCEGrantCodeExchangeError):
-        await client.initialize(url=f"https://app.example/callback#{TOKENS}")
+    with pytest.raises(error):
+        await client.initialize(url=url)
 
     assert authorizations == []
+    changes: list[AuthStateChange] = []
+    client.on_auth_state_change(changes.append)
+    assert changes[0].session is not None
+    assert changes[0].session.access_token == "stored"
+
+
+async def test_initialize_from_url_with_pkce_exchanges_code_and_ignores_tokens() -> (
+    None
+):
+    authorizations: list[str] = []
+    token_requests: list[Request] = []
+    client = mock_client(authorizations, token_requests, flow_type="pkce")
+    flow_id = await start_oauth_flow(client)
+
+    await client.initialize_from_url(
+        f"https://app.example/callback?code=abc&sb_flow_id={flow_id}#{TOKENS}"
+    )
+
+    session = await client.get_session()
+    assert session is not None
+    assert session.access_token == "exchanged"
+    assert len(token_requests) == 1
+    assert authorizations == []
+
+
+async def test_initialize_recovers_storage_when_implicit_redirect_fails() -> None:
+    client = mock_client([])
+    stored = Session.model_validate(
+        {**SESSION, "access_token": "stored", "expires_at": round(time.time()) + 3600}
+    )
+    await client.session_manager.storage.set_item(
+        client.session_manager.storage_key, stored.model_dump_json()
+    )
+
+    with pytest.raises(AuthImplicitGrantRedirectError):
+        await client.initialize(
+            url="https://app.example/callback#error_description=denied"
+        )
+
     changes: list[AuthStateChange] = []
     client.on_auth_state_change(changes.append)
     assert changes[0].session is not None
