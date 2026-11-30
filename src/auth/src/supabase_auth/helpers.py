@@ -45,15 +45,25 @@ from .types import (
     User,
     UserResponse,
     VerifyOtpParams,
+    _expires_at_from_now,
 )
 
 if TYPE_CHECKING:
     from supabase_utils.http.request import Response
 
 
+def _parse_session(response: Response) -> Session:
+    """Parse a session the auth service issued, with its expiry counted from
+    now on the local clock, so a clock that differs from the server's
+    refreshes it neither too early nor too late."""
+    session = _validate_model(response, Session)
+    session.expires_at = _expires_at_from_now(session.expires_in)
+    return session
+
+
 def parse_auth_response(response: Response) -> AuthResponse:
     try:
-        session = _validate_model(response, Session)
+        session = _parse_session(response)
         user = session.user
     except ValidationError:
         session = None

@@ -15,6 +15,7 @@ from yarl import URL
 
 from .errors import AuthSessionMissingError
 from .helpers import (
+    _parse_session,
     _validate_model,
     decode_jwt,
 )
@@ -98,7 +99,7 @@ class SupabaseAuthMFAHttpClient[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
             headers=session.encode_access_token(),
         )
         auth_response = _validate_model(response, AuthMFAVerifyResponse)
-        session = _validate_model(response, Session)
+        session = _parse_session(response)
         return auth_response, session
 
     @handle_http_io

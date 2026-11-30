@@ -163,6 +163,11 @@ class UserResponse(BaseModel):
     user: User
 
 
+def _expires_at_from_now(expires_in: int) -> int:
+    """Unix time, by the local clock, `expires_in` seconds from now."""
+    return round(time()) + expires_in
+
+
 class Session(BaseModel):
     provider_token: str | None = None
     """
@@ -182,12 +187,15 @@ class Session(BaseModel):
     refresh_token: str
     expires_in: int
     """
-    The number of seconds until the token expires (since it was issued).
-    Returned when a login is confirmed.
+    The number of seconds the access token is valid for, as the auth service
+    reports it.
     """
     expires_at: int | None = None
     """
-    A timestamp of when the token will expire. Returned when a login is confirmed.
+    Unix time, by the local clock, at which the access token expires. For a
+    session the client receives from the auth service, it is the time of
+    receipt plus `expires_in`, and the `expires_at` the service sends, which
+    follows the server clock, is ignored.
     """
     token_type: str
     user: User
@@ -197,7 +205,7 @@ class Session(BaseModel):
         if self.expires_at is None:
             # A session without a lifetime expires now and is refreshed on
             # its first use, instead of being dropped as unusable.
-            self.expires_at = round(time()) + self.expires_in
+            self.expires_at = _expires_at_from_now(self.expires_in)
         return self
 
     def encode_access_token(self) -> Headers:

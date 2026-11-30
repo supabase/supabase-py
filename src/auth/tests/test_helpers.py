@@ -1,5 +1,6 @@
 import base64
 import json
+import time
 from datetime import UTC, datetime
 from typing import Any
 
@@ -23,6 +24,7 @@ from supabase_auth.helpers import (
     decode_jwt,
     generate_pkce_challenge,
     generate_pkce_verifier,
+    parse_auth_response,
     parse_jwks,
     parse_link_identity_response,
     validate_expiration,
@@ -52,6 +54,32 @@ def test_parse_link_identity_response() -> None:
         request=valid_request(),
     )
     assert parse_link_identity_response(resp)
+
+
+@pytest.mark.parametrize("skew", [-7200, 0, 7200])
+def test_parse_auth_response_counts_the_expiry_from_now_on_the_local_clock(
+    skew: int,
+) -> None:
+    session_json: dict[str, Any] = {
+        "access_token": mock_access_token(),
+        "refresh_token": "refresh",
+        "token_type": "bearer",
+        "expires_in": 3600,
+        "expires_at": round(time.time()) + skew + 3600,
+        "user": {
+            "id": "11111111-1111-1111-1111-111111111111",
+            "aud": "authenticated",
+            "app_metadata": {},
+            "user_metadata": {},
+            "created_at": "2026-01-01T00:00:00Z",
+        },
+    }
+
+    session = parse_auth_response(error_response(200, session_json)).session
+
+    assert session is not None
+    assert session.expires_at is not None
+    assert abs(session.expires_at - (time.time() + 3600)) <= 1
 
 
 def test_parse_jwks_raises_the_api_error_of_an_error_response() -> None:
