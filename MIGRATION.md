@@ -287,6 +287,14 @@ The members of an array sent by `cs()`, `cd()`, `contains()`, `contained_by()`, 
 
 Code that indexes `data` as a list, such as `res.data[0]["id"]`, keeps working at runtime for set returning functions, but needs a check such as `isinstance(res.data, list)` to type check.
 
+## PostgREST `maybe_single()` raises `PGRST116` and lets the server count writes
+
+`maybe_single()` on a result of more than one row raises `APIError` with code `PGRST116`, the code PostgREST answers `single()` with, instead of `"406"`. `details` names the number of rows. One check on the code now handles both modifiers.
+
+On an insert, upsert, update or delete, `maybe_single()` asks PostgREST for a single object, so the server rolls back a write that affects more than one row instead of committing it before the error. A write that affects no row resolves to `None`.
+
+`rpc(...).maybe_single().execute()` returns an `RPCResponse` or `None` instead of a `SingleAPIResponse` or `None`. Its rows are counted by the `Content-Range` header, so a function returning an array, such as `int[]`, resolves to the whole array instead of raising, and a function returning a scalar or a single row resolves to it.
+
 ## Plain `http` URLs need a loopback host
 
 The supabase client raises `SupabaseException` for a `supabase_url` that is not `https`, and `RealtimeClient` and `connect_once` raise `ValueError` for a `ws` or `http` URL, unless the host is `localhost`, an address in `127.0.0.0/8` or `::1`. Before, a plain `http` URL sent the API key and the session of the user in clear text to any host.

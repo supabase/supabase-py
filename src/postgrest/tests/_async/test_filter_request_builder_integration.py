@@ -90,9 +90,8 @@ async def test_maybe_single_multiple_rows(
             .execute()
         )
 
-    assert exc_info.value.code == "406"
+    assert exc_info.value.code == "PGRST116"
     assert exc_info.value.message == "Cannot coerce the result to a single JSON object"
-    assert exc_info.value.details == "The result contains more than one row."
 
 
 async def test_head_query_error(postgrest_client: AsyncPostgrestClient) -> None:
@@ -570,9 +569,8 @@ async def test_rpc_with_maybe_single_multiple_rows(
             .execute()
         )
 
-    assert exc_info.value.code == "406"
+    assert exc_info.value.code == "PGRST116"
     assert exc_info.value.message == "Cannot coerce the result to a single JSON object"
-    assert exc_info.value.details == "The result contains more than one row."
 
 
 async def test_rpc_with_limit(postgrest_client: AsyncPostgrestClient) -> None:
@@ -978,3 +976,43 @@ async def test_dry_run_of_an_update(postgrest_client: AsyncPostgrestClient) -> N
         assert stored.data == {"pages": 10}
     finally:
         await books.delete().eq("id", book_id).execute()
+
+
+async def test_maybe_single_write_of_more_than_one_row_rolls_back(
+    postgrest_client: AsyncPostgrestClient,
+) -> None:
+    books = postgrest_client.from_("books")
+    before = await books.select("id, pages").lte("id", 2).order("id").execute()
+
+    with pytest.raises(APIError) as exc_info:
+        await books.update({"pages": 1}).lte("id", 2).maybe_single().execute()
+
+    assert exc_info.value.code == "PGRST116"
+    assert exc_info.value.details == "The result contains 2 rows"
+    after = await books.select("id, pages").lte("id", 2).order("id").execute()
+    assert after.data == before.data
+
+
+async def test_maybe_single_write_of_no_row(
+    postgrest_client: AsyncPostgrestClient,
+) -> None:
+    response = await (
+        postgrest_client.from_("books")
+        .update({"pages": 1})
+        .eq("id", 999999)
+        .maybe_single()
+        .execute()
+    )
+
+    assert response is None
+
+
+async def test_maybe_single_rpc_returning_an_array(
+    postgrest_client: AsyncPostgrestClient,
+) -> None:
+    response = (
+        await postgrest_client.rpc("book_page_counts", {}).maybe_single().execute()
+    )
+
+    assert response is not None
+    assert response.data == [10, 20]

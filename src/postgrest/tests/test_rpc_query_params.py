@@ -92,7 +92,7 @@ def test_rpc_maybe_single_wraps_invalid_json_in_api_error() -> None:
             client.rpc("fn", {}).maybe_single().execute()
 
 
-def test_rpc_maybe_single_wraps_non_list_response_in_api_error() -> None:
+def test_rpc_maybe_single_reads_an_object_response_as_the_row() -> None:
     def handler(request: Request) -> Response:
         return Response(200, json={"id": 1})
 
@@ -100,8 +100,10 @@ def test_rpc_maybe_single_wraps_non_list_response_in_api_error() -> None:
         client = SyncPostgrestClient(
             "https://example.com", http_session=HttpxSession(client=http)
         )
-        with pytest.raises(APIError):
-            client.rpc("fn", {}).maybe_single().execute()
+        response = client.rpc("fn", {}).maybe_single().execute()
+
+    assert response is not None
+    assert response.data == {"id": 1}
 
 
 def test_rpc_query_params_serialize_scalars_like_postgrest_expects() -> None:

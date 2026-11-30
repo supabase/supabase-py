@@ -199,6 +199,7 @@ class TestInsert:
 
         assert isinstance(builder, MaybeSingleRequestBuilder)
         assert builder.request.query["select"] == "id"
+        assert accept_header(builder.request) == "application/vnd.pgrst.object+json"
         assert builder.request.method == "POST"
 
     def test_upsert_with_select_single(

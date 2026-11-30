@@ -1,9 +1,9 @@
 from __future__ import annotations
 
 import json
+import re
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, replace
-from re import search
 from typing import (
     TYPE_CHECKING,
     Any,
@@ -209,7 +209,7 @@ class APIResponse:
     @staticmethod
     def _is_count_in_prefer_header(prefer_header: str) -> bool:
         pattern = f"count=({'|'.join([cm.value for cm in CountMethod])})"
-        return bool(search(pattern, prefer_header))
+        return bool(re.search(pattern, prefer_header))
 
     @staticmethod
     def _get_count_from_http_request_response(
@@ -514,18 +514,95 @@ def _explain(
     )
 
 
-def _multiple_rows_error() -> APIError:
-    """The error of a `maybe_single()` whose query returned more than one
-    row, shaped like the one PostgREST answers a `single()` with."""
+def _multiple_rows_error(rows: int) -> APIError:
+    """The error of a `maybe_single()` read that returned `rows` rows, more
+    than one, shaped like the one PostgREST answers a `single()` with, so
+    that one check handles both."""
     return APIError(
         {
             "message": "Cannot coerce the result to a single JSON object",
-            "code": "406",
-            "hint": "Please check traceback of the code",
-            "details": "The result contains more than one row.",
+            "code": "PGRST116",
+            "hint": None,
+            "details": f"The result contains {rows} rows",
         },
         status_code=406,
     )
+
+
+_NO_ROWS = re.compile(r"\b0 rows\b")
+
+
+def _writes_to_relation(request: PostgrestRequest) -> bool:
+    """Whether `request` inserts, upserts, updates or deletes rows of a
+    table or view, rather than reading them or calling a function."""
+    calls_function = bool(request.path) and request.path[0] == "rpc"
+    return request.method in ("POST", "PATCH", "PUT", "DELETE") and not calls_function
+
+
+def _maybe_single(request: PostgrestRequest) -> PostgrestRequest:
+    """`request` read as at most one row.
+
+    A write asks for a JSON object, so that PostgREST rolls back a write of
+    more than one row instead of committing it. A read keeps its `Accept`
+    header, so that PostgREST answers no row with a success.
+    """
+    if _writes_to_relation(request):
+        return replace(request, shape=ResponseShape.SINGLE)
+    return request
+
+
+def _affected_no_row(response: Response) -> bool:
+    """Whether `response` is the 406 `PGRST116` PostgREST answers a write
+    that asked for a JSON object and affected no row with."""
+    if response.status != 406:
+        return False
+    error = _api_error(response)
+    return (
+        error.code == "PGRST116"
+        and isinstance(error.details, str)
+        and _NO_ROWS.search(error.details) is not None
+    )
+
+
+def _maybe_single_row(response: Response, *, relation: bool) -> JSON:
+    """The one row of the successful `response` to a `maybe_single()` read
+    of a `relation`, or of a function, or `None` when it has none.
+
+    The rows are counted by the `Content-Range` header, which counts a
+    function returning an array as one row. Raises `APIError` for more than
+    one row, and `InvalidResponseBodyError` for a body that is not JSON, or
+    for a `relation` not an array of objects.
+    """
+    body: JSON = None
+    if response.content:
+        body = (
+            parse_rows(response.content) if relation else parse_json(response.content)
+        )
+    rows = _content_range_rows(response)
+    if rows is None:
+        rows = len(body) if isinstance(body, list) else int(body is not None)
+    if rows == 0:
+        return None
+    if rows > 1:
+        raise _multiple_rows_error(rows)
+    if isinstance(body, list) and len(body) == 1:
+        return body[0]
+    return body
+
+
+def _content_range_rows(response: Response) -> int | None:
+    """The number of rows the `Content-Range` header of `response` spans,
+    `0` for `*`, or `None` without a range in either form."""
+    content_range = response.headers.get("content-range")
+    if content_range is None:
+        return None
+    span = content_range.partition("/")[0].strip()
+    if span == "*":
+        return 0
+    first, separator, last = span.partition("-")
+    if not (separator and first.isdigit() and last.isdigit()):
+        return None
+    return int(last) - int(first) + 1
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -1111,12 +1188,19 @@ class QueryRequestBuilder[HttpIO: (SyncHttpIO, AsyncHttpIO)](BaseRequestClient[H
         )
 
     def maybe_single(self) -> MaybeSingleRequestBuilder[HttpIO]:
-        """Retrieves at most one row from the result. Result must be at most one row (e.g. using `eq` on a UNIQUE column), otherwise this will result in an error."""
+        """Retrieves at most one row from the result, or `None` when there is none.
+
+        A write that affects more than one row is rolled back by PostgREST.
+
+        Caution:
+            Executing raises `APIError` with code `PGRST116` when the result
+            holds more than one row.
+        """
         return MaybeSingleRequestBuilder(
             executor=self.executor,
             base_url=self.base_url,
             default_headers=self.default_headers,
-            request=self.request,
+            request=_maybe_single(self.request),
         )
 
     def csv(self) -> TextRequestBuilder[HttpIO]:
@@ -1288,17 +1372,60 @@ class MaybeSingleRequestBuilder[HttpIO: (SyncHttpIO, AsyncHttpIO)](
 ):
     @handle_http_io
     def execute(self) -> HttpMethod[SingleAPIResponse | None]:
+        """Execute the query.
+
+        Returns:
+            The `SingleAPIResponse` of the row, or `None` when there is none.
+
+        Raises:
+            APIError: If the API raised an error, or the result holds more
+                than one row.
+        """
+        response = yield self.request
+        write = _writes_to_relation(self.request)
+        if write and _affected_no_row(response):
+            return None
+        _raise_for_failure(response, dry_run=self.request.dry_run)
+        try:
+            if write:
+                row = parse_object(response.content) if response.content else None
+            else:
+                row = _maybe_single_row(response, relation=True)
+        except InvalidResponseBodyError as e:
+            raise _invalid_response_error(response) from e
+        if row is None:
+            return None
+        if not isinstance(row, dict):
+            raise _invalid_response_error(response)
+        count = APIResponse._get_count_from_http_request_response(response)
+        return SingleAPIResponse(data=row, count=count)
+
+
+@dataclass(frozen=True, kw_only=True)
+class RPCMaybeSingleRequestBuilder[HttpIO: (SyncHttpIO, AsyncHttpIO)](
+    BaseRequestClient[HttpIO]
+):
+    @handle_http_io
+    def execute(self) -> HttpMethod[RPCResponse | None]:
+        """Execute the function call.
+
+        Returns:
+            The `RPCResponse` of the row, or `None` when there is none.
+
+        Raises:
+            APIError: If the API raised an error, or the result holds more
+                than one row.
+        """
         response = yield self.request
         _raise_for_failure(response, dry_run=self.request.dry_run)
         try:
-            parsed = APIResponse.from_http_request_response(response)
+            row = _maybe_single_row(response, relation=False)
         except InvalidResponseBodyError as e:
             raise _invalid_response_error(response) from e
-        if len(parsed.data) == 0:
+        if row is None:
             return None
-        if len(parsed.data) == 1:
-            return SingleAPIResponse(data=parsed.data[0], count=parsed.count)
-        raise _multiple_rows_error()
+        count = APIResponse._get_count_from_http_request_response(response)
+        return RPCResponse(data=row, count=count)
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -1348,9 +1475,19 @@ class RPCFilterRequestBuilder[HttpIO: (SyncHttpIO, AsyncHttpIO)](
             request=replace(self.request, shape=ResponseShape.SINGLE),
         )
 
-    def maybe_single(self) -> MaybeSingleRequestBuilder[HttpIO]:
-        """Retrieves at most one row from the result. Result must be at most one row (e.g. using `eq` on a UNIQUE column), otherwise this will result in an error."""
-        return MaybeSingleRequestBuilder(
+    def maybe_single(self) -> RPCMaybeSingleRequestBuilder[HttpIO]:
+        """Retrieves at most one row from the result, or `None` when there is none.
+
+        The rows are counted by the `Content-Range` header, so a function
+        that returns an array is one row, whose value is the array. An array
+        of one element cannot be told apart from a set of one row, so it
+        resolves to that element.
+
+        Caution:
+            Executing raises `APIError` with code `PGRST116` when the result
+            holds more than one row.
+        """
+        return RPCMaybeSingleRequestBuilder(
             executor=self.executor,
             base_url=self.base_url,
             default_headers=self.default_headers,
