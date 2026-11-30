@@ -3,6 +3,7 @@ import gzip
 import io as stdlib_io
 from dataclasses import replace
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any, BinaryIO, cast, override
 
 import httpx
@@ -23,6 +24,7 @@ from storage3 import (
     StorageApiError,
     StorageException,
     SyncStorageClient,
+    resumable,
 )
 from storage3.types import UploadResponse
 
@@ -351,18 +353,18 @@ async def test_does_not_retry_with_a_policy_that_does_not(
 
 @use_async
 async def test_gives_up_once_the_timeout_of_the_policy_is_reached(
-    server: TusServer, use_async: bool
+    server: TusServer, use_async: bool, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     for index in range(1, 10):
         server.fail[index] = Response(503, text="Service Unavailable")
+    clock = iter([0.0, 0.5, 1.5])
+    monkeypatch.setattr(
+        resumable, "time", SimpleNamespace(monotonic=lambda: next(clock))
+    )
 
     with pytest.raises(StorageApiError):
         await run(
-            upload_of(
-                server,
-                use_async,
-                retry=replace(UPLOAD_NO_WAIT, base_delay=0.5, max_delay=5, timeout=1),
-            )
+            upload_of(server, use_async, retry=replace(UPLOAD_NO_WAIT, timeout=1))
         )
 
     assert server.methods == ["POST", "PATCH", "HEAD"]
@@ -393,21 +395,33 @@ async def test_an_accepted_chunk_resets_the_retries(
 
 
 @use_async
+async def test_retries_a_patch_with_a_policy_that_does_not_list_it(
+    server: TusServer, use_async: bool
+) -> None:
+    server.fail[1] = Response(503, text="Service Unavailable")
+
+    await run(upload_of(server, use_async, retry=RetryPolicy(base_delay=0)))
+
+    assert server.uploads["u0"] == DATA
+    assert server.methods[:3] == ["POST", "PATCH", "HEAD"]
+
+
+@use_async
 async def test_resends_the_creating_post_when_the_policy_retries_it(
     server: TusServer, use_async: bool
 ) -> None:
     server.fail[0] = Response(503, text="Service Unavailable")
-    policy = replace(UPLOAD_NO_WAIT, retryable_methods={"POST", "HEAD", "PATCH"})
+    server.fail[2] = Response(503, text="Service Unavailable")
+    policy = replace(UPLOAD_NO_WAIT, max_retries=1, retryable_methods={"POST"})
 
     await run(upload_of(server, use_async, retry=policy))
 
-    assert server.methods[:2] == ["POST", "POST"]
+    assert server.methods[:4] == ["POST", "POST", "PATCH", "HEAD"]
     assert server.uploads["u0"] == DATA
 
 
 def test_the_default_policy_retries_every_server_error() -> None:
     assert {408, 429, 500, 501, 507, 599} <= DEFAULT_RESUMABLE_RETRY.retryable_statuses
-    assert DEFAULT_RESUMABLE_RETRY.retryable_methods == {"HEAD", "PATCH"}
     assert DEFAULT_RESUMABLE_RETRY.timeout == 120
 
 

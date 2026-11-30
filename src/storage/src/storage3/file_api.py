@@ -1257,12 +1257,14 @@ class StorageFileApiClient[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
             chunk_size: The bytes sent per request. Hosted Supabase only accepts the
                 default, 6 MiB. Change it to match a self-hosted server configured
                 with another `TUS_PART_SIZE`.
-            retry: How a failed request is retried, after reading the offset the
-                server holds again. Its `timeout` counts from the first failure
-                of a chunk, and a chunk the server accepts starts the retries
-                over. A PATCH that answered with an offset conflict is retried
-                when the policy retries PATCH. The `RetryPolicy` of the client
-                does not apply. Pass `RetryPolicy(max_retries=0)` to not retry.
+            retry: How a failed HEAD or PATCH is retried, after reading the offset
+                the server holds again, whatever methods the policy lists. A
+                PATCH that answered with an offset conflict is retried too. The
+                creating POST is retried only when the policy lists POST. The
+                `timeout` counts from the first failure of a chunk, and a chunk
+                the server accepts starts the retries over. The `RetryPolicy` of
+                the client does not apply. Pass `RetryPolicy(max_retries=0)` to
+                not retry.
             store: Where the URL of the upload is kept under its fingerprint, so that
                 a later `resumable_upload` of the same file to the same path
                 continues it instead of starting over. Pass a `dict` to share it

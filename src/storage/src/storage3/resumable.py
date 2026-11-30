@@ -61,13 +61,13 @@ DEFAULT_RESUMABLE_RETRY = RetryPolicy(
     max_delay=20.0,
     timeout=120.0,
     retryable_statuses=frozenset({408, 429, *range(500, 600)}),
-    retryable_methods=frozenset({"HEAD", "PATCH"}),
 )
 """How a resumable upload retries a failed request when it is given no
 policy of its own: a HEAD or PATCH that failed in transport or answered 408,
 429 or any 5xx, for up to two minutes from the first failure of a chunk. The
 `RetryPolicy` of the client does not apply, so that turning retries off for
-other requests does not turn them off for uploads."""
+other requests does not turn them off for uploads. Start from it with
+`dataclasses.replace` to change one of its values."""
 
 type ResumableUploadSource = bytes | str | os.PathLike[str] | BinaryIO
 """What a resumable upload sends: the bytes themselves, the path of a file,
@@ -444,12 +444,12 @@ class BaseResumableUpload[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
         retry of the chunk that first failed at `failing_since`, or None when
         the upload fails with it.
 
-        A request is retried when the policy retries its method. A PATCH or
-        a HEAD is safe to repeat, as the offset is read again before the next
-        PATCH, so a PATCH that answered with an offset conflict is retried
-        too. The creating POST is not by default, since a failed one may
-        still have created an upload."""
-        if method not in self._retry.retryable_methods:
+        A PATCH or a HEAD is safe to repeat whatever the methods of the
+        policy, as the offset is read again before the next PATCH, so a PATCH
+        that answered with an offset conflict is retried too. The creating
+        POST is only when the policy lists POST, since a failed one may still
+        have created an upload."""
+        if method == "POST" and method not in self._retry.retryable_methods:
             return None
         elapsed = time.monotonic() - failing_since
         if (
@@ -546,6 +546,8 @@ class BaseResumableUpload[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
                         raise _tus_error(deleted)
                     self._forget()
                 offset = 0
+                retries = 0
+                failing_since = None
             else:
                 offset = _upload_offset(response)
                 if request.method == "PATCH":
