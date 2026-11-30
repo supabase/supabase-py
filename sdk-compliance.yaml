@@ -1337,7 +1337,6 @@ features:
       - RealtimeChannelOptions.postgres_changes
     supporting_symbols:
       - Filter
-  realtime.subscriptions.postgres_changes_wait: not_implemented
 
   realtime.presence.track:
     status: partially_implemented
