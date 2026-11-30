@@ -19,7 +19,7 @@ from contextlib import (
 )
 from dataclasses import dataclass, field, replace
 from functools import cached_property, update_wrapper
-from time import perf_counter
+from time import monotonic, perf_counter
 from types import TracebackType
 from typing import (
     Any,
@@ -219,6 +219,7 @@ class _Retries:
         self.policy = policy
         self.attempt = request
         self.count = 0
+        self.started = monotonic()
 
     def delay_after(
         self,
@@ -229,7 +230,7 @@ class _Retries:
     ) -> float | None:
         """Seconds to wait before the next attempt, or None when `outcome` is
         the final one. Prepares the next attempt when there is one."""
-        delay = self.policy.delay(outcome, self.count)
+        delay = self.policy.delay(outcome, self.count, monotonic() - self.started)
         if delay is None:
             return None
         self.count += 1

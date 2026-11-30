@@ -63,6 +63,7 @@ def test_defaults() -> None:
     assert policy.retryable_statuses == DEFAULT_RETRYABLE_STATUSES
     assert policy.retryable_methods == DEFAULT_RETRYABLE_METHODS
     assert policy.retry_network_errors is True
+    assert policy.timeout is None
     assert 429 in DEFAULT_RETRYABLE_STATUSES
     assert 500 not in DEFAULT_RETRYABLE_STATUSES
     assert set(DEFAULT_RETRYABLE_METHODS) == {"GET", "HEAD"}
@@ -94,6 +95,9 @@ def test_sets_are_frozen_and_the_policy_hashable() -> None:
         ({"jitter": -0.1}, "jitter must be between 0 and 1"),
         ({"jitter": 1.1}, "jitter must be between 0 and 1"),
         ({"jitter": float("nan")}, "jitter must be between 0 and 1"),
+        ({"timeout": -1}, "timeout must be a non-negative number"),
+        ({"timeout": float("nan")}, "timeout must be a non-negative number"),
+        ({"timeout": float("inf")}, "timeout must be a non-negative number"),
     ],
 )
 def test_invalid_options_are_rejected(kwargs: dict[str, Any], message: str) -> None:
@@ -231,6 +235,44 @@ def test_delay_is_none_when_retry_after_exceeds_the_max_delay() -> None:
         RetryPolicy(max_delay=60).delay(make_response(429, {"Retry-After": "31"}), 0)
         == 31
     )
+
+
+def test_wait_backs_off_whatever_the_outcome() -> None:
+    assert NO_JITTER.wait(0) == 0.5
+    assert NO_JITTER.wait(2) == 2
+    assert NO_JITTER.wait(3) is None
+
+
+def test_wait_is_none_when_the_backoff_would_end_after_the_timeout() -> None:
+    policy = RetryPolicy(jitter=0, timeout=2)
+    assert policy.wait(0, elapsed=1.5) == 0.5
+    assert policy.wait(0, elapsed=1.6) is None
+    assert policy.wait(1, elapsed=1) == 1
+    assert policy.wait(2, elapsed=0) == 2
+    assert policy.wait(2, elapsed=0.1) is None
+
+
+def test_the_timeout_is_judged_on_the_backoff_before_its_jitter(
+    random_draw: list[float],
+) -> None:
+    random_draw.append(1.0)
+    policy = RetryPolicy(jitter=1, timeout=1)
+    assert policy.wait(0, elapsed=0.4) == 0
+    assert policy.wait(0, elapsed=0.6) is None
+
+
+def test_delay_is_none_once_the_timeout_is_reached() -> None:
+    policy = RetryPolicy(jitter=0, timeout=10)
+    assert policy.delay(make_response(503), 0, elapsed=9) == 0.5
+    assert policy.delay(make_response(503), 0, elapsed=10) is None
+    assert policy.delay(SupabaseTransportError(make_request()), 0, elapsed=10) is None
+
+
+def test_delay_is_none_when_retry_after_would_end_after_the_timeout() -> None:
+    policy = RetryPolicy(timeout=10)
+    response = make_response(429, {"Retry-After": "5"})
+    assert policy.delay(response, 0, elapsed=5) == 5
+    assert policy.delay(response, 0, elapsed=6) is None
 
 
 def test_delay_ignores_retry_after_on_a_status_that_is_not_retried() -> None:

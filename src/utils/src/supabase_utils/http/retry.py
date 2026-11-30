@@ -68,7 +68,8 @@ class RetryPolicy:
     `SupabaseTransportError` while `retry_network_errors` is set. The wait
     before a retry is the `Retry-After` the response asked for, up to
     `max_delay`, and otherwise an exponential backoff from `base_delay` with
-    jitter.
+    jitter. The retries end after `max_retries`, or once the next one would
+    start after `timeout`.
 
     Pass one to the client of a service, or to the supabase client for every
     service, and `max_retries=0` to not retry at all:
@@ -110,6 +111,12 @@ class RetryPolicy:
     itself whether it is. Add a method only when every request a client sends
     with it is safe to send twice."""
 
+    timeout: float | None = None
+    """Seconds after the first attempt was sent past which no retry starts, or
+    None to bound the retries only by `max_retries`. A retry whose wait would
+    end later is not made, and the time the attempts take counts against it.
+    An attempt in flight is never interrupted."""
+
     retry_network_errors: bool = True
     """Whether a request that failed with a `SupabaseTransportError`, because
     the connection failed or the request timed out, is retried. Such a request
@@ -131,6 +138,13 @@ class RetryPolicy:
                 f"max_delay must be a number of seconds of at least base_delay, "
                 f"not {self.max_delay!r}"
             )
+        if self.timeout is not None and not (
+            math.isfinite(self.timeout) and self.timeout >= 0
+        ):
+            raise ValueError(
+                "timeout must be a non-negative number of seconds or None, "
+                f"not {self.timeout!r}"
+            )
         if not 0 <= self.jitter <= 1:
             raise ValueError(f"jitter must be between 0 and 1, not {self.jitter!r}")
         methods = frozenset(method.upper() for method in self.retryable_methods)
@@ -143,15 +157,34 @@ class RetryPolicy:
         )
         object.__setattr__(self, "retryable_methods", methods)
 
+    def _capped(self, retry: int) -> float:
+        if retry < 1:
+            raise ValueError(f"retry must be a positive integer, not {retry!r}")
+        exponent = min(retry - 1, _MAX_EXPONENT)
+        return min(self.base_delay * 2.0**exponent, self.max_delay)
+
     def backoff(self, retry: int) -> float:
         """Seconds to wait before the `retry`-th retry, counted from 1: the
         `base_delay` doubled for every retry before it, capped at `max_delay`
         and shortened at random by up to the `jitter` fraction."""
-        if retry < 1:
-            raise ValueError(f"retry must be a positive integer, not {retry!r}")
-        exponent = min(retry - 1, _MAX_EXPONENT)
-        delay = min(self.base_delay * 2.0**exponent, self.max_delay)
-        return delay * (1 - self.jitter * random.random())
+        return self._capped(retry) * (1 - self.jitter * random.random())
+
+    def _within_timeout(self, wait: float, elapsed: float) -> bool:
+        return self.timeout is None or elapsed + wait <= self.timeout
+
+    def wait(self, retries: int, elapsed: float = 0.0) -> float | None:
+        """Seconds to wait before the next retry when `retries` retries were
+        made before and `elapsed` seconds passed since the first attempt was
+        sent, whatever the outcome that asks for it.
+
+        None when `max_retries` is used up, or when the backoff, before its
+        jitter, would end after `timeout`.
+        """
+        if retries >= self.max_retries:
+            return None
+        if not self._within_timeout(self._capped(retries + 1), elapsed):
+            return None
+        return self.backoff(retries + 1)
 
     def delay(
         self,
@@ -160,25 +193,32 @@ class RetryPolicy:
         | AsyncStreamedResponse
         | SupabaseTransportError,
         retries: int,
+        elapsed: float = 0.0,
     ) -> float | None:
         """Seconds to wait before sending a request again after `outcome`, the
         response it got or the transport error that failed it, when `retries`
-        retries were made before.
+        retries were made before and `elapsed` seconds passed since the first
+        attempt was sent.
 
         None when the request is not sent again: the retries are used up, the
-        outcome is not one this policy retries, or the response asks with
-        `Retry-After` for a wait longer than `max_delay`.
+        next one would start after `timeout`, the outcome is not one this
+        policy retries, or the response asks with `Retry-After` for a wait
+        longer than `max_delay`.
         """
-        if retries >= self.max_retries:
-            return None
         if isinstance(outcome, SupabaseTransportError):
-            return self.backoff(retries + 1) if self.retry_network_errors else None
+            return self.wait(retries, elapsed) if self.retry_network_errors else None
         if outcome.status not in self.retryable_statuses:
             return None
         requested = _retry_after(outcome.headers)
         if requested is None:
-            return self.backoff(retries + 1)
-        return requested if requested <= self.max_delay else None
+            return self.wait(retries, elapsed)
+        if (
+            retries >= self.max_retries
+            or requested > self.max_delay
+            or not self._within_timeout(requested, elapsed)
+        ):
+            return None
+        return requested
 
 
 def _is_replayable(request: Request) -> bool:

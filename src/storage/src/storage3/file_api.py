@@ -43,6 +43,7 @@ from .exceptions import (
 from .progress import _counted_upload
 from .resumable import (
     DEFAULT_CHUNK_SIZE,
+    DEFAULT_RESUMABLE_RETRY,
     AsyncResumableUpload,
     ResumableUpload,
     ResumableUploadSource,
@@ -81,6 +82,7 @@ if TYPE_CHECKING:
     from contextlib import AbstractAsyncContextManager, AbstractContextManager
 
     from supabase_utils.http.body import RequestContent
+    from supabase_utils.http.retry import RetryPolicy
 
     from .progress import ProgressCallback
 
@@ -1202,6 +1204,7 @@ class StorageFileApiClient[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
         metadata: dict[str, Any] | None = None,
         headers: dict[str, str] | None = None,
         chunk_size: int = DEFAULT_CHUNK_SIZE,
+        retry: RetryPolicy = DEFAULT_RESUMABLE_RETRY,
         store: MutableMapping[str, str] | None = None,
         on_progress: ProgressCallback | None = None,
     ) -> ResumableUpload: ...
@@ -1218,6 +1221,7 @@ class StorageFileApiClient[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
         metadata: dict[str, Any] | None = None,
         headers: dict[str, str] | None = None,
         chunk_size: int = DEFAULT_CHUNK_SIZE,
+        retry: RetryPolicy = DEFAULT_RESUMABLE_RETRY,
         store: MutableMapping[str, str] | None = None,
         on_progress: ProgressCallback | None = None,
     ) -> AsyncResumableUpload: ...
@@ -1233,6 +1237,7 @@ class StorageFileApiClient[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
         metadata: dict[str, Any] | None = None,
         headers: dict[str, str] | None = None,
         chunk_size: int = DEFAULT_CHUNK_SIZE,
+        retry: RetryPolicy = DEFAULT_RESUMABLE_RETRY,
         store: MutableMapping[str, str] | None = None,
         on_progress: ProgressCallback | None = None,
     ) -> ResumableUpload | AsyncResumableUpload:
@@ -1261,6 +1266,14 @@ class StorageFileApiClient[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
             chunk_size: The bytes sent per request. Hosted Supabase only accepts the
                 default, 6 MiB. Change it to match a self-hosted server configured
                 with another `TUS_PART_SIZE`.
+            retry: How a failed HEAD or PATCH is retried, after reading the offset
+                the server holds again, whatever methods the policy lists. A
+                PATCH that answered with an offset conflict is retried too. The
+                creating POST is retried only when the policy lists POST. The
+                `timeout` counts from the first failure of a chunk, and a chunk
+                the server accepts starts the retries over. The `RetryPolicy` of
+                the client does not apply. Pass `RetryPolicy(max_retries=0)` to
+                not retry.
             store: Where the URL of the upload is kept under its fingerprint, so that
                 a later `resumable_upload` of the same file to the same path
                 continues it instead of starting over. Pass a `dict` to share it
@@ -1282,6 +1295,7 @@ class StorageFileApiClient[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
             "metadata": metadata,
             "headers": headers,
             "chunk_size": chunk_size,
+            "retry": retry,
             "store": store,
             "on_progress": on_progress,
         }

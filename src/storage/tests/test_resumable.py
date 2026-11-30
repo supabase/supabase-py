@@ -1,7 +1,9 @@
 import base64
 import gzip
 import io as stdlib_io
+from dataclasses import replace
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any, BinaryIO, cast, override
 
 import httpx
@@ -12,6 +14,7 @@ from supabase_utils.http.errors import SupabaseTransportError
 from supabase_utils.http.retry import RetryPolicy
 
 from storage3 import (
+    DEFAULT_RESUMABLE_RETRY,
     AsyncResumableUpload,
     AsyncStorageClient,
     ResumableUpload,
@@ -21,6 +24,7 @@ from storage3 import (
     StorageApiError,
     StorageException,
     SyncStorageClient,
+    resumable,
 )
 from storage3.types import UploadResponse
 
@@ -29,6 +33,9 @@ from .utils import STORAGE_URL, use_async
 UPLOADS = f"{STORAGE_URL}upload/resumable"
 DATA = bytes(range(10))
 NO_WAIT = RetryPolicy(base_delay=0, jitter=0)
+UPLOAD_NO_WAIT = replace(
+    DEFAULT_RESUMABLE_RETRY, max_retries=3, base_delay=0, max_delay=0, jitter=0
+)
 
 type Reports = list[tuple[int, int | None]]
 
@@ -45,19 +52,27 @@ class Unseekable(stdlib_io.RawIOBase):
 
 class TusServer:
     """A tus endpoint holding uploads in memory. `fail` maps the index of a
-    request to the response or exception it gets instead."""
+    request to the response or exception it gets instead, and `drop` holds
+    the indexes of the requests it handles but whose response is lost."""
 
     def __init__(self) -> None:
         self.requests: list[Request] = []
         self.uploads: dict[str, bytearray] = {}
         self.lengths: dict[str, int] = {}
         self.fail: dict[int, Response | Exception] = {}
+        self.drop: set[int] = set()
 
     @property
     def methods(self) -> list[str]:
         return [request.method for request in self.requests]
 
     def __call__(self, request: Request) -> Response:
+        response = self.respond(request)
+        if len(self.requests) - 1 in self.drop:
+            raise httpx.ReadError("response lost")
+        return response
+
+    def respond(self, request: Request) -> Response:
         self.requests.append(request)
         body = request.read()
         failure = self.fail.get(len(self.requests) - 1)
@@ -149,6 +164,7 @@ def upload_of(
     **options: Any,
 ) -> Upload:
     options.setdefault("chunk_size", 4)
+    options.setdefault("retry", UPLOAD_NO_WAIT)
     if use_async:
         bucket = server.async_client().from_("videos")
         return bucket.resumable_upload("folder/clip.bin", file, **options)
@@ -288,6 +304,148 @@ async def test_gives_up_once_the_retries_are_used_up(
     assert caught.value.code == "ServiceUnavailable"
     assert server.methods == ["POST", "PATCH", "HEAD", "HEAD", "HEAD"]
     assert store == {upload.fingerprint: f"{UPLOADS}/u0"}
+
+
+@use_async
+@pytest.mark.parametrize("status", [408, 429, 500, 507])
+async def test_retries_a_status_worth_repeating(
+    server: TusServer, use_async: bool, status: int
+) -> None:
+    server.fail[1] = Response(status, text="failed")
+
+    await run(upload_of(server, use_async))
+
+    assert server.uploads["u0"] == DATA
+    assert server.methods[:3] == ["POST", "PATCH", "HEAD"]
+
+
+@use_async
+async def test_does_not_retry_a_client_error(
+    server: TusServer, use_async: bool
+) -> None:
+    server.fail[1] = Response(403, text="Forbidden")
+
+    with pytest.raises(StorageApiError):
+        await run(upload_of(server, use_async))
+
+    assert server.methods == ["POST", "PATCH"]
+
+
+@use_async
+async def test_retries_apart_from_the_retry_policy_of_the_client(
+    server: TusServer, use_async: bool
+) -> None:
+    server.fail[1] = Response(503, text="Service Unavailable")
+    client = server.async_client() if use_async else server.sync_client()
+    client.executor.retry_policy = RetryPolicy(max_retries=0)
+
+    upload = client.from_("videos").resumable_upload(
+        "clip.bin", DATA, chunk_size=4, retry=replace(UPLOAD_NO_WAIT, max_retries=1)
+    )
+    await run(upload)
+
+    assert server.uploads["u0"] == DATA
+
+
+@use_async
+async def test_does_not_retry_with_a_policy_that_does_not(
+    server: TusServer, use_async: bool
+) -> None:
+    server.fail[1] = httpx.ConnectError("connection dropped")
+
+    with pytest.raises(SupabaseTransportError):
+        await run(upload_of(server, use_async, retry=RetryPolicy(max_retries=0)))
+
+    assert server.methods == ["POST", "PATCH"]
+
+
+@use_async
+async def test_gives_up_once_the_timeout_of_the_policy_is_reached(
+    server: TusServer, use_async: bool, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    for index in range(1, 10):
+        server.fail[index] = Response(503, text="Service Unavailable")
+    clock = iter([0.0, 0.5, 1.5])
+    monkeypatch.setattr(
+        resumable, "time", SimpleNamespace(monotonic=lambda: next(clock))
+    )
+
+    with pytest.raises(StorageApiError):
+        await run(
+            upload_of(server, use_async, retry=replace(UPLOAD_NO_WAIT, timeout=1))
+        )
+
+    assert server.methods == ["POST", "PATCH", "HEAD"]
+
+
+@use_async
+async def test_an_accepted_chunk_resets_the_retries(
+    server: TusServer, use_async: bool
+) -> None:
+    server.fail[1] = Response(503, text="Service Unavailable")
+    server.fail[4] = Response(503, text="Service Unavailable")
+
+    await run(
+        upload_of(server, use_async, retry=replace(UPLOAD_NO_WAIT, max_retries=1))
+    )
+
+    assert server.uploads["u0"] == DATA
+    assert server.methods == [
+        "POST",
+        "PATCH",
+        "HEAD",
+        "PATCH",
+        "PATCH",
+        "HEAD",
+        "PATCH",
+        "PATCH",
+    ]
+
+
+@use_async
+async def test_retries_a_patch_with_a_policy_that_does_not_list_it(
+    server: TusServer, use_async: bool
+) -> None:
+    server.fail[1] = Response(503, text="Service Unavailable")
+
+    await run(upload_of(server, use_async, retry=RetryPolicy(base_delay=0)))
+
+    assert server.uploads["u0"] == DATA
+    assert server.methods[:3] == ["POST", "PATCH", "HEAD"]
+
+
+@use_async
+async def test_a_head_that_confirms_a_lost_chunk_resets_the_retries(
+    server: TusServer, use_async: bool
+) -> None:
+    server.drop.add(1)
+    server.fail[3] = Response(503, text="Service Unavailable")
+
+    await run(
+        upload_of(server, use_async, retry=replace(UPLOAD_NO_WAIT, max_retries=1))
+    )
+
+    assert server.uploads["u0"] == DATA
+    assert server.methods[:5] == ["POST", "PATCH", "HEAD", "PATCH", "HEAD"]
+
+
+@use_async
+async def test_resends_the_creating_post_when_the_policy_retries_it(
+    server: TusServer, use_async: bool
+) -> None:
+    server.fail[0] = Response(503, text="Service Unavailable")
+    server.fail[2] = Response(503, text="Service Unavailable")
+    policy = replace(UPLOAD_NO_WAIT, max_retries=1, retryable_methods={"POST"})
+
+    await run(upload_of(server, use_async, retry=policy))
+
+    assert server.methods[:4] == ["POST", "POST", "PATCH", "HEAD"]
+    assert server.uploads["u0"] == DATA
+
+
+def test_the_default_policy_retries_every_server_error() -> None:
+    assert {408, 429, 500, 501, 507, 599} <= DEFAULT_RESUMABLE_RETRY.retryable_statuses
+    assert DEFAULT_RESUMABLE_RETRY.timeout == 120
 
 
 @use_async

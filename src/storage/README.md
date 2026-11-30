@@ -84,7 +84,7 @@ with shelve.open("uploads") as store:
         print(f"Paused after {upload.offset} of {upload.size} bytes")
 ```
 
-`upload.pause()` stops `run` after the chunk in flight, and calling `run` again continues the upload. `await upload.cancel()` deletes it on the server. A failed request is retried with the `RetryPolicy` of the client. The `store` keeps the URL of the upload, so a later `resumable_upload` of the same file to the same path continues it, even after a restart.
+`upload.pause()` stops `run` after the chunk in flight, and calling `run` again continues the upload. `await upload.cancel()` deletes it on the server. A failed request is retried for up to 2 minutes from the first failure of a chunk, apart from the `RetryPolicy` of the client; pass a `RetryPolicy` as `retry` to change that. The `store` keeps the URL of the upload, so a later `resumable_upload` of the same file to the same path continues it, even after a restart.
 
 ### Streaming downloads
 

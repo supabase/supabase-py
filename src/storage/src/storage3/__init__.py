@@ -16,6 +16,7 @@ from storage3.file_api import StorageFileApiClient
 from storage3.progress import ProgressCallback
 from storage3.resumable import (
     DEFAULT_CHUNK_SIZE,
+    DEFAULT_RESUMABLE_RETRY,
     AsyncResumableUpload,
     ResumableUpload,
     ResumableUploadSource,
@@ -25,6 +26,7 @@ from storage3.version import __version__
 
 __all__ = [
     "DEFAULT_CHUNK_SIZE",
+    "DEFAULT_RESUMABLE_RETRY",
     "AsyncResumableUpload",
     "AsyncStorageClient",
     "AsyncStorageDownload",
