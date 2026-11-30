@@ -98,6 +98,12 @@ def relative_path_to_parts(path: str) -> tuple[str, ...]:
     return parts
 
 
+def _bucket_id_segment(id: str) -> str:
+    if id in ("", ".", "..") or "/" in id:
+        raise ValueError(f"Bucket ids must be a single path segment: {id!r}")
+    return id
+
+
 def _normalize_object_key(path: str) -> str:
     return "/".join(relative_path_to_parts(path))
 
@@ -279,6 +285,9 @@ class StorageFileApiClient[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
         """The headers of the storage client, read for every request, so that
         a token the client got since this bucket was opened is sent."""
         return self.client.default_headers
+
+    def __post_init__(self) -> None:
+        _bucket_id_segment(self.id)
 
     def _parse_signed_url_response(self, response: Response) -> SignedUploadURL:
         if not response.is_success:

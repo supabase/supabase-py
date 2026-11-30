@@ -18,6 +18,7 @@ from supabase_utils.http.request import (
 from yarl import URL
 
 from .exceptions import _validate_adapter, _validate_model
+from .file_api import _bucket_id_segment
 from .types import (
     AnalyticsBucket,
     AnalyticsBucketDeleteResponse,
@@ -78,7 +79,7 @@ class StorageAnalyticsClient[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
     def delete(self, bucket_name: str) -> HttpMethod[AnalyticsBucketDeleteResponse]:
         response = yield EmptyRequest(
             method="DELETE",
-            path=["bucket", bucket_name],
+            path=["bucket", _bucket_id_segment(bucket_name)],
         )
         return _validate_model(response, AnalyticsBucketDeleteResponse)
 
