@@ -383,12 +383,15 @@ class RealtimeChannel:
         error = message.payload.get("status") == "error" and isinstance(reason, str)
         self._system_error = reason if error else None
 
-    def _fail_pending_pushes(self) -> None:
+    def _fail_pending_pushes(self, cause: Exception | None = None) -> None:
         closed = self._closed
         self._closed = None
         if closed is None or closed.done():
             return
-        closed.set_exception(ChannelClosedError(self.topic, self._system_error))
+        reason = self._system_error if cause is None else None
+        error = ChannelClosedError(self.topic, reason)
+        error.__cause__ = cause
+        closed.set_exception(error)
         closed.exception()
 
     def _apply_presence(self, message: Message) -> None:
@@ -441,6 +444,7 @@ class RealtimeChannel:
         self._emit_presence([_ChannelFailed(error)])
 
     def _on_connection_lost(self, error: Exception) -> bool:
+        self._fail_pending_pushes(error)
         if self._rejoin_pending:
             self.state = ChannelStates.ERRORED
             return True
@@ -833,9 +837,9 @@ class RealtimeChannel:
             ChannelNotJoinedError: If the channel is not joined.
             PushRejectedError: If the server replies with an error.
             RealtimeTimeoutError: If the server does not reply in time.
-            ChannelClosedError: If the channel closes or errors before the
-                server replies, for example when the server closes it for going
-                over the presence rate limit.
+            ChannelClosedError: If the channel closes or errors, or the
+                connection drops, before the server replies, for example when
+                the server closes it for going over the presence rate limit.
         """
         join_ref = self.join_ref
         await self.send_presence("track", dict(user_status))
@@ -853,10 +857,10 @@ class RealtimeChannel:
             ChannelNotJoinedError: If the channel is not joined.
             PushRejectedError: If the server replies with an error.
             RealtimeTimeoutError: If the server does not reply in time.
-            ChannelClosedError: If the channel closes or errors before the
-                server replies.
+            ChannelClosedError: If the channel closes or errors, or the
+                connection drops, before the server replies.
         """
-        await self.send_presence("untrack", {})
+        await self._send_presence("untrack", {"event": "untrack"})
 
     def presence_state(self) -> RealtimePresenceState:
         """
@@ -935,7 +939,7 @@ class RealtimeChannel:
             RealtimeTimeoutError: With ``broadcast_ack``, if the server does
                 not reply in time.
             ChannelClosedError: With ``broadcast_ack``, if the channel closes
-                or errors before the server replies.
+                or errors, or the connection drops, before the server replies.
             websockets.ConnectionClosed: If the connection is closed, or the
                 error the `WebSocketConnection` of a custom transport raises.
             Exception: If the connection already failed, the exception that
@@ -1078,16 +1082,15 @@ class RealtimeChannel:
             ChannelNotJoinedError: If the channel is not joined.
             PushRejectedError: If the server replies with an error.
             RealtimeTimeoutError: If the server does not reply in time.
-            ChannelClosedError: If the channel closes or errors before the
-                server replies.
+            ChannelClosedError: If the channel closes or errors, or the
+                connection drops, before the server replies.
         """
+        await self._send_presence(event, {"event": event, "payload": data})
+
+    async def _send_presence(self, event: str, payload: Mapping[str, JSON]) -> None:
         if not self.joined:
             raise ChannelNotJoinedError(f"RealtimeChannel.{event}", self.topic)
-        await self._push(
-            f"presence {event}",
-            ChannelEvents.presence,
-            {"event": event, "payload": data},
-        )
+        await self._push(f"presence {event}", ChannelEvents.presence, payload)
 
     async def _push(
         self, label: str, event: ChannelEvents, payload: Mapping[str, JSON | bytes]

@@ -812,7 +812,7 @@ class RealtimeClient:
                 await websocket.send(frame)
                 logger.debug("waiting for ref=%r", message.ref)
                 failures = (
-                    (failure,) if channel_closed is None else (failure, channel_closed)
+                    (failure,) if channel_closed is None else (channel_closed, failure)
                 )
                 response = await _wait_or_raise(receive, *failures)
         except TimeoutError:

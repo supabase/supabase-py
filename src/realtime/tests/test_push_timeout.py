@@ -42,6 +42,7 @@ class FakeServer:
         }
         self.drop_on_join = False
         self.presence_received = asyncio.Event()
+        self.broadcast_received = asyncio.Event()
 
     async def __aenter__(self) -> "FakeServer":
         self.ws_server = await serve(self.handler, HOST, 0)
@@ -62,6 +63,8 @@ class FakeServer:
             self.received.append(message)
             if message.event == ChannelEvents.presence:
                 self.presence_received.set()
+            if message.event == ChannelEvents.broadcast:
+                self.broadcast_received.set()
             if message.ref is None or message.event in self.silent_events:
                 continue
             if message.event == ChannelEvents.join and self.drop_on_join:
@@ -183,6 +186,81 @@ async def test_a_presence_update_fails_at_once_when_the_channel_closes(
     assert error.value.reason is None
     assert error.value.topic == channel.topic
     assert client.message_refs == {}
+
+
+@pytest.mark.parametrize("untrack", [False, True], ids=["track", "untrack"])
+async def test_a_presence_update_fails_at_once_when_the_connection_drops(
+    server: FakeServer, untrack: bool
+) -> None:
+    server.silent_events = {ChannelEvents.presence}
+    async with connect_once(server.url, timeout=10) as client:
+        channel = client.channel("room")
+        await channel.subscribe()
+        call = channel.untrack() if untrack else channel.track({"user": "a"})
+        pending = asyncio.ensure_future(call)
+        await asyncio.wait_for(server.presence_received.wait(), timeout=1)
+        await send_to_client(
+            server,
+            Message(
+                event=ChannelEvents.system,
+                topic=channel.topic,
+                payload={"message": "an earlier warning", "status": "error"},
+            ),
+        )
+        await server.connections[-1].close()
+        with pytest.raises(ChannelClosedError) as error:
+            await asyncio.wait_for(pending, timeout=1)
+
+    assert error.value.topic == channel.topic
+    assert error.value.reason is None
+    assert isinstance(error.value.__cause__, ConnectionClosed)
+    assert client.message_refs == {}
+
+
+async def test_an_acknowledged_broadcast_fails_at_once_when_the_connection_drops(
+    server: FakeServer,
+) -> None:
+    server.silent_events = {ChannelEvents.broadcast}
+    async with connect_once(server.url, timeout=10) as client:
+        options = RealtimeChannelOptions().broadcast(ack=True)
+        channel = client.channel("room", options=options)
+        await channel.subscribe()
+        pending = asyncio.ensure_future(channel.send_broadcast("ping", {}))
+        await asyncio.wait_for(server.broadcast_received.wait(), timeout=1)
+        await server.connections[-1].close()
+        with pytest.raises(ChannelClosedError) as error:
+            await asyncio.wait_for(pending, timeout=1)
+
+    assert isinstance(error.value.__cause__, ConnectionClosed)
+
+
+async def test_a_presence_update_fails_at_once_when_the_heartbeat_times_out(
+    server: FakeServer,
+) -> None:
+    server.silent_events = {ChannelEvents.presence}
+    async with connect_once(
+        server.url, heartbeat_interval=0.05, heartbeat_timeout=0.05, timeout=10
+    ) as client:
+        channel = client.channel("room")
+        await channel.subscribe()
+        pending = asyncio.ensure_future(channel.track({"user": "a"}))
+        await asyncio.wait_for(server.presence_received.wait(), timeout=1)
+        server.silent_events.add(ChannelEvents.heartbeat)
+        with pytest.raises(ChannelClosedError) as error:
+            await asyncio.wait_for(pending, timeout=1)
+
+    assert error.value.reason is None
+    assert isinstance(error.value.__cause__, RealtimeTimeoutError)
+
+
+async def test_untrack_sends_no_payload(server: FakeServer) -> None:
+    async with connect_once(server.url, timeout=10) as client:
+        channel = client.channel("room")
+        await channel.subscribe()
+        await channel.untrack()
+
+    (untrack,) = server.sent(ChannelEvents.presence)
+    assert untrack.payload == {"event": "untrack"}
 
 
 async def test_a_presence_update_fails_with_the_servers_system_error(
