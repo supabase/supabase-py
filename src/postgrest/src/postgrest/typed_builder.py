@@ -301,22 +301,13 @@ class TypedTransformBuilder[Executor: (TableExecutor, AsyncTableExecutor), Row, 
         Raises:
             ValueError: For two embeds of the same relation.
             TypeError: For an entry that is neither a `Projection` nor an
-                entry of a `select()` list, for a `Projection` of another
-                table, and for a model that does not match the table, see
-                `Projection`.
+                entry of a `select()` list, for a `Projection` or an entry
+                of another table, and for a model that does not match the
+                table, see `Projection`.
         """
         table = self.request.table
-        match entries:
-            case (type() as model,) if (
-                issubclass(model, Projection)
-                and self.request.operation is not TableOperation.RPC
-                and _projection_table(model).__table__ != table
-            ):
-                raise TypeError(
-                    f"{model.__name__} projects another table than {table.name}"
-                )
-            case _:
-                pass
+        if self.request.operation is not TableOperation.RPC:
+            _check_returned_table(table, entries)
         columns, convert = _returned(table, entries)
         request = replace(
             self.request, columns=columns, shape=ResultShape.ROWS, returning=True
@@ -874,6 +865,30 @@ def _returned(
         case _:
             selected = _distinct_embeds(_selectables(entries))
             return selected, _tuples(table, selected)
+
+
+def _check_returned_table(
+    table: TableDefinition[Any, Any, Any], entries: tuple[object, ...]
+) -> None:
+    """Raises `TypeError` for a `Projection` of another table than `table`,
+    or an entry declared on another one, which a write cannot return."""
+    for entry in entries:
+        match entry:
+            case type() if issubclass(entry, Projection):
+                owner: type | None = _projection_table(entry)
+            case Selectable():
+                owner = entry._table
+            case _:
+                continue
+        if (
+            owner is not None
+            and issubclass(owner, Table)
+            and "__table__" in owner.__dict__
+            and owner.__table__ != table
+        ):
+            raise TypeError(
+                f"returning() returns entries of {table.name}, not of {owner.__name__}"
+            )
 
 
 def _selectables(entries: tuple[object, ...]) -> tuple[Selectable[Any], ...]:

@@ -825,8 +825,15 @@ class TestWrites:
         builder, _ = books()
         model: Any = AuthorName
 
-        with pytest.raises(TypeError, match="AuthorName projects another table"):
+        with pytest.raises(TypeError, match="not of Authors"):
             builder.delete(Books).all().returning(model)
+
+    def test_returning_rejects_a_column_of_another_table(self) -> None:
+        builder, _ = books()
+        column: Any = Authors.id
+
+        with pytest.raises(TypeError, match="not of Authors"):
+            builder.delete(Books).all().returning(Books.id, column)
 
     def test_returning_rejects_what_is_no_entry(self) -> None:
         builder, _ = books()
