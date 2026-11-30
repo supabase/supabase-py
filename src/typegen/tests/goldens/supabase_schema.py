@@ -369,34 +369,35 @@ class BookSummariesRow(BaseModel):
     title: str
 
 
-class InventoryBooks:
-    """The columns and relations of the `inventory.books` table, and the table
-    `client.table(InventoryBooks.table)` queries.
+class InventoryBooks(
+    Table[InventoryBooksRow, InventoryBooksInsert, InventoryBooksUpdate]
+):
+    """The `inventory.books` table, which `client.table(InventoryBooks)` queries, with
+    its columns and relations.
     """
 
+    __tablename__ = "books"
+    __schema__ = "inventory"
     id = Column[InventoryBooksRow, int]("id")
     isbn = Column[InventoryBooksRow, str]("isbn")
     stock = ToManyRelation[InventoryBooksRow, InventoryStockRow](
         "stock",
         InventoryStockRow,
-        target_table=lambda: InventoryStock.table,
+        target_table=lambda: InventoryStock,
     )
-    table: Table[InventoryBooksRow, InventoryBooksInsert, InventoryBooksUpdate] = Table(
-        "books",
-        InventoryBooksRow,
-        insert_type=InventoryBooksInsert,
-        update_type=InventoryBooksUpdate,
-        primary_key=(id,),
-        relations=(stock,),
-        schema="inventory",
-    )
+    __primary_key__ = (id,)
+    __relations__ = (stock,)
 
 
-class InventoryStock:
-    """The columns and relations of the `inventory.stock` table, and the table
-    `client.table(InventoryStock.table)` queries.
+class InventoryStock(
+    Table[InventoryStockRow, InventoryStockInsert, InventoryStockUpdate]
+):
+    """The `inventory.stock` table, which `client.table(InventoryStock)` queries, with
+    its columns and relations.
     """
 
+    __tablename__ = "stock"
+    __schema__ = "inventory"
     book_id = Column[InventoryStockRow, int]("book_id")
     condition = Column[InventoryStockRow, InventoryCondition]("condition")
     copy_id = Column[InventoryStockRow, int]("copy_id")
@@ -405,62 +406,52 @@ class InventoryStock:
     books = ToOneRelation[InventoryStockRow, InventoryBooksRow](
         "books",
         InventoryBooksRow,
-        target_table=lambda: InventoryBooks.table,
+        target_table=lambda: InventoryBooks,
     )
-    table: Table[InventoryStockRow, InventoryStockInsert, InventoryStockUpdate] = Table(
-        "stock",
-        InventoryStockRow,
-        insert_type=InventoryStockInsert,
-        update_type=InventoryStockUpdate,
-        primary_key=(id,),
-        relations=(books,),
-        schema="inventory",
-    )
+    __primary_key__ = (id,)
+    __relations__ = (books,)
 
 
-class Authors:
-    """The columns and relations of the `authors` table, and the table
-    `client.table(Authors.table)` queries.
+class Authors(Table[AuthorsRow, AuthorsInsert, AuthorsUpdate]):
+    """The `authors` table, which `client.table(Authors)` queries, with its columns and
+    relations.
     """
 
+    __tablename__ = "authors"
+    __schema__ = "public"
     id = Column[AuthorsRow, int]("id")
     name = Column[AuthorsRow, str]("name")
     author_stats = ToManyRelation[AuthorsRow, AuthorStatsRow](
         "author_stats",
         AuthorStatsRow,
-        target_table=lambda: AuthorStats.table,
+        target_table=lambda: AuthorStats,
     )
     books = ToManyRelation[AuthorsRow, BooksRow](
         "books",
         BooksRow,
-        target_table=lambda: Books.table,
+        target_table=lambda: Books,
     )
     latest_book = ToOneRelation[AuthorsRow, BooksRow](
         "latest_book",
         BooksRow,
-        target_table=lambda: Books.table,
+        target_table=lambda: Books,
     )
     recent_books = ToManyRelation[AuthorsRow, BooksRow](
         "recent_books",
         BooksRow,
-        target_table=lambda: Books.table,
+        target_table=lambda: Books,
     )
-    table: Table[AuthorsRow, AuthorsInsert, AuthorsUpdate] = Table(
-        "authors",
-        AuthorsRow,
-        insert_type=AuthorsInsert,
-        update_type=AuthorsUpdate,
-        primary_key=(id,),
-        relations=(author_stats, books, latest_book, recent_books),
-        schema="public",
-    )
+    __primary_key__ = (id,)
+    __relations__ = (author_stats, books, latest_book, recent_books)
 
 
-class Books:
-    """The columns and relations of the `books` table, and the table
-    `client.table(Books.table)` queries.
+class Books(Table[BooksRow, BooksInsert, BooksUpdate]):
+    """The `books` table, which `client.table(Books)` queries, with its columns and
+    relations.
     """
 
+    __tablename__ = "books"
+    __schema__ = "public"
     author_id = Column[BooksRow, int]("author_id")
     cover_image = NullableColumn[BooksRow, bytes]("cover_image")
     cover_uuid = NullableColumn[BooksRow, uuid.UUID]("cover_uuid")
@@ -482,73 +473,60 @@ class Books:
     authors = ToOneRelation[BooksRow, AuthorsRow](
         "authors",
         AuthorsRow,
-        target_table=lambda: Authors.table,
+        target_table=lambda: Authors,
     )
     loans = ToManyRelation[BooksRow, LoansRow](
         "loans",
         LoansRow,
-        target_table=lambda: Loans.table,
+        target_table=lambda: Loans,
     )
     reviews = ToManyRelation[BooksRow, ReviewsRow](
         "reviews",
         ReviewsRow,
-        target_table=lambda: Reviews.table,
+        target_table=lambda: Reviews,
     )
-    table: Table[BooksRow, BooksInsert, BooksUpdate] = Table(
-        "books",
-        BooksRow,
-        insert_type=BooksInsert,
-        update_type=BooksUpdate,
-        primary_key=(id,),
-        computed_fields=(mood_or_default, title_upper),
-        relations=(authors, loans, reviews),
-        schema="public",
-    )
+    __primary_key__ = (id,)
+    __computed_fields__ = (mood_or_default, title_upper)
+    __relations__ = (authors, loans, reviews)
 
 
-class Profiles:
-    """The columns and relations of the `profiles` table, and the table
-    `client.table(Profiles.table)` queries.
+class Profiles(Table[ProfilesRow, ProfilesInsert, ProfilesUpdate]):
+    """The `profiles` table, which `client.table(Profiles)` queries, with its columns
+    and relations.
     """
 
+    __tablename__ = "profiles"
+    __schema__ = "public"
     id = Column[ProfilesRow, int]("id")
     settings = NullableColumn[ProfilesRow, JsonValue]("settings")
     status = Column[ProfilesRow, str]("status")
-    table: Table[ProfilesRow, ProfilesInsert, ProfilesUpdate] = Table(
-        "profiles",
-        ProfilesRow,
-        insert_type=ProfilesInsert,
-        update_type=ProfilesUpdate,
-        primary_key=(id,),
-        schema="public",
-    )
+    __primary_key__ = (id,)
 
 
-class AuthorStats:
-    """The columns and relations of the `author_stats` view, and the table
-    `client.table(AuthorStats.table)` queries.
+class AuthorStats(Table[AuthorStatsRow, Never, Never]):
+    """The `author_stats` view, which `client.table(AuthorStats)` queries, with its
+    columns and relations.
     """
 
+    __tablename__ = "author_stats"
+    __schema__ = "public"
     author_id = Column[AuthorStatsRow, int]("author_id")
     book_count = NullableColumn[AuthorStatsRow, int]("book_count")
     authors = ToOneRelation[AuthorStatsRow, AuthorsRow](
         "authors",
         AuthorsRow,
-        target_table=lambda: Authors.table,
+        target_table=lambda: Authors,
     )
-    table: Table[AuthorStatsRow, Never, Never] = Table(
-        "author_stats",
-        AuthorStatsRow,
-        relations=(authors,),
-        schema="public",
-    )
+    __relations__ = (authors,)
 
 
-class BookPrices:
-    """The columns and relations of the `book_prices` view, and the table
-    `client.table(BookPrices.table)` queries.
+class BookPrices(Table[BookPricesRow, BookPricesInsert, BookPricesUpdate]):
+    """The `book_prices` view, which `client.table(BookPrices)` queries, with its
+    columns and relations.
     """
 
+    __tablename__ = "book_prices"
+    __schema__ = "public"
     discounted_price = NullableColumn[BookPricesRow, float]("discounted_price")
     id = Column[BookPricesRow, int]("id")
     price = NullableColumn[BookPricesRow, float]("price")
@@ -557,157 +535,128 @@ class BookPrices:
     loans = ToManyRelation[BookPricesRow, LoansRow](
         "loans",
         LoansRow,
-        target_table=lambda: Loans.table,
+        target_table=lambda: Loans,
     )
     reviews = ToManyRelation[BookPricesRow, ReviewsRow](
         "reviews",
         ReviewsRow,
-        target_table=lambda: Reviews.table,
+        target_table=lambda: Reviews,
     )
-    table: Table[BookPricesRow, BookPricesInsert, BookPricesUpdate] = Table(
-        "book_prices",
-        BookPricesRow,
-        insert_type=BookPricesInsert,
-        update_type=BookPricesUpdate,
-        computed_fields=(discount,),
-        relations=(loans, reviews),
-        schema="public",
-    )
+    __computed_fields__ = (discount,)
+    __relations__ = (loans, reviews)
 
 
-class BookSubmissions:
-    """The columns and relations of the `book_submissions` view, and the table
-    `client.table(BookSubmissions.table)` queries.
+class BookSubmissions(Table[BookSubmissionsRow, BookSubmissionsInsert, Never]):
+    """The `book_submissions` view, which `client.table(BookSubmissions)` queries, with
+    its columns and relations.
     """
 
+    __tablename__ = "book_submissions"
+    __schema__ = "public"
     author_name = Column[BookSubmissionsRow, str]("author_name")
     title = Column[BookSubmissionsRow, str]("title")
-    table: Table[BookSubmissionsRow, BookSubmissionsInsert, Never] = Table(
-        "book_submissions",
-        BookSubmissionsRow,
-        insert_type=BookSubmissionsInsert,
-        schema="public",
-    )
 
 
-class Loans:
-    """The columns and relations of the `loans` view, and the table
-    `client.table(Loans.table)` queries.
+class Loans(Table[LoansRow, LoansInsert, LoansUpdate]):
+    """The `loans` view, which `client.table(Loans)` queries, with its columns and
+    relations.
     """
 
+    __tablename__ = "loans"
+    __schema__ = "public"
     book_id = Column[LoansRow, int]("book_id")
     due_on = Column[LoansRow, datetime.date]("due_on")
     id = Column[LoansRow, int]("id")
     book_prices = ToOneRelation[LoansRow, BookPricesRow](
         "book_prices",
         BookPricesRow,
-        target_table=lambda: BookPrices.table,
+        target_table=lambda: BookPrices,
     )
     book_summaries = ToOneRelation[LoansRow, BookSummariesRow](
         "book_summaries",
         BookSummariesRow,
-        target_table=lambda: BookSummaries.table,
+        target_table=lambda: BookSummaries,
     )
     books = ToOneRelation[LoansRow, BooksRow](
         "books",
         BooksRow,
-        target_table=lambda: Books.table,
+        target_table=lambda: Books,
     )
-    table: Table[LoansRow, LoansInsert, LoansUpdate] = Table(
-        "loans",
-        LoansRow,
-        insert_type=LoansInsert,
-        update_type=LoansUpdate,
-        relations=(book_prices, book_summaries, books),
-        schema="public",
-    )
+    __relations__ = (book_prices, book_summaries, books)
 
 
-class ReviewReplies:
-    """The columns and relations of the `review_replies` view, and the table
-    `client.table(ReviewReplies.table)` queries.
+class ReviewReplies(Table[ReviewRepliesRow, ReviewRepliesInsert, ReviewRepliesUpdate]):
+    """The `review_replies` view, which `client.table(ReviewReplies)` queries, with its
+    columns and relations.
     """
 
+    __tablename__ = "review_replies"
+    __schema__ = "public"
     body = Column[ReviewRepliesRow, str]("body")
     id = Column[ReviewRepliesRow, int]("id")
     review_id = Column[ReviewRepliesRow, int]("review_id")
     reviews = ToOneRelation[ReviewRepliesRow, ReviewsRow](
         "reviews",
         ReviewsRow,
-        target_table=lambda: Reviews.table,
+        target_table=lambda: Reviews,
     )
-    table: Table[ReviewRepliesRow, ReviewRepliesInsert, ReviewRepliesUpdate] = Table(
-        "review_replies",
-        ReviewRepliesRow,
-        insert_type=ReviewRepliesInsert,
-        update_type=ReviewRepliesUpdate,
-        relations=(reviews,),
-        schema="public",
-    )
+    __relations__ = (reviews,)
 
 
-class Reviews:
-    """The columns and relations of the `reviews` view, and the table
-    `client.table(Reviews.table)` queries.
+class Reviews(Table[ReviewsRow, ReviewsInsert, ReviewsUpdate]):
+    """The `reviews` view, which `client.table(Reviews)` queries, with its columns and
+    relations.
     """
 
+    __tablename__ = "reviews"
+    __schema__ = "public"
     body = Column[ReviewsRow, str]("body")
     book_id = Column[ReviewsRow, int]("book_id")
     id = Column[ReviewsRow, int]("id")
     review_replies = ToManyRelation[ReviewsRow, ReviewRepliesRow](
         "review_replies",
         ReviewRepliesRow,
-        target_table=lambda: ReviewReplies.table,
+        target_table=lambda: ReviewReplies,
     )
     book_prices = ToOneRelation[ReviewsRow, BookPricesRow](
         "book_prices",
         BookPricesRow,
-        target_table=lambda: BookPrices.table,
+        target_table=lambda: BookPrices,
     )
     book_summaries = ToOneRelation[ReviewsRow, BookSummariesRow](
         "book_summaries",
         BookSummariesRow,
-        target_table=lambda: BookSummaries.table,
+        target_table=lambda: BookSummaries,
     )
     books = ToOneRelation[ReviewsRow, BooksRow](
         "books",
         BooksRow,
-        target_table=lambda: Books.table,
+        target_table=lambda: Books,
     )
-    table: Table[ReviewsRow, ReviewsInsert, ReviewsUpdate] = Table(
-        "reviews",
-        ReviewsRow,
-        insert_type=ReviewsInsert,
-        update_type=ReviewsUpdate,
-        relations=(review_replies, book_prices, book_summaries, books),
-        schema="public",
-    )
+    __relations__ = (review_replies, book_prices, book_summaries, books)
 
 
-class BookSummaries:
-    """The columns and relations of the `book_summaries` view, and the table
-    `client.table(BookSummaries.table)` queries.
+class BookSummaries(Table[BookSummariesRow, Never, Never]):
+    """The `book_summaries` view, which `client.table(BookSummaries)` queries, with its
+    columns and relations.
     """
 
+    __tablename__ = "book_summaries"
+    __schema__ = "public"
     author_name = Column[BookSummariesRow, str]("author_name")
     id = Column[BookSummariesRow, int]("id")
     title = Column[BookSummariesRow, str]("title")
     loans = ToManyRelation[BookSummariesRow, LoansRow](
         "loans",
         LoansRow,
-        target_table=lambda: Loans.table,
+        target_table=lambda: Loans,
     )
     reviews = ToManyRelation[BookSummariesRow, ReviewsRow](
         "reviews",
         ReviewsRow,
-        target_table=lambda: Reviews.table,
+        target_table=lambda: Reviews,
     )
-    table: Table[BookSummariesRow, Never, Never] = Table(
-        "book_summaries",
-        BookSummariesRow,
-        relations=(loans, reviews),
-        schema="public",
-    )
+    __relations__ = (loans, reviews)
 
 
 class AuthorBookCountsRow(BaseModel):

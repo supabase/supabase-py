@@ -108,9 +108,9 @@ _BASE_MODEL_ATTRIBUTES: Final = frozenset(
 )
 """The attributes of `pydantic.BaseModel`, which no field may shadow."""
 
-_FIELD_RESERVED: Final = _ANNOTATION_NAMES | _BASE_MODEL_ATTRIBUTES | {"table"}
-"""The names no column takes: its name is the field of the row model and
-the attribute of the namespace class, whose table is `table`."""
+_FIELD_RESERVED: Final = _ANNOTATION_NAMES | _BASE_MODEL_ATTRIBUTES
+"""The names no column or attribute takes: its name is the field of a
+generated model and the attribute of a generated class."""
 
 _METHOD_RESERVED: Final = _ANNOTATION_NAMES | {"object", "staticmethod"}
 """The names no method of `Functions` takes."""
@@ -283,7 +283,7 @@ def describes_nothing(metadata: GeneratorMetadata) -> bool:
 
 @dataclass
 class _Table:
-    """A relation the module declares a row model and a namespace for."""
+    """A relation the module declares a row model and a table class for."""
 
     relation: Relation
     columns: list[Column]
@@ -294,7 +294,7 @@ class _Table:
     row: str = ""
     insert: str | None = None
     update: str | None = None
-    namespace: str = ""
+    class_name: str = ""
     members: dict[str, str] = field(default_factory=dict[str, str])
 
     @property
@@ -314,10 +314,10 @@ class _ComputedField:
 
 @dataclass(frozen=True)
 class _RelationMember:
-    """A `ToOneRelation` or `ToManyRelation` attribute of a namespace."""
+    """A `ToOneRelation` or `ToManyRelation` attribute of a table class."""
 
     base_name: str
-    """The attribute name when no other member of the namespace has it."""
+    """The attribute name when no other member of the table class has it."""
 
     disambiguated_name: str
     """The attribute name when `base_name` collides, spelling out the
@@ -470,7 +470,7 @@ class _Module:
                 table.insert = self._claim_class(f"{base}Insert")
             if table.is_updatable:
                 table.update = self._claim_class(f"{base}Update")
-            table.namespace = self._claim_class(base)
+            table.class_name = self._claim_class(base)
             table.members = unique_names(
                 (column.name for column in table.columns),
                 reserved=_FIELD_RESERVED,
@@ -636,7 +636,7 @@ class _Module:
         for table in self.tables:
             fields, relations = computed.get(table.relation.id, ([], []))
             sections.append(
-                self._namespace(
+                self._table_class(
                     table,
                     fields,
                     self._relation_members(table, relation_counts, relations),
@@ -930,7 +930,7 @@ class _Module:
         ]
         return members + computed
 
-    def _namespace(
+    def _table_class(
         self,
         table: _Table,
         fields: list[_ComputedField],
@@ -949,14 +949,27 @@ class _Module:
             relation_names,
         )
         kind = "view" if table.is_view else "table"
+        never = (
+            self._import("Never")
+            if table.insert is None or table.update is None
+            else ""
+        )
+        base = Group(
+            self._import("Table"),
+            [row, table.insert or never, table.update or never],
+            brackets="[]",
+        )
         lines = [
-            f"class {table.namespace}:",
+            *Group(f"class {table.class_name}", [base]).lines("", ":"),
             *docstring(
-                f"The columns and relations of the `{table.display_name}` {kind}, "
-                f"and the table `client.table({table.namespace}.table)` queries.",
+                f"The `{table.display_name}` {kind}, which "
+                f"`client.table({table.class_name})` queries, with its columns and "
+                "relations.",
                 indent=INDENT,
             ),
             "",
+            f"{INDENT}__tablename__ = {string(table.relation.name)}",
+            f"{INDENT}__schema__ = {string(table.relation.schema)}",
         ]
         lines += self._column_attributes(table.columns, row, table.members)
         for computed_field in fields:
@@ -978,37 +991,21 @@ class _Module:
             alias = aliases[index]
             if alias is not None:
                 arguments.append(f"alias={string(alias)}")
-            arguments.append(f"target_table=lambda: {relation.target.namespace}.table")
+            arguments.append(f"target_table=lambda: {relation.target.class_name}")
             lines += Group(
                 f"{relation_names[index]} = {kind_name}[{row}, {relation.target.row}]",
                 arguments,
             ).lines(INDENT)
-        never = (
-            self._import("Never")
-            if table.insert is None or table.update is None
-            else ""
-        )
-        insert = table.insert or never
-        update = table.update or never
-        arguments: list[str | Group] = [string(table.relation.name), row]
-        if table.insert is not None:
-            arguments.append(f"insert_type={table.insert}")
-        if table.update is not None:
-            arguments.append(f"update_type={table.update}")
         if table.primary_key:
             key = [table.members[column] for column in table.primary_key]
-            arguments.append(Group("primary_key=", key, is_tuple=True))
+            lines += Group("__primary_key__ = ", key, is_tuple=True).lines(INDENT)
         if fields:
             names = [field_names[computed.name] for computed in fields]
-            arguments.append(Group("computed_fields=", names, is_tuple=True))
+            lines += Group("__computed_fields__ = ", names, is_tuple=True).lines(INDENT)
         if relations:
-            arguments.append(Group("relations=", relation_names, is_tuple=True))
-        arguments.append(f"schema={string(table.relation.schema)}")
-        lines += Group(
-            f"table: {self._import('Table')}[{row}, {insert}, {update}] = Table",
-            arguments,
-            explode=True,
-        ).lines(INDENT)
+            lines += Group("__relations__ = ", relation_names, is_tuple=True).lines(
+                INDENT
+            )
         return lines
 
     def _column_attributes(
@@ -1277,7 +1274,7 @@ class _Module:
                 return rows(
                     table.row,
                     f", which returns rows of `{table.display_name}` to filter by "
-                    f"`{table.namespace}`",
+                    f"`{table.class_name}`",
                 )
             return value(
                 table.row,

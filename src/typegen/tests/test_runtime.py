@@ -57,19 +57,21 @@ def test_insert_sends_aliased_columns_under_their_names() -> None:
     row: ClassInsert = {
         "name": "Ada",
         "created_at": datetime.datetime(2024, 5, 1, 12, tzinfo=datetime.UTC),
-        "victory_road": "won",
+        "victory_road_victory_road": "won",
+        "victory_road": "lost",
         "n_2fa": True,
         "statuses": [Status.HAPPY, Status.SAY_HI],
         "address": Address.model_validate({"class": "first", "geo": Geo(lat=1.5)}),
     }
 
-    request = send(lambda client: client.table(Class.table).insert(row).execute())
+    request = send(lambda client: client.table(Class).insert(row).execute())
 
     assert request.url.path == "/class"
     assert body(request) == {
         "name": "Ada",
         "createdAt": "2024-05-01T12:00:00Z",
         "victory road": "won",
+        "victory_road": "lost",
         "2fa": True,
         "statuses": ["happy", 'say "hi"'],
         "address": {"class": "first", "geo": {"lat": 1.5}},
@@ -77,16 +79,16 @@ def test_insert_sends_aliased_columns_under_their_names() -> None:
 
 
 def test_update_sends_aliased_columns_under_their_names() -> None:
-    changes: ClassUpdate = {"datetime_": datetime.date(2024, 5, 1), "table__": None}
+    changes: ClassUpdate = {"datetime_": datetime.date(2024, 5, 1), "str_": None}
 
     request = send(
-        lambda client: client.table(Class.table)
+        lambda client: client.table(Class)
         .update(changes)
-        .where(Class.victory_road.eq("won"))
+        .where(Class.victory_road_victory_road.eq("won"))
         .execute()
     )
 
-    assert body(request) == {"datetime": "2024-05-01", "table": None}
+    assert body(request) == {"datetime": "2024-05-01", "str": None}
     assert request.url.params["victory road"] == "eq.won"
 
 
@@ -103,9 +105,7 @@ def test_select_decodes_columns_into_the_row_model() -> None:
         "statuses": ["2nd"],
     }
 
-    request, rows = run(
-        lambda client: client.table(Class.table).select().execute(), [record]
-    )
+    request, rows = run(lambda client: client.table(Class).select().execute(), [record])
 
     row = ClassRow.model_validate(record)
     assert request.url.params["select"] == "*"
@@ -119,9 +119,7 @@ def test_select_decodes_columns_into_the_row_model() -> None:
 def test_a_key_is_never_the_name_of_another_column() -> None:
     changes: ClassUpdate = {"table_": "kept"}
 
-    request = send(
-        lambda client: client.table(Class.table).update(changes).all().execute()
-    )
+    request = send(lambda client: client.table(Class).update(changes).all().execute())
 
     assert body(request) == {"table_": "kept"}
 
@@ -195,7 +193,7 @@ BOOK = {
 
 
 def test_select_decodes_bytea_into_bytes() -> None:
-    _, rows = run(lambda client: client.table(Books.table).select().execute(), [BOOK])
+    _, rows = run(lambda client: client.table(Books).select().execute(), [BOOK])
 
     assert rows == [BooksRow.model_validate(BOOK)]
     assert BooksRow.model_validate(BOOK).cover_image == b"\xff\x00"
