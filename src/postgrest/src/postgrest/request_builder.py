@@ -535,9 +535,8 @@ _NO_ROWS = re.compile(r"\b0 rows\b")
 def _writes_to_relation(request: PostgrestRequest) -> bool:
     """Whether `request` inserts, upserts, updates or deletes rows of a
     table or view, rather than reading them or calling a function."""
-    return request.method in ("POST", "PATCH", "PUT", "DELETE") and request.path[
-        :1
-    ] != ["rpc"]
+    calls_function = bool(request.path) and request.path[0] == "rpc"
+    return request.method in ("POST", "PATCH", "PUT", "DELETE") and not calls_function
 
 
 def _maybe_single(request: PostgrestRequest) -> PostgrestRequest:
@@ -1480,7 +1479,9 @@ class RPCFilterRequestBuilder[HttpIO: (SyncHttpIO, AsyncHttpIO)](
         """Retrieves at most one row from the result, or `None` when there is none.
 
         The rows are counted by the `Content-Range` header, so a function
-        that returns an array is one row, whose value is the array.
+        that returns an array is one row, whose value is the array. An array
+        of one element cannot be told apart from a set of one row, so it
+        resolves to that element.
 
         Caution:
             Executing raises `APIError` with code `PGRST116` when the result
