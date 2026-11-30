@@ -4,9 +4,16 @@ updates:
     directory: "/"
     schedule:
       interval: "daily"
+    cooldown:
+      default-days: 7
+      exclude:
+        - "supabase/sdk*"
+        - "supabase/setup-cli"
     target-branch: "main"
   - package-ecosystem: "pip"
     directory: "/"
     schedule:
       interval: "daily"
+    cooldown:
+      default-days: 7
     target-branch: "main"
