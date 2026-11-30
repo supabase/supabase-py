@@ -1339,8 +1339,8 @@ features:
       - Filter
 
   realtime.presence.track:
-    status: partially_implemented
-    note: "Raises ChannelNotJoinedError without sending when the channel is not joined, PushRejectedError when the server replies with an error, RealtimeTimeoutError after the client's timeout, and ChannelClosedError at once when the server closes or errors the channel or the app unsubscribes, with the server's system error message as its reason. When the connection drops before the reply, the call raises the connection's error instead of ChannelClosedError. A shorter timeout for one call is set with asyncio.timeout(). The presence is not tracked again after a rejoin."
+    status: implemented
+    note: "Raises ChannelNotJoinedError without sending when the channel is not joined, PushRejectedError when the server replies with an error, RealtimeTimeoutError after the client's timeout, and ChannelClosedError at once when the channel closes or errors or the connection drops before the reply. Its reason holds the server's system error message, and after a dropped connection its __cause__ holds the connection's error. A shorter timeout for one call is set with asyncio.timeout(). The presence is not tracked again after a rejoin."
     symbols:
       - RealtimeChannel.track
     supporting_symbols:
@@ -1349,8 +1349,8 @@ features:
       - ChannelClosedError
       - PushRejectedError
   realtime.presence.untrack:
-    status: partially_implemented
-    note: "Raises the same errors as track(), including the connection's error instead of ChannelClosedError when the connection drops before the reply."
+    status: implemented
+    note: "Sends no payload and raises the same errors as track()."
     symbols:
       - RealtimeChannel.untrack
   realtime.presence.presence_state:
