@@ -551,8 +551,6 @@ class SupabaseAuthHttpClient[
         token_type = params.get("token_type")
         if not token_type:
             raise AuthImplicitGrantRedirectError("No token_type detected.")
-        time_now = round(time.time())
-        expires_at = time_now + int(expires_in)
         user = yield from self.session_manager._get_user(access_token)
         if user is None:
             raise UserDoesNotExistError
@@ -561,7 +559,6 @@ class SupabaseAuthHttpClient[
             provider_refresh_token=provider_refresh_token,
             access_token=access_token,
             expires_in=int(expires_in),
-            expires_at=expires_at,
             refresh_token=refresh_token,
             token_type=token_type,
             user=user.user,

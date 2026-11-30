@@ -17,6 +17,7 @@ from .errors import AuthSessionMissingError
 from .helpers import (
     _validate_model,
     decode_jwt,
+    parse_session,
 )
 from .session import _AsyncSessionManager, _SyncSessionManager
 from .types import (
@@ -98,7 +99,7 @@ class SupabaseAuthMFAHttpClient[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
             headers=session.encode_access_token(),
         )
         auth_response = _validate_model(response, AuthMFAVerifyResponse)
-        session = _validate_model(response, Session)
+        session = parse_session(response)
         return auth_response, session
 
     @handle_http_io
