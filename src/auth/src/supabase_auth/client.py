@@ -49,6 +49,7 @@ from ._sign_out import (
 from .constants import STORAGE_KEY
 from .errors import (
     AuthImplicitGrantRedirectError,
+    AuthImplicitGrantRejectedError,
     AuthInvalidJwtError,
     AuthPKCECodeVerifierMissingError,
     AuthRetryableError,
@@ -735,13 +736,13 @@ class AsyncSupabaseAuthClient(
         """
         Signs in from `url`, as `initialize_from_url` does, when it carries
         implicit grant tokens, an `error_description`, or a PKCE `code` whose
-        flow is pending. Recovers the stored session otherwise, and also
-        when the code exchange fails, before raising its error.
+        flow is pending. Recovers the stored session otherwise, and also when
+        the sign-in fails, before raising its error.
         """
         parameters = _parse_url_params(url) if url else {}
-        if _is_implicit_grant_callback(parameters):
-            await self._initialize_from_parameters(parameters)
-        elif await self._is_pkce_callback(parameters):
+        if _is_implicit_grant_callback(parameters) or await self._is_pkce_callback(
+            parameters
+        ):
             try:
                 await self._initialize_from_parameters(parameters)
             except Exception:
@@ -761,11 +762,14 @@ class AsyncSupabaseAuthClient(
 
         - `error`, `error_code` or `error_description` raise
           `AuthImplicitGrantRedirectError`.
-        - `access_token` and the other implicit grant tokens are saved as the
-          session.
         - With the `pkce` flow type, `code` is exchanged for a session as
           `exchange_code_for_session` does, for the flow named by the
-          `sb_flow_id` parameter when it is present.
+          `sb_flow_id` parameter when it is present. Without a `code`, the
+          tokens of an implicit flow raise `AuthImplicitGrantRejectedError`,
+          so a link sent by someone else cannot sign the user in to their
+          account.
+        - With the `implicit` flow type, `access_token` and the other implicit
+          grant tokens are saved as the session.
 
         A failed sign-in keeps the stored session. A URL with none of these
         parameters is ignored.
@@ -783,6 +787,18 @@ class AsyncSupabaseAuthClient(
 
     async def _initialize_from_parameters(self, parameters: dict[str, str]) -> None:
         _raise_for_redirect_error(parameters)
+        if self.flow_type == "pkce":
+            code = parameters.get("code")
+            if code:
+                await self.exchange_code_for_session(
+                    code, flow_id=parameters.get(_FLOW_ID_PARAMETER)
+                )
+            elif "access_token" in parameters:
+                raise AuthImplicitGrantRejectedError(
+                    "The URL carries the tokens of an implicit flow, which a "
+                    "client using the pkce flow does not accept."
+                )
+            return
         if "access_token" in parameters:
             session, redirect_type = await self._get_session_from_url(parameters)
             await self.session_manager.save_session(session)
@@ -793,12 +809,6 @@ class AsyncSupabaseAuthClient(
                 self.session_manager.notify_all_subscribers(
                     AuthStateChange(AuthChangeEvent.PASSWORD_RECOVERY, session)
                 )
-            return
-        code = parameters.get("code")
-        if code and self.flow_type == "pkce":
-            await self.exchange_code_for_session(
-                code, flow_id=parameters.get(_FLOW_ID_PARAMETER)
-            )
 
     async def _save_session_and_notify(
         self,
@@ -1419,13 +1429,13 @@ class SyncSupabaseAuthClient(SupabaseAuthHttpClient[SyncHttpIO, _SyncSessionMana
         """
         Signs in from `url`, as `initialize_from_url` does, when it carries
         implicit grant tokens, an `error_description`, or a PKCE `code` whose
-        flow is pending. Recovers the stored session otherwise, and also
-        when the code exchange fails, before raising its error.
+        flow is pending. Recovers the stored session otherwise, and also when
+        the sign-in fails, before raising its error.
         """
         parameters = _parse_url_params(url) if url else {}
-        if _is_implicit_grant_callback(parameters):
-            self._initialize_from_parameters(parameters)
-        elif self._is_pkce_callback(parameters):
+        if _is_implicit_grant_callback(parameters) or self._is_pkce_callback(
+            parameters
+        ):
             try:
                 self._initialize_from_parameters(parameters)
             except Exception:
@@ -1445,11 +1455,14 @@ class SyncSupabaseAuthClient(SupabaseAuthHttpClient[SyncHttpIO, _SyncSessionMana
 
         - `error`, `error_code` or `error_description` raise
           `AuthImplicitGrantRedirectError`.
-        - `access_token` and the other implicit grant tokens are saved as the
-          session.
         - With the `pkce` flow type, `code` is exchanged for a session as
           `exchange_code_for_session` does, for the flow named by the
-          `sb_flow_id` parameter when it is present.
+          `sb_flow_id` parameter when it is present. Without a `code`, the
+          tokens of an implicit flow raise `AuthImplicitGrantRejectedError`,
+          so a link sent by someone else cannot sign the user in to their
+          account.
+        - With the `implicit` flow type, `access_token` and the other implicit
+          grant tokens are saved as the session.
 
         A failed sign-in keeps the stored session. A URL with none of these
         parameters is ignored.
@@ -1467,6 +1480,18 @@ class SyncSupabaseAuthClient(SupabaseAuthHttpClient[SyncHttpIO, _SyncSessionMana
 
     def _initialize_from_parameters(self, parameters: dict[str, str]) -> None:
         _raise_for_redirect_error(parameters)
+        if self.flow_type == "pkce":
+            code = parameters.get("code")
+            if code:
+                self.exchange_code_for_session(
+                    code, flow_id=parameters.get(_FLOW_ID_PARAMETER)
+                )
+            elif "access_token" in parameters:
+                raise AuthImplicitGrantRejectedError(
+                    "The URL carries the tokens of an implicit flow, which a "
+                    "client using the pkce flow does not accept."
+                )
+            return
         if "access_token" in parameters:
             session, redirect_type = self._get_session_from_url(parameters)
             self.session_manager.save_session(session)
@@ -1477,12 +1502,6 @@ class SyncSupabaseAuthClient(SupabaseAuthHttpClient[SyncHttpIO, _SyncSessionMana
                 self.session_manager.notify_all_subscribers(
                     AuthStateChange(AuthChangeEvent.PASSWORD_RECOVERY, session)
                 )
-            return
-        code = parameters.get("code")
-        if code and self.flow_type == "pkce":
-            self.exchange_code_for_session(
-                code, flow_id=parameters.get(_FLOW_ID_PARAMETER)
-            )
 
     def _save_session_and_notify(
         self,

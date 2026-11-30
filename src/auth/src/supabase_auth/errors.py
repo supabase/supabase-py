@@ -211,6 +211,13 @@ class AuthPKCECodeVerifierMissingError(AuthError):
         self.flow_id = flow_id
 
 
+class AuthImplicitGrantRejectedError(AuthError):
+    """Raised by `initialize_from_url` and `initialize` of a client with the
+    `pkce` flow type when the URL carries the tokens of an implicit flow and
+    no `code`. The tokens are not saved, so a link sent by someone else
+    cannot sign the user in to their account."""
+
+
 class AuthImplicitGrantRedirectError(AuthError):
     def __init__(
         self,
