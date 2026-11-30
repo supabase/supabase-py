@@ -15,11 +15,14 @@ from postgrest import (
     AsyncHttpTableExecutor,
     AsyncPostgrestClient,
     AsyncTableExecutor,
+    Column,
     CountedResponse,
     CountMethod,
+    DerivedExpression,
     ExplainOptions,
     HttpTableExecutor,
     PartialRow,
+    Projection,
     RequestOptions,
     ResultShape,
     SyncPostgrestClient,
@@ -30,16 +33,29 @@ from postgrest import (
     TableRequest,
     TableResult,
     TypedBuilder,
-    TypedCountBuilder,
+    TypedCountedBuilder,
     TypedFilterBuilder,
+    TypedInsertBuilder,
+    TypedInsertValuesBuilder,
     TypedMutationBuilder,
-    TypedQueryBuilder,
     TypedTransformBuilder,
+    TypedUpdateBuilder,
 )
 from postgrest.request_builder import RequestBuilder
-from tests.typed_schema import Books, BooksInsert, BooksRow, BooksUpdate
+from tests.recording import (
+    REST_URL,
+    AsyncRecording,
+    AsyncRecordingClient,
+    Recording,
+    RecordingClient,
+)
+from tests.typed_schema import (
+    Authors,
+    Books,
+    BooksRow,
+    Novels,
+)
 
-REST_URL = "https://example.com/rest/v1"
 DUNE = {
     "id": 1,
     "title": "Dune",
@@ -52,50 +68,37 @@ DUNE = {
 EMMA = {**DUNE, "id": 2, "title": "Emma", "pages": 474}
 ROWS = TableResult(data=[DUNE, EMMA], count=7)
 
-type SyncBooks = TypedQueryBuilder[TableExecutor, BooksRow, BooksInsert, BooksUpdate]
+
+def books(result: TableResult = ROWS) -> tuple[RecordingClient, Recording]:
+    client = RecordingClient(result)
+    return client, client.recording
 
 
-@dataclass
-class Recording:
-    """A sync executor that answers every request with `result` and keeps
-    what it was given."""
-
-    result: TableResult = field(default_factory=TableResult)
-    requests: list[TableRequest] = field(default_factory=list)
-
-    def execute(self, request: TableRequest) -> TableResult:
-        self.requests.append(request)
-        return self.result
-
-    @property
-    def only_request(self) -> TableRequest:
-        (request,) = self.requests
-        return request
-
-
-@dataclass
-class AsyncRecording:
-    result: TableResult = field(default_factory=TableResult)
-    requests: list[TableRequest] = field(default_factory=list)
-
-    async def execute(self, request: TableRequest) -> TableResult:
-        self.requests.append(request)
-        return self.result
-
-
-def books(result: TableResult = ROWS) -> tuple[SyncBooks, Recording]:
-    executor = Recording(result)
-    return TypedQueryBuilder(Books.__table__, executor), executor
-
-
-def untyped_books() -> tuple[SyncBooks, Recording]:
+def untyped_books() -> tuple[
+    TypedInsertBuilder[TableExecutor, BooksRow, Any],
+    TypedUpdateBuilder[TableExecutor, BooksRow, Any],
+]:
     executor = Recording(TableResult())
     table = replace(Books.__table__, insert_type=None, update_type=None)
-    return TypedQueryBuilder(table, executor), executor
+    return TypedInsertBuilder(table, executor), TypedUpdateBuilder(table, executor)
 
 
 def request(operation: TableOperation, **fields: Any) -> TableRequest:
     return TableRequest(table=Books.__table__, operation=operation, **fields)
+
+
+class BookCard(Projection[Books]):
+    id: int
+    title: str
+
+
+class AuthorName(Projection[Authors]):
+    id: int
+    title: str
+
+
+class Untabled[T: Table[Any, Any, Any]](Projection[T]):
+    id: int
 
 
 class TestClient:
@@ -112,31 +115,55 @@ class TestClient:
             REST_URL, http_session=AsyncHttpxSession(client=AsyncClient())
         )
 
-    def test_a_table_gives_the_typed_builder_over_the_http_executor(
+    def test_select_runs_over_the_http_executor(
         self, sync_client: SyncPostgrestClient
     ) -> None:
-        builder = sync_client.table(Books)
+        query = sync_client.select(Books)
 
-        assert isinstance(builder, TypedQueryBuilder)
-        assert builder.table is Books.__table__
-        assert isinstance(builder.executor, HttpTableExecutor)
-        assert builder.executor.client is sync_client
+        assert isinstance(query, TypedFilterBuilder)
+        assert query.request == request(TableOperation.SELECT)
+        assert isinstance(query.executor, HttpTableExecutor)
+        assert query.executor.client is sync_client
+
+    def test_table_rejects_a_table_subclass(
+        self, sync_client: SyncPostgrestClient
+    ) -> None:
+        table: Any = Books
+
+        with pytest.raises(TypeError, match="select\\(\\), insert\\(\\)"):
+            sync_client.table(table)
+
+    def test_writes_run_over_the_http_executor(
+        self, sync_client: SyncPostgrestClient
+    ) -> None:
+        insert = sync_client.insert(Books)
+        update = sync_client.update(Books)
+        delete = sync_client.delete(Books)
+
+        assert isinstance(insert, TypedInsertBuilder)
+        assert insert.table is Books.__table__
+        assert isinstance(insert.executor, HttpTableExecutor)
+        assert isinstance(update, TypedUpdateBuilder)
+        assert update.table is Books.__table__
+        assert isinstance(delete, TypedMutationBuilder)
+        assert delete.request == request(TableOperation.DELETE, shape=ResultShape.NONE)
 
     async def test_the_async_client_gives_the_async_executor(
         self, async_client: AsyncPostgrestClient
     ) -> None:
-        builder = async_client.table(Books)
+        query = async_client.select(Books)
 
-        assert isinstance(builder.executor, AsyncHttpTableExecutor)
-        assert builder.executor.client is async_client
+        assert isinstance(query.executor, AsyncHttpTableExecutor)
+        assert query.executor.client is async_client
+        assert isinstance(async_client.insert(Books).executor, AsyncHttpTableExecutor)
 
     def test_builders_of_one_client_compare_by_request(
         self, sync_client: SyncPostgrestClient
     ) -> None:
-        query = sync_client.table(Books).select().where(Books.id.eq(1))
+        query = sync_client.select(Books).where(Books.id == 1)
 
-        assert query == sync_client.table(Books).select().where(Books.id.eq(1))
-        assert query != sync_client.table(Books).select()
+        assert query == sync_client.select(Books).where(Books.id == 1)
+        assert query != sync_client.select(Books)
 
     def test_a_name_still_gives_the_string_builder(
         self, sync_client: SyncPostgrestClient
@@ -149,7 +176,7 @@ class TestSelect:
     def test_reads_every_column(self) -> None:
         builder, executor = books()
 
-        rows = builder.select().execute()
+        rows = builder.select(Books).execute()
 
         assert executor.only_request == request(TableOperation.SELECT)
         assert rows == [BooksRow.model_validate(DUNE), BooksRow.model_validate(EMMA)]
@@ -159,60 +186,180 @@ class TestSelect:
         builder, _ = books(TableResult(data=[{"id": "one"}]))
 
         with pytest.raises(ValidationError):
-            builder.select().execute()
+            builder.select(Books).execute()
 
-    def test_select_only_reads_the_columns_as_partial_rows(self) -> None:
-        builder, executor = books(TableResult(data=[{"id": 1, "published_on": None}]))
+    def test_columns_read_a_tuple_per_row(self) -> None:
+        builder, executor = books(
+            TableResult(
+                data=[
+                    {"id": 1, "published_on": None},
+                    {"id": 2, "published_on": "2020-01-02"},
+                ]
+            )
+        )
 
-        rows = builder.select_only([Books.id, Books.published_on]).execute()
+        rows = builder.select(Books.id, Books.published_on).execute()
 
         assert executor.only_request == request(
             TableOperation.SELECT, columns=(Books.id, Books.published_on)
         )
-        assert rows == [
-            PartialRow(
-                Books.__table__,
-                (Books.id, Books.published_on),
-                {"id": 1, "published_on": None},
-            )
-        ]
-        assert rows[0][Books.id] == 1
-        assert rows[0][Books.published_on] is None
+        assert rows == [(1, None), (2, date(2020, 1, 2))]
 
-    def test_select_only_takes_any_iterable_of_columns(self) -> None:
+    def test_columns_read_computed_fields_and_aggregates(self) -> None:
+        builder, executor = books(
+            TableResult(
+                data=[
+                    {
+                        "title_upper": "DUNE",
+                        "next_publication": "2030-01-01",
+                        "pages.sum()": 886,
+                        "count()": 2,
+                    }
+                ]
+            )
+        )
+
+        rows = builder.select(
+            Books.title_upper,
+            Books.next_publication,
+            Books.pages.sum(),
+            DerivedExpression.count_all(),
+        ).execute()
+
+        assert rows == [("DUNE", date(2030, 1, 1), 886, 2)]
+        assert executor.only_request.table is Books.__table__
+
+    def test_columns_read_embeds_as_partial_rows_and_counts_as_ints(self) -> None:
+        builder = RecordingClient(
+            TableResult(
+                data=[
+                    {
+                        "title": "Dune",
+                        "authors": {"name": "Frank"},
+                    }
+                ]
+            )
+        )
+
+        rows = builder.select(
+            Novels.title, Novels.author.select([Authors.name])
+        ).execute()
+        ((title, author),) = rows
+
+        assert title == "Dune"
+        assert isinstance(author, PartialRow)
+        assert author[Authors.name] == "Frank"
+        assert builder.recording.only_request.table is Novels.__table__
+
+    def test_columns_read_the_count_of_embedded_rows(self) -> None:
+        builder = RecordingClient(
+            TableResult(
+                data=[{"name": "Frank", "novels": [], "novels(count)": [{"count": 3}]}]
+            )
+        )
+
+        ((name, novels, count),) = builder.select(
+            Authors.name, Authors.novels.select(), Authors.novels.count()
+        ).execute()
+
+        assert (name, novels, count) == ("Frank", [], 3)
+
+    def test_single_reads_one_tuple(self) -> None:
+        builder, executor = books(TableResult(data={"id": 1, "title": "Dune"}))
+
+        row = (
+            builder.select(Books.id, Books.title)
+            .where(Books.id == 1)
+            .single()
+            .execute()
+        )
+
+        assert executor.only_request.shape is ResultShape.SINGLE
+        assert row == (1, "Dune")
+
+    def test_columns_keep_their_order_and_embeds_stay_distinct(self) -> None:
         builder, executor = books()
 
-        builder.select_only(column for column in (Books.id, Books.title)).execute()
+        builder.select(Books.title, Books.id).execute()
 
-        assert executor.only_request.columns == (Books.id, Books.title)
+        assert executor.only_request.columns == (Books.title, Books.id)
+        with pytest.raises(ValueError, match="embedded twice"):
+            builder.select(Novels.author.select(), Novels.author.select())
 
-    def test_select_only_needs_a_column(self) -> None:
+    def test_a_projection_reads_its_columns(self) -> None:
+        builder, executor = books(TableResult(data=[{"id": 1, "title": "Dune"}]))
+
+        cards = builder.select(BookCard).where(Books.id == 1).execute()
+
+        assert executor.only_request == request(
+            TableOperation.SELECT,
+            columns=(Books.id, Books.title),
+            filter=Books.id == 1,
+        )
+        assert cards == [BookCard(id=1, title="Dune")]
+
+    def test_a_projection_without_a_table_is_rejected(self) -> None:
+        builder, _ = books()
+        untabled: Any = Untabled
+
+        with pytest.raises(TypeError, match="must give its table to Projection"):
+            builder.select(untabled)
+
+    def test_columns_of_two_tables_are_rejected(self) -> None:
+        builder, _ = books()
+        title: Any = Novels.title
+
+        with pytest.raises(TypeError, match="reads one table, not Books, Novels"):
+            builder.select(Books.id, title)
+
+    def test_columns_of_no_table_are_rejected(self) -> None:
         builder, _ = books()
 
-        with pytest.raises(
-            ValueError, match="select_only\\(\\) needs at least one column"
-        ):
-            builder.select_only([])
+        with pytest.raises(TypeError, match="needs a column declared on a Table"):
+            builder.select(Column("id"), DerivedExpression.count_all())
+
+    def test_columns_of_a_class_that_is_no_table_are_rejected(self) -> None:
+        class Loose:
+            id = Column[BooksRow, int]("id")
+
+        builder, _ = books()
+
+        with pytest.raises(TypeError, match="needs columns of a Table subclass"):
+            builder.select(Loose.id)
+
+    @pytest.mark.parametrize("entry", ["id", BooksRow, 1])
+    def test_what_is_no_entry_is_rejected(self, entry: Any) -> None:
+        builder, _ = books()
+
+        with pytest.raises(TypeError, match="select\\(\\) takes a Table subclass"):
+            builder.select(entry)
+
+    def test_a_projection_next_to_columns_is_rejected(self) -> None:
+        builder, _ = books()
+        entries: Any = (BookCard, Books.id)
+
+        with pytest.raises(TypeError, match="select\\(\\) takes a Table subclass"):
+            builder.select(*entries)
 
     def test_where_combines_with_and(self) -> None:
         builder, executor = books()
 
-        builder.select().where(Books.id.gt(1)).where(Books.title.eq("x")).execute()
+        builder.select(Books).where(Books.id.gt(1)).where(Books.title.eq("x")).execute()
 
         assert executor.only_request.filter == Books.id.gt(1) & Books.title.eq("x")
 
     def test_order_appends(self) -> None:
         builder, executor = books()
 
-        builder.select().order(Books.title.desc()).order(Books.id).execute()
+        builder.select(Books).order(Books.title.desc()).order(Books.id).execute()
 
         assert executor.only_request.orderings == (Books.title.desc(), Books.id)
 
     def test_limit_and_range(self) -> None:
         builder, executor = books()
 
-        builder.select().limit(5).execute()
-        builder.select().range(10, 19).execute()
+        builder.select(Books).limit(5).execute()
+        builder.select(Books).range(10, 19).execute()
 
         assert executor.requests[0].limit == 5
         assert executor.requests[0].offset is None
@@ -225,12 +372,12 @@ class TestSelect:
         with pytest.raises(
             ValueError, match="range\\(\\) needs end \\(1\\) to be at least"
         ):
-            builder.select().range(2, 1)
+            builder.select(Books).range(2, 1)
 
     def test_the_flags_of_a_request(self) -> None:
         builder, executor = books()
 
-        builder.select().strip_nulls().dry_run().max_affected(3).execute()
+        builder.select(Books).strip_nulls().dry_run().max_affected(3).execute()
 
         assert executor.only_request == request(
             TableOperation.SELECT, strip_nulls=True, dry_run=True, max_affected=3
@@ -240,8 +387,8 @@ class TestSelect:
         builder, executor = books()
         policy = RetryPolicy(max_retries=1)
 
-        builder.select().retry(policy).request_timeout(2.5).execute()
-        builder.select().retry(False).execute()
+        builder.select(Books).retry(policy).request_timeout(2.5).execute()
+        builder.select(Books).retry(False).execute()
 
         assert executor.requests[0].options == RequestOptions(retry=policy, timeout=2.5)
         assert executor.requests[1].options == RequestOptions(retry=False)
@@ -250,39 +397,32 @@ class TestSelect:
         builder, _ = books()
 
         with pytest.raises(ValueError, match="timeout"):
-            builder.select().request_timeout(-1)
+            builder.select(Books).request_timeout(-1)
 
 
 class TestShapes:
     def test_single_decodes_the_one_row(self) -> None:
         builder, executor = books(TableResult(data=DUNE))
 
-        row = builder.select().where(Books.id.eq(1)).single().execute()
+        row = builder.select(Books).where(Books.id.eq(1)).single().execute()
 
         assert executor.only_request.shape is ResultShape.SINGLE
         assert row == BooksRow.model_validate(DUNE)
 
-    def test_single_keeps_the_partial_rows_of_select_only(self) -> None:
-        builder, _ = books(TableResult(data={"id": 1}))
-
-        row = builder.select_only([Books.id]).single().execute()
-
-        assert row[Books.id] == 1
-
     def test_maybe_single_decodes_the_row_or_none(self) -> None:
         builder, executor = books(TableResult(data=DUNE))
-        assert builder.select().maybe_single().execute() == BooksRow.model_validate(
-            DUNE
-        )
+        assert builder.select(
+            Books
+        ).maybe_single().execute() == BooksRow.model_validate(DUNE)
         assert executor.only_request.shape is ResultShape.MAYBE_SINGLE
 
         builder, _ = books(TableResult(data=None))
-        assert builder.select().maybe_single().execute() is None
+        assert builder.select(Books).maybe_single().execute() is None
 
     def test_count_adds_the_count_to_the_data(self) -> None:
         builder, executor = books()
 
-        response = builder.select().count().execute()
+        response = builder.select(Books).count().execute()
 
         assert executor.only_request.count is CountMethod.exact
         assert response == CountedResponse(
@@ -292,22 +432,28 @@ class TestShapes:
     def test_count_keeps_the_shape_it_follows(self) -> None:
         builder, executor = books(TableResult(data=DUNE, count=1))
 
-        response = builder.select().single().count(CountMethod.planned).execute()
+        response = builder.select(Books).single().count(CountMethod.planned).execute()
 
         assert executor.only_request.count is CountMethod.planned
         assert executor.only_request.shape is ResultShape.SINGLE
         assert response == CountedResponse(BooksRow.model_validate(DUNE), 1)
 
-    def test_a_count_only_reads_no_rows(self) -> None:
+    def test_head_after_count_resolves_to_the_count(self) -> None:
         builder, executor = books(TableResult(count=3))
 
-        count = builder.count(CountMethod.estimated).where(Books.id.gt(1)).execute()
+        count = (
+            builder.select(Books)
+            .where(Books.id > 1)
+            .count(CountMethod.estimated)
+            .head()
+            .execute()
+        )
 
         assert executor.only_request == request(
-            TableOperation.COUNT,
+            TableOperation.SELECT,
             count=CountMethod.estimated,
-            shape=ResultShape.NONE,
-            filter=Books.id.gt(1),
+            shape=ResultShape.HEAD,
+            filter=Books.id > 1,
         )
         assert count == 3
 
@@ -315,12 +461,20 @@ class TestShapes:
         builder, _ = books(TableResult(data=[]))
 
         with pytest.raises(ValueError, match="returned no count"):
-            builder.count().execute()
+            builder.select(Books).count().head().execute()
+
+    def test_head_after_count_rejects_a_write(self) -> None:
+        builder, _ = books()
+
+        with pytest.raises(
+            ValueError, match="head\\(\\) applies to a select, not to the delete"
+        ):
+            builder.delete(Books).all().count().head()
 
     def test_head_resolves_to_nothing(self) -> None:
         builder, executor = books(TableResult())
 
-        assert builder.select().where(Books.id.eq(1)).head().execute() is None
+        assert builder.select(Books).where(Books.id.eq(1)).head().execute() is None
         assert executor.only_request.shape is ResultShape.HEAD
 
     def test_head_rejects_a_write(self) -> None:
@@ -329,12 +483,12 @@ class TestShapes:
         with pytest.raises(
             ValueError, match="head\\(\\) applies to a select, not to the insert"
         ):
-            builder.insert({"title": "x"}).head()
+            builder.insert(Books).values({"title": "x"}).head()
 
     def test_csv_resolves_to_the_text(self) -> None:
         builder, executor = books(TableResult(data="id,title\n1,Dune\n"))
 
-        text = builder.select().csv().order(Books.id).execute()
+        text = builder.select(Books).csv().order(Books.id).execute()
 
         assert executor.only_request.shape is ResultShape.CSV
         assert executor.only_request.orderings == (Books.id,)
@@ -344,27 +498,33 @@ class TestShapes:
         builder, _ = books(TableResult(data=[]))
 
         with pytest.raises(ValidationError):
-            builder.select().csv().execute()
+            builder.select(Books).csv().execute()
 
     def test_explain_resolves_to_the_plan(self) -> None:
         builder, executor = books(TableResult(data="Seq Scan"))
-        assert builder.select().explain(analyze=True, wal=True).execute() == "Seq Scan"
+        assert (
+            builder.select(Books).explain(analyze=True, wal=True).execute()
+            == "Seq Scan"
+        )
         assert executor.only_request.shape is ResultShape.EXPLAIN
         assert executor.only_request.explain == ExplainOptions(analyze=True, wal=True)
 
         builder, executor = books(TableResult(data=[{"Plan": {}}]))
-        assert builder.select().explain(format="json").execute() == [{"Plan": {}}]
+        assert builder.select(Books).explain(format="json").execute() == [{"Plan": {}}]
         assert executor.only_request.explain == ExplainOptions(format="json")
 
         builder, executor = books(TableResult(data="Insert on books"))
-        assert builder.insert({"title": "x"}).explain().execute() == "Insert on books"
+        assert (
+            builder.insert(Books).values({"title": "x"}).explain().execute()
+            == "Insert on books"
+        )
         assert executor.only_request.returning is False
 
     def test_geojson_resolves_to_the_collection(self) -> None:
         collection = {"type": "FeatureCollection", "features": []}
         builder, executor = books(TableResult(data=collection))
 
-        assert builder.select().geojson().execute() == collection
+        assert builder.select(Books).geojson().execute() == collection
         assert executor.only_request.shape is ResultShape.GEOJSON
 
 
@@ -399,7 +559,9 @@ class TestWrites:
         builder, executor = books(TableResult())
 
         assert (
-            builder.insert({"title": "x", "published_on": date(2020, 1, 2)}).execute()
+            builder.insert(Books)
+            .values({"title": "x", "published_on": date(2020, 1, 2)})
+            .execute()
             is None
         )
 
@@ -421,7 +583,7 @@ class TestWrites:
     def test_insert_sends_an_iterable_as_a_list_of_rows(self, rows: Any) -> None:
         builder, executor = books(TableResult())
 
-        builder.insert(rows).execute()
+        builder.insert(Books).values(rows).execute()
 
         assert executor.only_request.payload == [
             {"title": "x"},
@@ -430,12 +592,11 @@ class TestWrites:
 
     def test_insert_serializes_a_model_as_pydantic_does(self) -> None:
         _, executor = books(TableResult())
-        legacy = TypedQueryBuilder(
-            TableDefinition[dict[str, Any], Any, Any]("books", dict), executor
-        )
+        table = TableDefinition[dict[str, Any], Any, Any]("books", dict)
+        legacy = TypedInsertBuilder(table, executor)
 
-        legacy.insert(Insert(title="x")).execute()
-        legacy.insert([Insert(title="y", published_on=date(2020, 1, 2))]).execute()
+        legacy.values(Insert(title="x")).execute()
+        legacy.values([Insert(title="y", published_on=date(2020, 1, 2))]).execute()
 
         assert executor.requests[0].payload == {"title": "x", "published_on": None}
         assert executor.requests[1].payload == [
@@ -444,14 +605,15 @@ class TestWrites:
 
     def test_insert_sends_bytes_as_hex_for_bytea(self) -> None:
         _, executor = books(TableResult())
-        legacy = TypedQueryBuilder(
-            TableDefinition[dict[str, Any], Any, Any]("books", dict), executor
-        )
+        table = TableDefinition[dict[str, Any], Any, Any]("books", dict)
+        legacy = TypedInsertBuilder(table, executor)
 
-        legacy.insert({"cover": b"\x00\xff"}).execute()
-        legacy.insert(row for row in [{"cover": bytearray(b"ab")}]).execute()
-        legacy.update({"cover": memoryview(b"ab")}).all().execute()
-        legacy.insert(Cover(data=b"\x00\xff")).execute()
+        legacy.values({"cover": b"\x00\xff"}).execute()
+        legacy.values(row for row in [{"cover": bytearray(b"ab")}]).execute()
+        TypedUpdateBuilder(table, executor).values(
+            {"cover": memoryview(b"ab")}
+        ).all().execute()
+        legacy.values(Cover(data=b"\x00\xff")).execute()
 
         assert executor.requests[0].payload == {"cover": "\\x00ff"}
         assert executor.requests[1].payload == [{"cover": "\\x6162"}]
@@ -462,10 +624,10 @@ class TestWrites:
         "rows", ["title", 7, [1], [{"title": "x"}, "y"], object(), [object()]]
     )
     def test_insert_rejects_what_is_not_a_row(self, rows: Any) -> None:
-        builder, _ = untyped_books()
+        insert, _ = untyped_books()
 
         with pytest.raises(TypeError, match="insert\\(\\) takes a row"):
-            builder.insert(rows)
+            insert.values(rows)
 
     @pytest.mark.parametrize(
         ("rows", "location"),
@@ -486,7 +648,7 @@ class TestWrites:
         builder, executor = books()
 
         with pytest.raises(ValidationError) as raised:
-            builder.insert(rows)
+            builder.insert(Books).values(rows)
 
         assert raised.value.errors()[0]["loc"] == location
         assert executor.requests == []
@@ -496,12 +658,14 @@ class TestWrites:
         rows: Any = [{"title": "x"}, {"title": 1}]
 
         with pytest.raises(ValidationError, match="title"):
-            builder.upsert(rows)
+            builder.insert(Books).values(rows).on_conflict_do_update()
 
     def test_insert_keeps_left_out_columns_out_and_sends_none_as_null(self) -> None:
         builder, executor = books(TableResult())
 
-        builder.insert([{"title": "x", "isbn": None}, {"title": "y"}]).execute()
+        builder.insert(Books).values(
+            [{"title": "x", "isbn": None}, {"title": "y"}]
+        ).execute()
 
         assert executor.only_request.payload == [
             {"title": "x", "isbn": None},
@@ -511,11 +675,11 @@ class TestWrites:
     def test_insert_leaves_the_unset_fields_of_a_model_type_out(self) -> None:
         executor = Recording(TableResult())
         table = TableDefinition("books", BooksRow, insert_type=Insert)
-        builder = TypedQueryBuilder(table, executor)
+        builder = TypedInsertBuilder(table, executor)
         mapping: Any = {"title": "x"}
 
-        builder.insert(mapping).execute()
-        builder.insert(Insert(title="y", published_on=None)).execute()
+        builder.values(mapping).execute()
+        builder.values(Insert(title="y", published_on=None)).execute()
 
         assert [request.payload for request in executor.requests] == [
             {"title": "x"},
@@ -524,13 +688,15 @@ class TestWrites:
 
     def test_writes_send_an_aliased_key_under_its_column_name(self) -> None:
         executor = Recording(TableResult())
-        tickets = TypedQueryBuilder(Tickets.__table__, executor)
+        tickets = TypedInsertBuilder(Tickets.__table__, executor)
 
-        tickets.insert({"victory_road": "x", "day": date(2020, 1, 2)}).execute()
+        tickets.values({"victory_road": "x", "day": date(2020, 1, 2)}).execute()
         by_column_name: Any = [{"victory road": "y"}]
-        tickets.insert(by_column_name).execute()
-        tickets.upsert({"victory_road": "z"}).execute()
-        tickets.update({"victory_road": "w"}).all().execute()
+        tickets.values(by_column_name).execute()
+        tickets.values({"victory_road": "z"}).on_conflict_do_update().execute()
+        TypedUpdateBuilder(Tickets.__table__, executor).values(
+            {"victory_road": "w"}
+        ).all().execute()
 
         assert [request.payload for request in executor.requests] == [
             {"victory road": "x", "day": "2020-01-02"},
@@ -539,20 +705,22 @@ class TestWrites:
             {"victory road": "w"},
         ]
 
-    def test_insert_returns_the_rows_with_select(self) -> None:
+    def test_insert_returns_the_rows_with_returning(self) -> None:
         builder, executor = books()
 
-        rows = builder.insert({"title": "x"}).select().execute()
+        rows = builder.insert(Books).values({"title": "x"}).returning().execute()
 
         assert executor.only_request == request(
             TableOperation.INSERT, payload={"title": "x"}, returning=True
         )
         assert rows == [BooksRow.model_validate(DUNE), BooksRow.model_validate(EMMA)]
 
-    def test_insert_returns_some_columns_with_select_only(self) -> None:
+    def test_insert_returns_some_columns_as_tuples(self) -> None:
         builder, executor = books(TableResult(data=[{"id": 9}]))
 
-        rows = builder.insert({"title": "x"}).select_only([Books.id]).execute()
+        rows = (
+            builder.insert(Books).values({"title": "x"}).returning(Books.id).execute()
+        )
 
         assert executor.only_request == request(
             TableOperation.INSERT,
@@ -560,25 +728,30 @@ class TestWrites:
             returning=True,
             columns=(Books.id,),
         )
-        assert rows[0][Books.id] == 9
+        assert rows == [(9,)]
 
-    def test_insert_returns_one_row_with_select_and_single(self) -> None:
+    def test_insert_returns_one_row_with_returning_and_single(self) -> None:
         builder, executor = books(TableResult(data=DUNE))
 
-        row = builder.insert({"title": "x"}).select().single().dry_run().execute()
+        row = (
+            builder.insert(Books)
+            .values({"title": "x"})
+            .returning()
+            .single()
+            .dry_run()
+            .execute()
+        )
 
         assert executor.only_request.shape is ResultShape.SINGLE
         assert executor.only_request.dry_run is True
         assert row == BooksRow.model_validate(DUNE)
 
-    def test_upsert(self) -> None:
+    def test_on_conflict_do_update_upserts(self) -> None:
         builder, executor = books(TableResult())
 
-        builder.upsert({"title": "x"}).execute()
-        builder.upsert(
-            [{"title": "x"}],
-            on_conflict=[Books.isbn, Books.title],
-            ignore_duplicates=True,
+        builder.insert(Books).values({"title": "x"}).on_conflict_do_update().execute()
+        builder.insert(Books).values([{"title": "x"}]).on_conflict_do_update(
+            Books.isbn, Books.title
         ).execute()
 
         assert executor.requests[0] == request(
@@ -589,18 +762,89 @@ class TestWrites:
             payload=[{"title": "x"}],
             shape=ResultShape.NONE,
             on_conflict=(Books.isbn, Books.title),
+        )
+
+    def test_on_conflict_do_nothing_skips_duplicates(self) -> None:
+        builder, executor = books(TableResult())
+
+        builder.insert(Books).values({"title": "x"}).on_conflict_do_nothing().execute()
+        builder.insert(Books).values({"title": "x"}).on_conflict_do_nothing(
+            Books.isbn
+        ).execute()
+
+        assert executor.requests[0] == request(
+            TableOperation.UPSERT,
+            payload={"title": "x"},
+            shape=ResultShape.NONE,
+            ignore_duplicates=True,
+        )
+        assert executor.requests[1] == request(
+            TableOperation.UPSERT,
+            payload={"title": "x"},
+            shape=ResultShape.NONE,
+            on_conflict=(Books.isbn,),
             ignore_duplicates=True,
         )
 
-    def test_upsert_needs_a_column_to_conflict_on(self) -> None:
-        builder, _ = books()
+    def test_an_upsert_keeps_what_was_set_before_it_and_returns_rows(self) -> None:
+        builder, executor = books(TableResult(data=[{"id": 1, "title": "x"}]))
+        values = builder.insert(Books).values({"title": "x"})
 
-        with pytest.raises(ValueError, match="on_conflict needs at least one column"):
-            builder.upsert({"title": "x"}, on_conflict=[])
+        assert isinstance(values, TypedInsertValuesBuilder)
+        rows = (
+            values.dry_run()
+            .on_conflict_do_update(Books.id)
+            .returning(Books.id, Books.title)
+            .execute()
+        )
+
+        assert executor.only_request == request(
+            TableOperation.UPSERT,
+            payload={"title": "x"},
+            on_conflict=(Books.id,),
+            dry_run=True,
+            returning=True,
+            columns=(Books.id, Books.title),
+        )
+        assert rows == [(1, "x")]
+
+    def test_returning_a_projection_decodes_into_it(self) -> None:
+        builder, executor = books(TableResult(data=[{"id": 1, "title": "x"}]))
+
+        cards = builder.delete(Books).where(Books.id == 1).returning(BookCard).execute()
+
+        assert executor.only_request == request(
+            TableOperation.DELETE,
+            filter=Books.id == 1,
+            returning=True,
+            columns=(Books.id, Books.title),
+        )
+        assert cards == [BookCard(id=1, title="x")]
+
+    def test_returning_rejects_a_projection_of_another_table(self) -> None:
+        builder, _ = books()
+        model: Any = AuthorName
+
+        with pytest.raises(TypeError, match="not of Authors"):
+            builder.delete(Books).all().returning(model)
+
+    def test_returning_rejects_a_column_of_another_table(self) -> None:
+        builder, _ = books()
+        column: Any = Authors.id
+
+        with pytest.raises(TypeError, match="not of Authors"):
+            builder.delete(Books).all().returning(Books.id, column)
+
+    def test_returning_rejects_what_is_no_entry(self) -> None:
+        builder, _ = books()
+        entry: Any = BooksRow
+
+        with pytest.raises(TypeError, match="takes a Table subclass"):
+            builder.delete(Books).all().returning(entry)
 
     def test_update_needs_where_or_all(self) -> None:
         builder, executor = books(TableResult())
-        mutation = builder.update({"title": "x"})
+        mutation = builder.update(Books).values({"title": "x"})
 
         assert isinstance(mutation, TypedMutationBuilder)
         assert not hasattr(mutation, "execute")
@@ -619,10 +863,10 @@ class TestWrites:
 
     @pytest.mark.parametrize("values", [[{"title": "x"}], object()])
     def test_update_rejects_what_is_not_a_row(self, values: Any) -> None:
-        builder, _ = untyped_books()
+        _, update = untyped_books()
 
         with pytest.raises(TypeError, match="update\\(\\) takes a mapping"):
-            builder.update(values)
+            update.values(values)
 
     @pytest.mark.parametrize(
         ("values", "location"),
@@ -639,25 +883,26 @@ class TestWrites:
         builder, _ = books()
 
         with pytest.raises(ValidationError) as raised:
-            builder.update(values)
+            builder.update(Books).values(values)
 
         assert raised.value.errors()[0]["loc"] == location
 
     def test_update_sends_none_as_null(self) -> None:
         builder, executor = books(TableResult())
 
-        builder.update({"isbn": None}).all().execute()
+        builder.update(Books).values({"isbn": None}).all().execute()
 
         assert executor.only_request.payload == {"isbn": None}
 
-    def test_update_returns_the_rows_with_select(self) -> None:
+    def test_update_returns_the_rows_with_returning(self) -> None:
         builder, executor = books()
 
         rows = (
-            builder.update({"title": "x"})
+            builder.update(Books)
+            .values({"title": "x"})
             .where(Books.id.eq(1))
             .max_affected(1)
-            .select()
+            .returning()
             .execute()
         )
 
@@ -673,8 +918,8 @@ class TestWrites:
     def test_delete_needs_where_or_all(self) -> None:
         builder, executor = books(TableResult())
 
-        assert builder.delete().where(Books.id.eq(1)).execute() is None
-        assert builder.delete().all().max_affected(10).execute() is None
+        assert builder.delete(Books).where(Books.id.eq(1)).execute() is None
+        assert builder.delete(Books).all().max_affected(10).execute() is None
 
         assert executor.requests[0] == request(
             TableOperation.DELETE, shape=ResultShape.NONE, filter=Books.id.eq(1)
@@ -686,7 +931,7 @@ class TestWrites:
     def test_delete_counts_the_rows_it_affected(self) -> None:
         builder, executor = books(TableResult(count=4))
 
-        response = builder.delete().all().count().execute()
+        response = builder.delete(Books).all().count().execute()
 
         assert executor.only_request.count is CountMethod.exact
         assert response == CountedResponse(None, 4)
@@ -695,7 +940,7 @@ class TestWrites:
 class TestValue:
     def test_every_step_returns_a_new_builder(self) -> None:
         builder, _ = books()
-        query = builder.select()
+        query = builder.select(Books)
 
         filtered = query.where(Books.id.eq(1))
         ordered = filtered.order(Books.id)
@@ -708,24 +953,25 @@ class TestValue:
         assert isinstance(ordered, TypedFilterBuilder)
         assert isinstance(query.single(), TypedTransformBuilder)
         assert isinstance(query.head(), TypedBuilder)
-        assert isinstance(builder.count(), TypedCountBuilder)
+        assert isinstance(query.count(), TypedCountedBuilder)
+        assert isinstance(query.count().head(), TypedBuilder)
 
     def test_builders_are_immutable(self) -> None:
         builder, _ = books()
-        query = builder.select()
+        query = builder.select(Books)
 
         with pytest.raises(FrozenInstanceError):
             query.request = query.request  # pyrefly: ignore[read-only]
         with pytest.raises(FrozenInstanceError):
-            builder.table = Books.__table__  # pyrefly: ignore[read-only]
+            builder.insert(Books).table = Books.__table__  # pyrefly: ignore[read-only]
 
     def test_builders_with_the_same_request_are_equal(self) -> None:
         builder, _ = books()
 
-        assert builder.select().where(Books.id.eq(1)) == builder.select().where(
-            Books.id.eq(1)
-        )
-        assert builder.select() != builder.select().where(Books.id.eq(1))
+        assert builder.select(Books).where(Books.id.eq(1)) == builder.select(
+            Books
+        ).where(Books.id.eq(1))
+        assert builder.select(Books) != builder.select(Books).where(Books.id.eq(1))
 
 
 @dataclass
@@ -742,13 +988,13 @@ class TestExecute:
     def test_a_sync_executor_resolves_at_once(self) -> None:
         builder, _ = books()
 
-        assert isinstance(builder.select().execute(), list)
+        assert isinstance(builder.select(Books).execute(), list)
 
     async def test_an_async_executor_resolves_when_awaited(self) -> None:
-        executor = AsyncRecording(ROWS)
-        builder = TypedQueryBuilder(Books.__table__, executor)
+        builder = AsyncRecordingClient(ROWS)
+        executor = builder.recording
 
-        pending = builder.select().where(Books.id.eq(1)).execute()
+        pending = builder.select(Books).where(Books.id.eq(1)).execute()
 
         assert isinstance(pending, Awaitable)
         assert await pending == [
@@ -770,7 +1016,7 @@ class TestExecute:
             ),
         )
 
-        rows = client.table(Books).select().where(Books.id.eq(1)).execute()
+        rows = client.select(Books).where(Books.id.eq(1)).execute()
 
         (sent,) = transport.seen
         assert sent.url.path == "/rest/v1/books"
@@ -792,7 +1038,7 @@ class TestExecute:
             ),
         )
 
-        row = await client.table(Books).select().single().execute()
+        row = await client.select(Books).single().execute()
 
         (sent,) = transport.seen
         assert sent.headers["Accept"] == "application/vnd.pgrst.object+json"

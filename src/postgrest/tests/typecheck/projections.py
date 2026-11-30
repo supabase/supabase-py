@@ -17,6 +17,7 @@ from supabase_utils.http.adapters.httpx import AsyncHttpxSession, HttpxSession
 from postgrest import (
     AsyncPostgrestClient,
     Column,
+    Projection,
     SyncPostgrestClient,
     Table,
     ToOneRelation,
@@ -50,10 +51,18 @@ class AuthorName(BaseModel):
     name: str
 
 
-class BookCard(BaseModel):
+class BookCard(Projection[Books]):
     id: int
     title: str
     author: AuthorName
+
+
+class AuthorCard(Projection[Authors]):
+    name: str
+
+
+class Untabled(BaseModel):
+    id: int
 
 
 class NotAModel:
@@ -66,24 +75,31 @@ sync_client = SyncPostgrestClient(
 async_client = AsyncPostgrestClient(
     "https://example.com", http_session=AsyncHttpxSession(client=AsyncClient())
 )
-books = sync_client.table(Books)
-
-assert_type(books.select_as(BookCard).execute(), list[BookCard])
-assert_type(books.select_as(BookCard).single().execute(), BookCard)
-assert_type(books.select_as(BookCard).maybe_single().execute(), BookCard | None)
+assert_type(sync_client.select(BookCard).execute(), list[BookCard])
+assert_type(sync_client.select(BookCard).single().execute(), BookCard)
+assert_type(sync_client.select(BookCard).maybe_single().execute(), BookCard | None)
 assert_type(
-    books.select_as(BookCard).where(Books.id.eq(1)).order(Books.title).execute(),
+    sync_client.select(BookCard).where(Books.id == 1).order(Books.title).execute(),
     list[BookCard],
 )
 assert_type(
-    books.insert({"title": "Dune"}).select_as(BookCard).single().execute(), BookCard
+    sync_client.insert(Books)
+    .values({"title": "Dune"})
+    .returning(BookCard)
+    .single()
+    .execute(),
+    BookCard,
 )
 assert_type(
-    async_client.table(Books).select_as(BookCard).execute(),
+    async_client.select(BookCard).execute(),
     Awaitable[list[BookCard]],
 )
-for card in books.select_as(BookCard).execute():
+assert_type(sync_client.select(BookCard).count().head().execute(), int)
+for card in sync_client.select(BookCard).execute():
     assert_type(card.author.name, str)
 
-books.select_as(NotAModel)  # error:
-books.select_as(BookCard).where(Authors.name.eq("Frank"))  # error:
+sync_client.select(NotAModel)  # error:
+sync_client.select(Untabled)  # error:
+sync_client.select(BookCard, Books.id)  # error:
+sync_client.select(BookCard).where(Authors.name.eq("Frank"))  # error:
+sync_client.insert(Books).values({"title": "Dune"}).returning(AuthorCard)  # error:

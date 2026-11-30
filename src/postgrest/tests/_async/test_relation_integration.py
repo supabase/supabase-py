@@ -3,7 +3,7 @@ from datetime import date
 import pytest
 from pydantic import BaseModel
 
-from postgrest import AsyncPostgrestClient
+from postgrest import AsyncPostgrestClient, Projection
 from tests.typed_schema import Authors, AuthorsRow, Novels
 
 
@@ -11,15 +11,14 @@ async def test_a_to_one_embed_reads_as_a_nested_row(
     postgrest_client: AsyncPostgrestClient,
 ) -> None:
     rows = (
-        await postgrest_client.table(Novels)
-        .select_only(
-            [Novels.title, Novels.author.select([Authors.name, Authors.born_on])]
+        await postgrest_client.select(
+            Novels.title, Novels.author.select([Authors.name, Authors.born_on])
         )
         .order(Novels.id)
         .execute()
     )
 
-    authors = [row[Novels.author] for row in rows]
+    authors = [author for _, author in rows]
     assert [None if author is None else author[Authors.name] for author in authors] == [
         "Frank Herbert",
         "Frank Herbert",
@@ -35,35 +34,32 @@ async def test_a_to_many_embed_reads_as_a_list(
     postgrest_client: AsyncPostgrestClient,
 ) -> None:
     rows = (
-        await postgrest_client.table(Authors)
-        .select_only(
-            [Authors.id, Authors.novels.select([Novels.title]), Authors.novels.count()]
+        await postgrest_client.select(
+            Authors.id, Authors.novels.select([Novels.title]), Authors.novels.count()
         )
         .order(Authors.id)
         .embedded(Authors.novels, lambda novels: novels.order(Novels.title.desc()))
         .execute()
     )
 
-    assert [[novel[Novels.title] for novel in row[Authors.novels]] for row in rows] == [
+    assert [[novel[Novels.title] for novel in novels] for _, novels, _ in rows] == [
         ["Dune Messiah", "Dune"],
         ["Neuromancer"],
         [],
     ]
-    assert [row[Authors.novels.count()] for row in rows] == [2, 1, 0]
+    assert [count for _, _, count in rows] == [2, 1, 0]
 
 
 async def test_an_embed_of_every_column_converts_into_the_row(
     postgrest_client: AsyncPostgrestClient,
 ) -> None:
-    row = (
-        await postgrest_client.table(Novels)
-        .select_only([Novels.title, Novels.author.select()])
-        .where(Novels.id.eq(3))
+    _, author = (
+        await postgrest_client.select(Novels.title, Novels.author.select())
+        .where(Novels.id == 3)
         .single()
         .execute()
     )
 
-    author = row[Novels.author]
     assert author is not None
     assert author.to_row() == AuthorsRow(
         id=2, name="William Gibson", born_on=date(1948, 3, 17)
@@ -74,8 +70,7 @@ async def test_a_scope_filters_and_windows_the_embedded_rows(
     postgrest_client: AsyncPostgrestClient,
 ) -> None:
     rows = (
-        await postgrest_client.table(Authors)
-        .select_only([Authors.id, Authors.novels.select([Novels.title])])
+        await postgrest_client.select(Authors.id, Authors.novels.select([Novels.title]))
         .order(Authors.id)
         .embedded(
             Authors.novels,
@@ -86,7 +81,7 @@ async def test_a_scope_filters_and_windows_the_embedded_rows(
         .execute()
     )
 
-    assert [[novel[Novels.title] for novel in row[Authors.novels]] for row in rows] == [
+    assert [[novel[Novels.title] for novel in novels] for _, novels in rows] == [
         ["Dune Messiah"],
         [],
         [],
@@ -97,29 +92,25 @@ async def test_requiring_drops_the_rows_without_a_match(
     postgrest_client: AsyncPostgrestClient,
 ) -> None:
     rows = (
-        await postgrest_client.table(Authors)
-        .select_only([Authors.name, Authors.novels.select([Novels.title])])
+        await postgrest_client.select(
+            Authors.name, Authors.novels.select([Novels.title])
+        )
         .requiring(
             Authors.novels, lambda novels: novels.where(Novels.title.eq("Neuromancer"))
         )
         .execute()
     )
 
-    assert [row[Authors.name] for row in rows] == ["William Gibson"]
+    assert [name for name, _ in rows] == ["William Gibson"]
 
 
 async def test_nested_embeds_and_scopes(
     postgrest_client: AsyncPostgrestClient,
 ) -> None:
     rows = (
-        await postgrest_client.table(Authors)
-        .select_only(
-            [
-                Authors.id,
-                Authors.novels.select(
-                    [Novels.title, Novels.author.select([Authors.name])]
-                ),
-            ]
+        await postgrest_client.select(
+            Authors.id,
+            Authors.novels.select([Novels.title, Novels.author.select([Authors.name])]),
         )
         .where(Authors.id.eq(1))
         .embedded(
@@ -131,7 +122,7 @@ async def test_nested_embeds_and_scopes(
         .execute()
     )
 
-    ((novel,),) = [row[Authors.novels] for row in rows]
+    ((novel,),) = [novels for _, novels in rows]
     assert novel[Novels.title] == "Dune Messiah"
     author = novel[Novels.author]
     assert author is not None
@@ -141,38 +132,34 @@ async def test_nested_embeds_and_scopes(
 async def test_is_null_filters_on_the_absence_of_an_embedded_row(
     postgrest_client: AsyncPostgrestClient,
 ) -> None:
-    novels = postgrest_client.table(Novels)
     without = (
-        await novels.select_only([Novels.title, Novels.author.select([Authors.id])])
+        await postgrest_client.select(Novels.title, Novels.author.select([Authors.id]))
         .where(Novels.author.is_null() | Novels.id.eq(3))
         .order(Novels.id)
         .execute()
     )
     authors = (
-        await postgrest_client.table(Authors)
-        .select_only([Authors.name, Authors.novels.select([Novels.id])])
+        await postgrest_client.select(Authors.name, Authors.novels.select([Novels.id]))
         .where(Authors.novels.is_null())
         .execute()
     )
 
-    assert [row[Novels.title] for row in without] == ["Neuromancer", "Anonymous"]
-    assert [row[Authors.name] for row in authors] == ["Nobody"]
+    assert [title for title, _ in without] == ["Neuromancer", "Anonymous"]
+    assert [name for name, _ in authors] == ["Nobody"]
 
 
 async def test_a_returning_write_embeds(
     postgrest_client: AsyncPostgrestClient,
 ) -> None:
     rows = (
-        await postgrest_client.table(Novels)
-        .delete()
-        .where(Novels.id.eq(1))
-        .select_only([Novels.title, Novels.author.select([Authors.name])])
+        await postgrest_client.delete(Novels)
+        .where(Novels.id == 1)
+        .returning(Novels.title, Novels.author.select([Authors.name]))
         .dry_run()
         .execute()
     )
 
-    (row,) = rows
-    author = row[Novels.author]
+    ((_, author),) = rows
     assert author is not None
     assert author[Authors.name] == "Frank Herbert"
 
@@ -180,10 +167,8 @@ async def test_a_returning_write_embeds(
 async def test_a_relation_filter_on_a_delete_is_rejected(
     postgrest_client: AsyncPostgrestClient,
 ) -> None:
-    delete = (
-        postgrest_client.table(Novels)
-        .delete()
-        .where(Novels.id.eq(1) & Novels.author.is_null())
+    delete = postgrest_client.delete(Novels).where(
+        Novels.id.eq(1) & Novels.author.is_null()
     )
 
     with pytest.raises(ValueError, match="applies to a read only"):
@@ -195,13 +180,13 @@ class AuthorCard(BaseModel):
     born_on: date | None
 
 
-class NovelCard(BaseModel):
+class NovelCard(Projection[Novels]):
     id: int
     title: str
     author: AuthorCard | None
 
 
-class AuthorWithNovels(BaseModel):
+class AuthorWithNovels(Projection[Authors]):
     name: str
     novels: list[NovelCard]
 
@@ -210,8 +195,7 @@ async def test_a_projection_decodes_into_a_nested_model(
     postgrest_client: AsyncPostgrestClient,
 ) -> None:
     card = (
-        await postgrest_client.table(Novels)
-        .select_as(NovelCard)
+        await postgrest_client.select(NovelCard)
         .where(Novels.id.eq(1))
         .single()
         .execute()
@@ -232,8 +216,7 @@ async def test_a_projection_embeds_through_a_to_many_relation(
     postgrest_client: AsyncPostgrestClient,
 ) -> None:
     authors = (
-        await postgrest_client.table(Authors)
-        .select_as(AuthorWithNovels)
+        await postgrest_client.select(AuthorWithNovels)
         .order(Authors.id)
         .embedded(Authors.novels, lambda novels: novels.order(Novels.id))
         .execute()

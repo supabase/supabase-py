@@ -470,7 +470,7 @@ class LegacyViewUpdate(TypedDict, total=False):
 
 
 class OtherItems(Table[OtherItemsRow, OtherItemsInsert, OtherItemsUpdate]):
-    """The `other.items` table, which `client.table(OtherItems)` queries, with its
+    """The `other.items` table, which `client.select(OtherItems)` reads, with its
     columns and relations.
     """
 
@@ -481,7 +481,7 @@ class OtherItems(Table[OtherItemsRow, OtherItemsInsert, OtherItemsUpdate]):
 
 
 class Class(Table[ClassRow, ClassInsert, ClassUpdate]):
-    """The `class` table, which `client.table(Class)` queries, with its columns and
+    """The `class` table, which `client.select(Class)` reads, with its columns and
     relations.
     """
 
@@ -524,7 +524,7 @@ class Class(Table[ClassRow, ClassInsert, ClassUpdate]):
 
 
 class DocumentTags(Table[DocumentTagsRow, DocumentTagsInsert, DocumentTagsUpdate]):
-    """The `document_tags` table, which `client.table(DocumentTags)` queries, with its
+    """The `document_tags` table, which `client.select(DocumentTags)` reads, with its
     columns and relations.
     """
 
@@ -547,7 +547,7 @@ class DocumentTags(Table[DocumentTagsRow, DocumentTagsInsert, DocumentTagsUpdate
 
 
 class Documents(Table[DocumentsRow, DocumentsInsert, DocumentsUpdate]):
-    """The `documents` table, which `client.table(Documents)` queries, with its columns
+    """The `documents` table, which `client.select(Documents)` reads, with its columns
     and relations.
     """
 
@@ -587,7 +587,7 @@ class Documents(Table[DocumentsRow, DocumentsInsert, DocumentsUpdate]):
 
 
 class Friendships(Table[FriendshipsRow, FriendshipsInsert, FriendshipsUpdate]):
-    """The `friendships` table, which `client.table(Friendships)` queries, with its
+    """The `friendships` table, which `client.select(Friendships)` reads, with its
     columns and relations.
     """
 
@@ -614,7 +614,7 @@ class Friendships(Table[FriendshipsRow, FriendshipsInsert, FriendshipsUpdate]):
 
 
 class Functions(Table[FunctionsRow, FunctionsInsert, FunctionsUpdate]):
-    """The `functions` table, which `client.table(Functions)` queries, with its columns
+    """The `functions` table, which `client.select(Functions)` reads, with its columns
     and relations.
     """
 
@@ -624,7 +624,7 @@ class Functions(Table[FunctionsRow, FunctionsInsert, FunctionsUpdate]):
 
 
 class People(Table[PeopleRow, PeopleInsert, PeopleUpdate]):
-    """The `people` table, which `client.table(People)` queries, with its columns and
+    """The `people` table, which `client.select(People)` reads, with its columns and
     relations.
     """
 
@@ -671,7 +671,7 @@ class People(Table[PeopleRow, PeopleInsert, PeopleUpdate]):
 
 
 class Table_(Table[TableRow, TableInsert, TableUpdate]):
-    """The `table` table, which `client.table(Table_)` queries, with its columns and
+    """The `table` table, which `client.select(Table_)` reads, with its columns and
     relations.
     """
 
@@ -681,7 +681,7 @@ class Table_(Table[TableRow, TableInsert, TableUpdate]):
 
 
 class None_(Table[NoneRow, NoneInsert, NoneUpdate]):
-    """The `none` table, which `client.table(None_)` queries, with its columns and
+    """The `none` table, which `client.select(None_)` reads, with its columns and
     relations.
     """
 
@@ -691,7 +691,7 @@ class None_(Table[NoneRow, NoneInsert, NoneUpdate]):
 
 
 class Tags(Table[TagsRow, TagsInsert, TagsUpdate]):
-    """The `tags` table, which `client.table(Tags)` queries, with its columns and
+    """The `tags` table, which `client.select(Tags)` reads, with its columns and
     relations.
     """
 
@@ -711,7 +711,7 @@ class Tags(Table[TagsRow, TagsInsert, TagsUpdate]):
 
 
 class ReadOnlyRemote(Table[ReadOnlyRemoteRow, Never, Never]):
-    """The `read_only_remote` table, which `client.table(ReadOnlyRemote)` queries, with
+    """The `read_only_remote` table, which `client.select(ReadOnlyRemote)` reads, with
     its columns and relations.
     """
 
@@ -721,7 +721,7 @@ class ReadOnlyRemote(Table[ReadOnlyRemoteRow, Never, Never]):
 
 
 class Remote(Table[RemoteRow, RemoteInsert, RemoteUpdate]):
-    """The `remote` table, which `client.table(Remote)` queries, with its columns and
+    """The `remote` table, which `client.select(Remote)` reads, with its columns and
     relations.
     """
 
@@ -731,8 +731,8 @@ class Remote(Table[RemoteRow, RemoteInsert, RemoteUpdate]):
 
 
 class LegacyView(Table[LegacyViewRow, LegacyViewInsert, LegacyViewUpdate]):
-    """The `legacy_view` view, which `client.table(LegacyView)` queries, with its
-    columns and relations.
+    """The `legacy_view` view, which `client.select(LegacyView)` reads, with its columns
+    and relations.
     """
 
     __tablename__ = "legacy_view"

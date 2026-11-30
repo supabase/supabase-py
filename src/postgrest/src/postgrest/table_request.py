@@ -233,7 +233,7 @@ class TableRequest:
 
     returning: bool = False
     """Whether a write returns the rows it affected, which a trailing
-    `select()` asks for. Without it the result holds no data. A function
+    `returning()` asks for. Without it the result holds no data. A function
     call returns its rows whatever this says."""
 
     max_affected: int | None = None

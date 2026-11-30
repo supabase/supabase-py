@@ -158,7 +158,7 @@ def _field_entry(
         case _:
             problems.append(
                 f"{path} is read through an AliasPath or AliasChoices, which "
-                "select_as() cannot select"
+                "a Projection cannot select"
             )
             return None
     key = source if by_alias else name

@@ -264,14 +264,14 @@ data = supabase.table("countries").delete().all().execute()
 
 ### Typed queries
 
-`table()` and `rpc()` also take a `Table` subclass and a `FunctionCall`, which describe a table and a database function with their Python types. Filters are then checked by the type checker, and rows decode into the row model:
+A `Table` subclass describes a table with its Python types, and `select()`, `insert()`, `update()` and `delete()` build typed queries from it. `rpc()` takes a `FunctionCall`, which does the same for a database function. Filters are then checked by the type checker, and rows decode into the row model, a `Projection` or a tuple of the selected columns:
 
 ```python
 from typing import NotRequired, TypedDict
 
 from pydantic import BaseModel
 
-from supabase import Column, FunctionCall, Table
+from supabase import Column, FunctionCall, Projection, Table
 
 
 class CountriesRow(BaseModel):
@@ -297,14 +297,35 @@ class Countries(Table[CountriesRow, CountriesInsert, CountriesUpdate]):
     population = Column[CountriesRow, int]("population")
 
 
+class CountryName(Projection[Countries]):
+    name: str
+
+
 large: list[CountriesRow] = (
-    supabase.table(Countries)
-    .select()
+    supabase.select(Countries)
     .where(Countries.population >= 100_000_000)
     .order(Countries.name)
     .execute()
 )
-supabase.table(Countries).insert({"name": "Germany"}).execute()
+names: list[CountryName] = supabase.select(CountryName).execute()
+for country_id, name in supabase.select(Countries.id, Countries.name).execute():
+    print(country_id, name)
+total: int = supabase.select(Countries).count().head().execute()
+
+supabase.insert(Countries).values({"name": "Germany"}).execute()
+(
+    supabase.insert(Countries)
+    .values({"name": "Germany", "population": 84_000_000})
+    .on_conflict_do_update(Countries.name)
+    .execute()
+)
+(
+    supabase.update(Countries)
+    .values({"population": 84_500_000})
+    .where(Countries.name == "Germany")
+    .execute()
+)
+supabase.delete(Countries).where(Countries.name == "Germany").execute()
 
 search = FunctionCall.rows("search_countries", CountriesRow, arguments={"query": "land"})
 found: list[CountriesRow] = supabase.rpc(search).limit(10).execute()
@@ -336,7 +357,7 @@ async def main() -> None:
         os.environ["SUPABASE_URL"], os.environ["SUPABASE_KEY"]
     ) as client:
         country: CountriesRow = (
-            await client.table(Countries).select().where(Countries.id == 1).single().execute()
+            await client.select(Countries).where(Countries.id == 1).single().execute()
         )
         print(country.name)
 

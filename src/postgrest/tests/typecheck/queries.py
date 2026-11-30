@@ -1,4 +1,4 @@
-"""The typed query builder as the type checkers see it.
+"""The typed queries as the type checkers see them.
 
 `test_typecheck.py` runs mypy, pyright and pyrefly on this file and asserts
 that each reports an error on every line marked `# error:` and on no other
@@ -31,7 +31,9 @@ from postgrest import (
     SyncPostgrestClient,
     Table,
     TableExecutor,
-    TypedQueryBuilder,
+    TypedFilterBuilder,
+    TypedInsertBuilder,
+    TypedUpdateBuilder,
 )
 from postgrest.request_builder import RequestBuilder
 
@@ -90,16 +92,25 @@ async_client = AsyncPostgrestClient(
     "https://example.com", http_session=AsyncHttpxSession(client=AsyncClient())
 )
 
-books = sync_client.table(Books)
-assert_type(books, TypedQueryBuilder[TableExecutor, BooksRow, BooksInsert, BooksUpdate])
+assert_type(
+    sync_client.select(Books),
+    TypedFilterBuilder[TableExecutor, BooksRow, list[BooksRow]],
+)
+assert_type(
+    sync_client.insert(Books), TypedInsertBuilder[TableExecutor, BooksRow, BooksInsert]
+)
+assert_type(
+    sync_client.update(Books), TypedUpdateBuilder[TableExecutor, BooksRow, BooksUpdate]
+)
 assert_type(sync_client.table("books"), RequestBuilder[SyncHttpIO])
 assert_type(async_client.table("books"), RequestBuilder[AsyncHttpIO])
+sync_client.table(Books)  # error:
 
-assert_type(books.select().execute(), list[BooksRow])
+assert_type(sync_client.select(Books).execute(), list[BooksRow])
 assert_type(
-    books.select()
-    .where(Books.id.gt(1) & ~Books.published_on.is_null())
-    .where(Books.full_title.eq("x"))
+    sync_client.select(Books)
+    .where((Books.id > 1) & ~Books.published_on.is_null())
+    .where(Books.full_title == "x")
     .order(Books.title.desc().nulls_last())
     .order(Books.id)
     .limit(10)
@@ -112,41 +123,94 @@ assert_type(
     .execute(),
     list[BooksRow],
 )
-books.select().where(Authors.id.eq(1))  # error:
-books.select().order(Authors.name)  # error:
-books.select().where(Books.id.eq("one"))  # error:
+sync_client.select(Books).where(Authors.id.eq(1))  # error:
+sync_client.select(Books).order(Authors.name)  # error:
+sync_client.select(Books).where(Books.id.eq("one"))  # error:
 
-assert_type(books.select().single().execute(), BooksRow)
-assert_type(books.select().maybe_single().execute(), BooksRow | None)
-assert_type(books.select().count().execute(), CountedResponse[list[BooksRow]])
-assert_type(books.select().count(CountMethod.planned).execute().count, int)
-assert_type(books.select().single().count().execute().data, BooksRow)
-assert_type(books.select().head().execute(), None)
-assert_type(books.select().csv().execute(), str)
-assert_type(books.select().csv().order(Books.id).execute(), str)
-assert_type(books.select().explain().execute(), str)
-assert_type(books.select().explain(analyze=True, format="text").execute(), str)
-assert_type(books.select().explain(format="json").execute(), JSON)
-assert_type(books.select().geojson().execute(), dict[str, JSON])
-assert_type(books.count().execute(), int)
-assert_type(books.count(CountMethod.estimated).where(Books.id.gt(1)).execute(), int)
-books.select().csv().where(Books.id.eq(1))  # error:
-books.select().single().single()  # error:
-books.count().order(Books.id)  # error:
+assert_type(sync_client.select(Books).single().execute(), BooksRow)
+assert_type(sync_client.select(Books).maybe_single().execute(), BooksRow | None)
+assert_type(
+    sync_client.select(Books).count().execute(), CountedResponse[list[BooksRow]]
+)
+assert_type(sync_client.select(Books).count(CountMethod.planned).execute().count, int)
+assert_type(sync_client.select(Books).single().count().execute().data, BooksRow)
+assert_type(sync_client.select(Books).count().head().execute(), int)
+assert_type(
+    sync_client.select(Books)
+    .where(Books.id > 1)
+    .count(CountMethod.estimated)
+    .head()
+    .execute(),
+    int,
+)
+assert_type(sync_client.select(Books).head().execute(), None)
+assert_type(sync_client.select(Books).csv().execute(), str)
+assert_type(sync_client.select(Books).csv().order(Books.id).execute(), str)
+assert_type(sync_client.select(Books).explain().execute(), str)
+assert_type(
+    sync_client.select(Books).explain(analyze=True, format="text").execute(), str
+)
+assert_type(sync_client.select(Books).explain(format="json").execute(), JSON)
+assert_type(sync_client.select(Books).geojson().execute(), dict[str, JSON])
+sync_client.select(Books).csv().where(Books.id.eq(1))  # error:
+sync_client.select(Books).single().single()  # error:
+sync_client.select(Books).count().order(Books.id)  # error:
+sync_client.select(Books).count().head().head()  # error:
 
-partial = books.select_only([Books.id, Books.title, Books.published_on]).execute()
-assert_type(partial, list[PartialRow[BooksRow]])
-row = partial[0]
-assert_type(row[Books.id], int)
-assert_type(row[Books.title], str)
-assert_type(row[Books.published_on], date | None)
-assert_type(row[Books.full_title], str | None)
-assert_type(row[Books.next_publication], date | None)
+assert_type(sync_client.select(Books.id).execute(), list[tuple[int]])
+selected = sync_client.select(Books.id, Books.title, Books.published_on).execute()
+assert_type(selected, list[tuple[int, str, date | None]])
+assert_type(
+    sync_client.select(Books.full_title, Books.next_publication).execute(),
+    list[tuple[str | None, date | None]],
+)
+assert_type(
+    sync_client.select(Books.id, Books.title).where(Books.id > 1).single().execute(),
+    tuple[int, str],
+)
+assert_type(sync_client.select(Books.id, Column("legacy")).execute()[0][1], Any)
+for book_id, title in sync_client.select(Books.id, Books.title).execute():
+    assert_type(book_id, int)
+    assert_type(title, str)
+assert_type(
+    sync_client.select(
+        Books.id,
+        Books.title,
+        Books.published_on,
+        Books.rating,
+        Books.metadata,
+        Books.full_title,
+        Books.next_publication,
+        Books.id,
+        Books.title,
+        Books.rating,
+    ).execute()[0],
+    tuple[
+        int,
+        str,
+        date | None,
+        float,
+        JsonValue,
+        str | None,
+        date | None,
+        int,
+        str,
+        float,
+    ],
+)
 ComputedField[BooksRow, date]("next_publication", str)  # error:
-assert_type(row[Column("legacy")], Any)
-assert_type(row.to_row(), BooksRow)
-row[Authors.id]  # error:
-books.select_only([Books.id, Authors.name])  # error:
+sync_client.select(Books.id, Authors.name)  # error:
+sync_client.select(Books.id).where(Authors.id.eq(1))  # error:
+sync_client.select(BooksRow)  # error:
+
+partial = Books.__table__.decode_partial({"id": 1})
+assert_type(partial, PartialRow[BooksRow])
+assert_type(partial[Books.id], int)
+assert_type(partial[Books.published_on], date | None)
+assert_type(partial[Books.full_title], str | None)
+assert_type(partial[Column("legacy")], Any)
+assert_type(partial.to_row(), BooksRow)
+partial[Authors.id]  # error:
 
 name = Books.metadata.json_text("name")
 awards = Books.metadata.json_object("awards")
@@ -154,9 +218,9 @@ assert_type(name, JsonPath[BooksRow, str])
 assert_type(awards, JsonPath[BooksRow, JsonValue])
 assert_type(awards.json_text_at(0), JsonPath[BooksRow, str])
 assert_type(awards.json_object_at(0), JsonPath[BooksRow, JsonValue])
-books.select().where(name.eq("Ada") & awards.json_object_at(0).eq("Hugo"))
-books.select().where(~name.is_null()).order(name.desc())
-books.select().where(name.eq(1))  # error:
+sync_client.select(Books).where(name.eq("Ada") & awards.json_object_at(0).eq("Hugo"))
+sync_client.select(Books).where(~name.is_null()).order(name.desc())
+sync_client.select(Books).where(name.eq(1))  # error:
 name.json_text("deeper")  # error:
 Books.title.json_text("name")  # error:
 
@@ -173,73 +237,105 @@ Books.title.sum()  # error:
 Books.published_on.avg()  # error:
 Books.id.sum().eq(1)  # error:
 Books.id.cast("text", str).eq("1")  # error:
-books.select().order(Books.id.sum())  # error:
-books.select().order(Books.id.cast("text", str))  # error:
+sync_client.select(Books).order(Books.id.sum())  # error:
+sync_client.select(Books).order(Books.id.cast("text", str))  # error:
 
-derived = books.select_only(
-    [
+assert_type(
+    sync_client.select(
         Books.title,
         name,
         Books.id.sum(),
         Books.id.cast("text", str),
         DerivedExpression.count_all(),
-    ]
-).execute()[0]
-assert_type(derived[name], str | None)
-assert_type(derived[Books.id.sum()], int | None)
-assert_type(derived[Books.id.cast("text", str)], str | None)
-assert_type(derived[DerivedExpression.count_all()], int | None)
-derived[Authors.id.sum()]  # error:
-books.select_only([Books.id.sum(), Authors.id.sum()])  # error:
-
-assert_type(books.insert({"title": "x"}).execute(), None)
-assert_type(books.insert([{"title": "x"}, {"title": "y", "id": 2}]).execute(), None)
-assert_type(books.insert({"title": "x"}).select().execute(), list[BooksRow])
-assert_type(books.insert({"title": "x"}).select().single().execute(), BooksRow)
-assert_type(
-    books.insert({"title": "x"}).select_only([Books.id]).execute(),
-    list[PartialRow[BooksRow]],
-)
-assert_type(books.insert({"title": "x"}).count().execute(), CountedResponse[None])
-books.insert({"title": 1})  # error:
-books.insert({"name": "x"})  # error:
-books.insert({"title": "x"}).single()  # error:
-books.insert({"title": "x"}).where(Books.id.eq(1))  # error:
-books.insert({"title": "x"}).csv()  # error:
-books.insert({"title": "x"}).geojson()  # error:
-books.select().single().csv()  # error:
-
-assert_type(
-    books.upsert(
-        {"title": "x"},
-        on_conflict=[Books.title, Books.published_on],
-        ignore_duplicates=True,
     ).execute(),
-    None,
+    list[tuple[str, str | None, int | None, str | None, int | None]],
 )
-books.upsert({"title": "x"}, on_conflict=[Authors.id])  # error:
+assert_type(sync_client.select(Books.id.count()).single().execute(), tuple[int | None])
+sync_client.select(Books.id.sum(), Authors.id.sum())  # error:
 
-assert_type(books.update({"title": "x"}).where(Books.id.eq(1)).execute(), None)
-assert_type(books.update({"title": "x"}).all().select().execute(), list[BooksRow])
+assert_type(sync_client.insert(Books).values({"title": "x"}).execute(), None)
 assert_type(
-    books.update({"title": "x"}).where(Books.id.eq(1)).max_affected(1).execute(),
+    sync_client.insert(Books)
+    .values([{"title": "x"}, {"title": "y", "id": 2}])
+    .execute(),
     None,
 )
-books.update({"title": 1})  # error:
-books.update({"title": "x"}).execute()  # error:
-books.update({"title": "x"}).where(Authors.id.eq(1))  # error:
+assert_type(
+    sync_client.insert(Books).values({"title": "x"}).returning().execute(),
+    list[BooksRow],
+)
+assert_type(
+    sync_client.insert(Books).values({"title": "x"}).returning().single().execute(),
+    BooksRow,
+)
+assert_type(
+    sync_client.insert(Books).values({"title": "x"}).returning(Books.id).execute(),
+    list[tuple[int]],
+)
+assert_type(
+    sync_client.insert(Books).values({"title": "x"}).count().execute(),
+    CountedResponse[None],
+)
+sync_client.insert(Books).values({"title": 1})  # error:
+sync_client.insert(Books).values({"name": "x"})  # error:
+sync_client.insert(Books).execute()  # error:
+sync_client.insert(Books).values({"title": "x"}).single()  # error:
+sync_client.insert(Books).values({"title": "x"}).where(Books.id.eq(1))  # error:
+sync_client.insert(Books).values({"title": "x"}).csv()  # error:
+sync_client.insert(Books).values({"title": "x"}).geojson()  # error:
+sync_client.insert(Books).values({"title": "x"}).returning(Authors.id)  # error:
+sync_client.select(Books).single().csv()  # error:
 
-assert_type(books.delete().where(Books.id.eq(1)).execute(), None)
-assert_type(books.delete().all().select().execute(), list[BooksRow])
-books.delete().execute()  # error:
+assert_type(
+    sync_client.insert(Books)
+    .values({"title": "x"})
+    .on_conflict_do_update(Books.title, Books.published_on)
+    .execute(),
+    None,
+)
+assert_type(
+    sync_client.insert(Books)
+    .values({"title": "x"})
+    .on_conflict_do_nothing()
+    .returning(Books.id, Books.title)
+    .execute(),
+    list[tuple[int, str]],
+)
+pending = sync_client.insert(Books).values({"title": "x"})
+pending.on_conflict_do_update(Authors.id)  # error:
+pending.on_conflict_do_update(Books.full_title)  # error:
+pending.on_conflict_do_update().on_conflict_do_nothing()  # error:
 
-titles = sync_client.table(BookTitles)
-assert_type(titles.select().execute(), list[BookTitlesRow])
-titles.insert({"title": "x"})  # error:
-titles.upsert({"title": "x"})  # error:
-titles.update({"title": "x"})  # error:
-titles.delete().all()  # error:
-titles.delete().where(BookTitles.id.eq(1))  # error:
+assert_type(
+    sync_client.update(Books).values({"title": "x"}).where(Books.id == 1).execute(),
+    None,
+)
+assert_type(
+    sync_client.update(Books).values({"title": "x"}).all().returning().execute(),
+    list[BooksRow],
+)
+assert_type(
+    sync_client.update(Books)
+    .values({"title": "x"})
+    .where(Books.id == 1)
+    .max_affected(1)
+    .execute(),
+    None,
+)
+sync_client.update(Books).values({"title": 1})  # error:
+sync_client.update(Books).values({"title": "x"}).execute()  # error:
+sync_client.update(Books).values({"title": "x"}).where(Authors.id.eq(1))  # error:
+sync_client.update(Books).where(Books.id == 1)  # error:
+
+assert_type(sync_client.delete(Books).where(Books.id == 1).execute(), None)
+assert_type(sync_client.delete(Books).all().returning().execute(), list[BooksRow])
+sync_client.delete(Books).execute()  # error:
+
+assert_type(sync_client.select(BookTitles).execute(), list[BookTitlesRow])
+sync_client.insert(BookTitles).values({"title": "x"})  # error:
+sync_client.update(BookTitles).values({"title": "x"})  # error:
+sync_client.delete(BookTitles).all()  # error:
+sync_client.delete(BookTitles).where(BookTitles.id.eq(1))  # error:
 
 legacy = sync_client.table("books")
 insert_row: BooksInsert = {"title": "x", "published_on": date(2024, 5, 1)}
@@ -261,17 +357,28 @@ legacy.update([update_row])  # error:
 
 
 async def main() -> None:
-    async_books = async_client.table(Books)
     assert_type(
-        async_books,
-        TypedQueryBuilder[AsyncTableExecutor, BooksRow, BooksInsert, BooksUpdate],
+        async_client.select(Books),
+        TypedFilterBuilder[AsyncTableExecutor, BooksRow, list[BooksRow]],
     )
-    assert_type(await async_books.select().execute(), list[BooksRow])
-    assert_type(await async_books.select().single().execute(), BooksRow)
-    assert_type(await async_books.count().execute(), int)
-    assert_type(await async_books.insert({"title": "x"}).execute(), None)
     assert_type(
-        await async_books.select_only([Books.id]).execute(),
-        list[PartialRow[BooksRow]],
+        async_client.insert(Books),
+        TypedInsertBuilder[AsyncTableExecutor, BooksRow, BooksInsert],
     )
-    await books.select().execute()  # error:
+    assert_type(await async_client.select(Books).execute(), list[BooksRow])
+    assert_type(await async_client.select(Books).single().execute(), BooksRow)
+    assert_type(await async_client.select(Books).count().head().execute(), int)
+    assert_type(await async_client.insert(Books).values({"title": "x"}).execute(), None)
+    assert_type(
+        await async_client.update(Books)
+        .values({"title": "x"})
+        .where(Books.id == 1)
+        .execute(),
+        None,
+    )
+    assert_type(await async_client.delete(Books).where(Books.id == 1).execute(), None)
+    assert_type(
+        await async_client.select(Books.id, Books.title).execute(),
+        list[tuple[int, str]],
+    )
+    await sync_client.select(Books).execute()  # error:

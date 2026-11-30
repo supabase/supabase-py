@@ -38,6 +38,8 @@ if TYPE_CHECKING:
 
     from pydantic import JsonValue
 
+    from .partial_row import PartialRow
+
 Row = TypeVar("Row", default=Any)
 """The row type of the table a column expression, a filter or an ordering
 belongs to."""
@@ -173,7 +175,7 @@ class _Ordering(Ordering[Row]):
 
 
 class Selectable(ABC, Generic[Row]):
-    """An entry of a `select_only()` list: an `Expression` of the table, an
+    """An entry of a `select()` list: an `Expression` of the table, an
     `Embed` of a related table, or the `EmbeddedCount` of one.
 
     `Row` is the row type of the table the entry belongs to.
@@ -189,9 +191,20 @@ class Selectable(ABC, Generic[Row]):
     def _selected_as(self) -> str:
         """The entry as sent in a `select` list."""
 
+    @property
+    @abstractmethod
+    def _table(self) -> type | None:
+        """The class the entry is declared on, normally a `Table` subclass,
+        or `None` for one declared outside a class, which belongs to any
+        table."""
+
+    @abstractmethod
+    def _read(self, row: PartialRow[Row]) -> object:
+        """The value of the entry in `row`, typed as the entry reads."""
+
 
 class Expression(Selectable[Row], ABC, Generic[Row, Value]):
-    """A single value of a row that a `select_only()` list reads: a
+    """A single value of a row that a `select()` list reads: a
     `ColumnExpression`, which filters and orders too, or a
     `DerivedExpression`, a cast or an aggregate, which is select-only.
 
@@ -223,6 +236,11 @@ class Expression(Selectable[Row], ABC, Generic[Row, Value]):
     @override
     def _selected_as(self) -> str:
         return self.expression
+
+    @override
+    def _read(self, row: PartialRow[Row]) -> Value | None:
+        value: Value | None = row._value(self)
+        return value
 
     def cast(
         self, sql_type: str, value_type: type[Target]
@@ -382,6 +400,16 @@ class ColumnExpression(Expression[Row, Value], Ordering[Row], ABC, Generic[Row, 
         """Sorts by this expression with `NULL`s after the other values,
         leaving the direction to PostgREST: `title.nullslast`."""
         return _Ordering(self.order_key, nulls="nullslast")
+
+    def __set_name__(self, owner: type, name: str) -> None:
+        if "_owner" not in self.__dict__:
+            object.__setattr__(self, "_owner", owner)
+
+    @property
+    @override
+    def _table(self) -> type | None:
+        owner: type | None = self.__dict__.get("_owner")
+        return owner
 
     def _compare(
         self, operator: FilterOperator, value: object, *, token: str | None = None
@@ -799,6 +827,11 @@ class JsonPath(ColumnExpression[Row, Value]):
     def _encodes_json(self) -> bool:
         return self.operator == "->"
 
+    @property
+    @override
+    def _table(self) -> type | None:
+        return self.column._table
+
     def is_null(self) -> Filter[Row]:
         """Only rows where this path is SQL `NULL`, which it is when the key
         is absent, or JSON `null` when read with `->>`.
@@ -848,6 +881,11 @@ class DerivedExpression(Expression[Row, Value]):
         if self.source is None:
             return self.derivation
         return f"{self.source.expression}{self.derivation}"
+
+    @property
+    @override
+    def _table(self) -> type | None:
+        return None if self.source is None else self.source._table
 
     @property
     @override

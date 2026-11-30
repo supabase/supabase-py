@@ -1,9 +1,18 @@
 from dataclasses import FrozenInstanceError
 from datetime import datetime
+from typing import Any
 
 import pytest
+from pydantic import JsonValue
 
-from postgrest import Column, ColumnExpression, ComputedField, NullableColumn
+from postgrest import (
+    Column,
+    ColumnExpression,
+    ComputedField,
+    DerivedExpression,
+    NullableColumn,
+    Table,
+)
 
 
 class TodoRow:
@@ -32,6 +41,53 @@ def test_a_column_is_a_value() -> None:
     assert Column("id") != ComputedField("id")
     assert hash(Todos.id) == hash(Column("id"))
     assert {Todos.id: "selected"}[Column("id")] == "selected"
+
+
+def test_a_column_knows_the_class_it_is_declared_on() -> None:
+    assert Todos.id._table is Todos
+    assert Todos.due._table is Todos
+    assert Todos.full_name._table is Todos
+    assert Column("id")._table is None
+
+
+def test_what_is_derived_from_a_column_knows_its_class() -> None:
+    assert Todos.id.sum()._table is Todos
+    assert Todos.id.cast("text", str)._table is Todos
+    assert Column[TodoRow, JsonValue]("data").json_text("key")._table is None
+    assert DerivedExpression.count_all()._table is None
+
+
+def test_the_declaring_class_leaves_equality_and_hashing_alone() -> None:
+    class Other:
+        id = Column[TodoRow, int]("id")
+
+    assert Other.id._table is Other
+    assert Other.id == Todos.id
+    assert hash(Other.id) == hash(Todos.id)
+    assert repr(Other.id) == repr(Column("id"))
+
+
+def test_a_column_keeps_the_first_class_that_declares_it() -> None:
+    class First:
+        id = Column[TodoRow, int]("id")
+
+    class Second:
+        id = First.id
+
+    assert Second.id._table is First
+
+
+def test_a_table_owns_the_columns_it_inherits_from_a_base() -> None:
+    class Audited(Table[Any, Any, Any]):
+        created_at = Column[Any, datetime]("created_at")
+
+    class Notes(Audited, Table[TodoRow, Any, Any]):
+        __tablename__ = "notes"
+        id = Column[TodoRow, int]("id")
+
+    assert Notes.created_at._table is Notes
+    assert Audited.created_at._table is Audited
+    assert Notes.created_at == Audited.created_at
 
 
 def test_a_column_is_frozen() -> None:

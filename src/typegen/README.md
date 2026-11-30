@@ -8,11 +8,11 @@ For every table, view and materialized view it generates:
 
 - a `Row` pydantic model, `BooksRow`, the row `select()` reads,
 - an `Insert` and an `Update` `TypedDict`, `BooksInsert` and `BooksUpdate`,
-  the only values the typed `insert()`, `upsert()` and `update()` accept. A
+  the only values the `values()` of a typed `insert()` and `update()` accept. A
   key left out of an insert gets the database default, and `None` writes
   `NULL`. Columns the database generates itself are left out. A view gets
   them only when it is insertable or updatable, and a materialized view never,
-- a `Table` subclass, `Books`, that `client.table(Books)` queries in its own
+- a `Table` subclass, `Books`, that `client.select(Books)` reads in its own
   schema, with a `Column` or `NullableColumn` per column, a `ComputedField`
   per computed field, and a `ToOneRelation` or `ToManyRelation` per foreign
   key and computed relationship.
@@ -61,15 +61,14 @@ from .supabase_schema import Books, BooksInsert, Functions
 
 def recent_books(client: Client) -> None:
     books = (
-        client.table(Books)
-        .select()
+        client.select(Books)
         .where(Books.title.like("%Python%") & ~Books.published_on.is_null())
         .order(Books.created_at.desc())
         .limit(10)
         .execute()
     )
     row: BooksInsert = {"title": "A typed row", "author_id": 2}
-    client.table(Books).insert(row).execute()
+    client.insert(Books).values(row).execute()
     matches = client.rpc(Functions.search_books(query="dune")).execute()
 ```
 

@@ -23,9 +23,12 @@ from postgrest import (
     Filter,
     NullableColumn,
     PartialRow,
+    Relation,
     SyncPostgrestClient,
     Table,
+    ToManyEmbed,
     ToManyRelation,
+    ToOneEmbed,
     ToOneRelation,
     TypedFilterBuilder,
 )
@@ -71,39 +74,47 @@ sync_client = SyncPostgrestClient(
 async_client = AsyncPostgrestClient(
     "https://example.com", http_session=AsyncHttpxSession(client=AsyncClient())
 )
-books = sync_client.table(Books)
-authors = async_client.table(Authors)
-
-assert_type(Books.author.select([Authors.name]), Embed[BooksRow, AuthorsRow])
-assert_type(Authors.books.select(), Embed[AuthorsRow, BooksRow])
+assert_type(Books.author.select([Authors.name]), ToOneEmbed[BooksRow, AuthorsRow])
+assert_type(Authors.books.select(), ToManyEmbed[AuthorsRow, BooksRow])
+assert_type(
+    Relation[BooksRow, AuthorsRow]("authors", AuthorsRow).select(),
+    Embed[BooksRow, AuthorsRow],
+)
 assert_type(Authors.books.count(), EmbeddedCount[AuthorsRow])
 assert_type(Books.author.is_null(), Filter[BooksRow])
 Books.author.select([Books.title])  # error:
 Books.author.count()  # error:
 
-rows = books.select_only(
-    [
-        Books.title,
-        Books.author.select([Authors.name]),
-        Books.reviews.select(),
-        Books.reviews.count(),
-    ]
+rows = sync_client.select(
+    Books.title,
+    Books.author.select([Authors.name]),
+    Books.reviews.select(),
+    Books.reviews.count(),
 ).execute()
-row = rows[0]
-author = row[Books.author]
+title, author, reviews, review_count = rows[0]
+assert_type(title, str)
 assert_type(author, PartialRow[AuthorsRow] | None)
-assert_type(row[Books.reviews], list[PartialRow[ReviewsRow]])
-assert_type(row[Books.reviews.count()], int)
+assert_type(reviews, list[PartialRow[ReviewsRow]])
+assert_type(review_count, int)
 if author is not None:
     assert_type(author[Authors.name], str)
     author[Books.title]  # error:
-row[Authors.books]  # error:
-books.select_only([Authors.books.select()])  # error:
-
-nested = authors.select_only(
-    [Authors.books.select([Books.title, Books.author.select([Authors.id])])]
+sync_client.select(Books.title, Authors.books.select())  # error:
+assert_type(
+    sync_client.update(Books)
+    .values({"title": "x"})
+    .where(Books.id == 1)
+    .returning(Books.author.select())
+    .execute(),
+    list[tuple[PartialRow[AuthorsRow] | None]],
 )
-scoped: TypedFilterBuilder[AsyncTableExecutor, AuthorsRow, list[PartialRow[AuthorsRow]]]
+
+nested = async_client.select(
+    Authors.books.select([Books.title, Books.author.select([Authors.id])])
+)
+scoped: TypedFilterBuilder[
+    AsyncTableExecutor, AuthorsRow, list[tuple[list[PartialRow[BooksRow]]]]
+]
 scoped = nested.embedded(
     Authors.books,
     lambda scope: scope.where(Books.title.eq("Dune"))
@@ -116,8 +127,8 @@ nested.requiring(Authors.books)
 nested.embedded(Authors.books, lambda scope: scope.where(Authors.id.eq(1)))  # error:
 nested.embedded(Books.author, lambda scope: scope)  # error:
 nested.requiring(Authors.books, lambda scope: scope.order(Authors.name))  # error:
-books.select().where(Books.author.is_null() | Books.title.eq("Dune"))
-books.select().where(Authors.books.is_null())  # error:
+sync_client.select(Books).where(Books.author.is_null() | Books.title.eq("Dune"))
+sync_client.select(Books).where(Authors.books.is_null())  # error:
 
 scope = EmbeddedScope(Authors.books)
 assert_type(scope, EmbeddedScope[BooksRow])

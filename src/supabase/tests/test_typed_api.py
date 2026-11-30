@@ -4,7 +4,13 @@ import httpx
 import pytest
 from httpx import AsyncClient as AsyncHttpxClient
 from httpx import Client as SyncHttpxClient
-from postgrest import TypedBuilder, TypedFilterBuilder, TypedQueryBuilder
+from postgrest import (
+    TypedBuilder,
+    TypedFilterBuilder,
+    TypedInsertBuilder,
+    TypedMutationBuilder,
+    TypedUpdateBuilder,
+)
 from pydantic import BaseModel
 
 from supabase import (
@@ -12,6 +18,7 @@ from supabase import (
     Column,
     FunctionCall,
     PostgrestClientOptions,
+    Projection,
     Table,
     TableExecutor,
 )
@@ -44,6 +51,10 @@ class Books(Table[BooksRow, BooksInsert, BooksUpdate]):
     title = Column[BooksRow, str]("title")
 
 
+class BookTitle(Projection[Books]):
+    title: str
+
+
 class LibraryBooks(Table[BooksRow, BooksInsert, BooksUpdate]):
     __tablename__ = "books"
     __schema__ = "library"
@@ -63,16 +74,15 @@ def transport(
     return httpx.MockTransport(handler)
 
 
-def test_sync_table_queries_a_typed_table() -> None:
+def test_sync_select_queries_a_typed_table() -> None:
     requests: list[httpx.Request] = []
     with SyncHttpxClient(transport=transport(requests)) as http_client:
         client = create_client(URL, KEY, http_client=http_client)
-        builder = client.table(Books)
+        builder = client.select(Books)
         assert_type(
-            builder,
-            TypedQueryBuilder[TableExecutor, BooksRow, BooksInsert, BooksUpdate],
+            builder, TypedFilterBuilder[TableExecutor, BooksRow, list[BooksRow]]
         )
-        books = builder.select().where(Books.id.eq(1)).execute()
+        books = builder.where(Books.id == 1).execute()
     assert_type(books, list[BooksRow])
     assert books == [BooksRow(id=1, title="Dune")]
     (request,) = requests
@@ -82,18 +92,17 @@ def test_sync_table_queries_a_typed_table() -> None:
     assert request.headers["apikey"] == KEY
 
 
-async def test_async_table_queries_a_typed_table() -> None:
+async def test_async_select_queries_a_typed_table() -> None:
     requests: list[httpx.Request] = []
     async with (
         AsyncHttpxClient(transport=transport(requests)) as http_client,
         create_async_client(URL, KEY, http_client=http_client) as client,
     ):
-        builder = client.table(Books)
+        builder = client.select(Books)
         assert_type(
-            builder,
-            TypedQueryBuilder[AsyncTableExecutor, BooksRow, BooksInsert, BooksUpdate],
+            builder, TypedFilterBuilder[AsyncTableExecutor, BooksRow, list[BooksRow]]
         )
-        books = await builder.select().where(Books.id.eq(1)).execute()
+        books = await builder.where(Books.id == 1).execute()
     assert_type(books, list[BooksRow])
     assert books == [BooksRow(id=1, title="Dune")]
     (request,) = requests
@@ -101,16 +110,86 @@ async def test_async_table_queries_a_typed_table() -> None:
     assert request.url.params["id"] == "eq.1"
 
 
-def test_table_with_a_schema_queries_that_schema() -> None:
+def test_select_of_columns_reads_tuples() -> None:
     requests: list[httpx.Request] = []
     with SyncHttpxClient(transport=transport(requests)) as http_client:
         client = create_client(URL, KEY, http_client=http_client)
-        client.table(LibraryBooks).select().execute()
+        rows = client.select(Books.id, Books.title).execute()
+    assert_type(rows, list[tuple[int, str]])
+    assert rows == [(1, "Dune")]
+    (request,) = requests
+    assert request.url.params["select"] == "id,title"
+
+
+async def test_select_of_a_projection_decodes_into_it() -> None:
+    requests: list[httpx.Request] = []
+    async with (
+        AsyncHttpxClient(transport=transport(requests)) as http_client,
+        create_async_client(URL, KEY, http_client=http_client) as client,
+    ):
+        titles = await client.select(BookTitle).execute()
+    assert_type(titles, list[BookTitle])
+    assert titles == [BookTitle(title="Dune")]
+    (request,) = requests
+    assert request.url.params["select"] == "title"
+
+
+def test_sync_writes_take_the_types_of_the_table() -> None:
+    requests: list[httpx.Request] = []
+    with SyncHttpxClient(transport=transport(requests)) as http_client:
+        client = create_client(URL, KEY, http_client=http_client)
+        insert = client.insert(Books)
+        assert_type(insert, TypedInsertBuilder[TableExecutor, BooksRow, BooksInsert])
+        update = client.update(Books)
+        assert_type(update, TypedUpdateBuilder[TableExecutor, BooksRow, BooksUpdate])
+        delete = client.delete(Books)
+        assert_type(delete, TypedMutationBuilder[TableExecutor, BooksRow])
+        inserted = insert.values({"title": "Dune"}).returning().execute()
+        update.values({"title": "Emma"}).where(Books.id == 1).execute()
+        delete.where(Books.id == 1).execute()
+    assert inserted == [BooksRow(id=1, title="Dune")]
+    assert [(request.method, request.url.path) for request in requests] == [
+        ("POST", "/rest/v1/books"),
+        ("PATCH", "/rest/v1/books"),
+        ("DELETE", "/rest/v1/books"),
+    ]
+    assert requests[0].read() == b'{"title":"Dune"}'
+    assert requests[1].read() == b'{"title":"Emma"}'
+
+
+async def test_async_writes_take_the_types_of_the_table() -> None:
+    requests: list[httpx.Request] = []
+    async with (
+        AsyncHttpxClient(transport=transport(requests)) as http_client,
+        create_async_client(URL, KEY, http_client=http_client) as client,
+    ):
+        insert = client.insert(Books)
+        assert_type(
+            insert, TypedInsertBuilder[AsyncTableExecutor, BooksRow, BooksInsert]
+        )
+        assert_type(
+            client.update(Books),
+            TypedUpdateBuilder[AsyncTableExecutor, BooksRow, BooksUpdate],
+        )
+        assert_type(
+            client.delete(Books), TypedMutationBuilder[AsyncTableExecutor, BooksRow]
+        )
+        await insert.values({"title": "Dune"}).on_conflict_do_nothing().execute()
+    (request,) = requests
+    assert request.method == "POST"
+    assert "resolution=ignore-duplicates" in request.headers["Prefer"]
+
+
+def test_select_of_a_table_with_a_schema_queries_that_schema() -> None:
+    requests: list[httpx.Request] = []
+    with SyncHttpxClient(transport=transport(requests)) as http_client:
+        client = create_client(URL, KEY, http_client=http_client)
+        client.select(LibraryBooks).execute()
     (request,) = requests
     assert request.headers["Accept-Profile"] == "library"
 
 
-def test_table_with_a_schema_overrides_the_schema_of_the_client() -> None:
+def test_select_of_a_table_with_a_schema_overrides_the_schema_of_the_client() -> None:
     requests: list[httpx.Request] = []
     with SyncHttpxClient(transport=transport(requests)) as http_client:
         client = create_client(
@@ -119,9 +198,9 @@ def test_table_with_a_schema_overrides_the_schema_of_the_client() -> None:
             http_client=http_client,
             postgrest=PostgrestClientOptions(schema="private"),
         )
-        client.table(Books).select().execute()
-        client.table(LibraryBooks).select().execute()
-        client.schema("private").table(LibraryBooks).select().execute()
+        client.select(Books).execute()
+        client.select(LibraryBooks).execute()
+        client.schema("private").select(LibraryBooks).execute()
     assert [request.headers["Accept-Profile"] for request in requests] == [
         "private",
         "library",
