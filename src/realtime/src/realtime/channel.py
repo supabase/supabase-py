@@ -388,7 +388,8 @@ class RealtimeChannel:
         self._closed = None
         if closed is None or closed.done():
             return
-        error = ChannelClosedError(self.topic, self._system_error)
+        reason = self._system_error if cause is None else None
+        error = ChannelClosedError(self.topic, reason)
         error.__cause__ = cause
         closed.set_exception(error)
         closed.exception()
@@ -836,9 +837,9 @@ class RealtimeChannel:
             ChannelNotJoinedError: If the channel is not joined.
             PushRejectedError: If the server replies with an error.
             RealtimeTimeoutError: If the server does not reply in time.
-            ChannelClosedError: If the channel closes or errors before the
-                server replies, for example when the server closes it for going
-                over the presence rate limit.
+            ChannelClosedError: If the channel closes or errors, or the
+                connection drops, before the server replies, for example when
+                the server closes it for going over the presence rate limit.
         """
         join_ref = self.join_ref
         await self.send_presence("track", dict(user_status))
@@ -856,8 +857,8 @@ class RealtimeChannel:
             ChannelNotJoinedError: If the channel is not joined.
             PushRejectedError: If the server replies with an error.
             RealtimeTimeoutError: If the server does not reply in time.
-            ChannelClosedError: If the channel closes or errors before the
-                server replies.
+            ChannelClosedError: If the channel closes or errors, or the
+                connection drops, before the server replies.
         """
         await self._send_presence("untrack", {"event": "untrack"})
 
@@ -938,7 +939,7 @@ class RealtimeChannel:
             RealtimeTimeoutError: With ``broadcast_ack``, if the server does
                 not reply in time.
             ChannelClosedError: With ``broadcast_ack``, if the channel closes
-                or errors before the server replies.
+                or errors, or the connection drops, before the server replies.
             websockets.ConnectionClosed: If the connection is closed, or the
                 error the `WebSocketConnection` of a custom transport raises.
             Exception: If the connection already failed, the exception that
@@ -1081,8 +1082,8 @@ class RealtimeChannel:
             ChannelNotJoinedError: If the channel is not joined.
             PushRejectedError: If the server replies with an error.
             RealtimeTimeoutError: If the server does not reply in time.
-            ChannelClosedError: If the channel closes or errors before the
-                server replies.
+            ChannelClosedError: If the channel closes or errors, or the
+                connection drops, before the server replies.
         """
         await self._send_presence(event, {"event": event, "payload": data})
 

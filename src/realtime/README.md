@@ -220,7 +220,7 @@ async with channel:
             print("Online users: ", channel.presence_state())
 ```
 
-`track()` and `untrack()` raise `ChannelNotJoinedError` when the channel is not joined, `PushRejectedError` when the server rejects them, and `ChannelClosedError` at once when the channel closes before the server replies, for example when the server closes it for going over the presence rate limit. Its `reason` holds the server's message.
+`track()` and `untrack()` raise `ChannelNotJoinedError` when the channel is not joined, `PushRejectedError` when the server rejects them, and `ChannelClosedError` at once when the channel closes or the connection drops before the server replies, for example when the server closes it for going over the presence rate limit. Its `reason` holds the server's message, and after a dropped connection its `__cause__` holds the connection's error.
 
 ## Postgres CDC
 

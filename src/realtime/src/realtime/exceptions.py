@@ -105,12 +105,13 @@ class RealtimeAPIError(RealtimeError, SupabaseAPIError):
 
 class ChannelClosedError(RealtimeError):
     """
-    Raised when the channel closes or errors while a call waits for the
-    server's reply.
+    Raised when the channel closes or errors, or the connection drops, while a
+    call waits for the server's reply.
 
     `reason` is the message of the ``system`` error the server sent before it
     closed the channel, such as ``Client presence rate limit exceeded``, or
-    ``None`` when it sent none.
+    ``None`` when it sent none. When the connection drops, the error that
+    dropped it is the ``__cause__``.
     """
 
     def __init__(self, topic: str, reason: str | None) -> None:
