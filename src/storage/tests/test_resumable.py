@@ -11,7 +11,7 @@ import pytest
 from httpx import AsyncClient, Client, MockTransport, Request, Response
 from supabase_utils.http.adapters.httpx import AsyncHttpxSession, HttpxSession
 from supabase_utils.http.errors import SupabaseTransportError
-from supabase_utils.http.retry import RetryPolicy
+from supabase_utils.http.retry import RetryPolicy, StorageRetry
 
 from storage3 import (
     DEFAULT_RESUMABLE_RETRY,
@@ -32,7 +32,6 @@ from .utils import STORAGE_URL, use_async
 
 UPLOADS = f"{STORAGE_URL}upload/resumable"
 DATA = bytes(range(10))
-NO_WAIT = RetryPolicy(base_delay=0, jitter=0)
 UPLOAD_NO_WAIT = replace(
     DEFAULT_RESUMABLE_RETRY, max_retries=3, base_delay=0, max_delay=0, jitter=0
 )
@@ -124,7 +123,6 @@ class TusServer:
             STORAGE_URL,
             {"Authorization": "Bearer key"},
             http_session=HttpxSession(Client(transport=MockTransport(self))),
-            retry=NO_WAIT,
         )
 
     def async_client(self) -> AsyncStorageClient:
@@ -132,7 +130,6 @@ class TusServer:
             STORAGE_URL,
             {"Authorization": "Bearer key"},
             http_session=AsyncHttpxSession(AsyncClient(transport=MockTransport(self))),
-            retry=NO_WAIT,
         )
 
 
@@ -337,7 +334,7 @@ async def test_retries_apart_from_the_retry_policy_of_the_client(
 ) -> None:
     server.fail[1] = Response(503, text="Service Unavailable")
     client = server.async_client() if use_async else server.sync_client()
-    client.executor.retry_policy = RetryPolicy(max_retries=0)
+    client.executor.retry_policy = StorageRetry(max_attempts=1)
 
     upload = client.from_("videos").resumable_upload(
         "clip.bin", DATA, chunk_size=4, retry=replace(UPLOAD_NO_WAIT, max_retries=1)

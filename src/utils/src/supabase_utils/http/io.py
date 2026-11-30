@@ -43,7 +43,7 @@ from .request import (
     ToRequest,
     validate_request_timeout,
 )
-from .retry import RetryPolicy, _policy_for
+from .retry import RetryPolicy, RetryRule, _retry_rule_for
 
 type HttpMethod[Success] = Generator[ToRequest, Response, Success]
 
@@ -214,7 +214,7 @@ class _Retries:
     """The retries of one request: the attempt to send next, and how many
     were made before it."""
 
-    def __init__(self, request: Request, policy: RetryPolicy) -> None:
+    def __init__(self, request: Request, policy: RetryRule) -> None:
         self.request = request
         self.policy = policy
         self.attempt = request
@@ -260,12 +260,12 @@ class _HttpIO[Session]:
         self,
         session: Session,
         request_timeout: float | None = None,
-        retry: RetryPolicy | None = None,
+        retry: RetryRule | None = None,
     ) -> None:
         validate_request_timeout(request_timeout)
         self.session = session
         self.request_timeout = request_timeout
-        self.retry_policy = retry if retry is not None else RetryPolicy()
+        self.retry_policy: RetryRule = retry if retry is not None else RetryPolicy()
 
     def _finalize(
         self, http_request: ToRequest, base_url: URL, default_headers: Headers
@@ -276,7 +276,7 @@ class _HttpIO[Session]:
         return request
 
     def _retries(self, request: Request) -> _Retries | None:
-        policy = _policy_for(request, self.retry_policy)
+        policy = _retry_rule_for(request, self.retry_policy)
         return None if policy is None else _Retries(request, policy)
 
 

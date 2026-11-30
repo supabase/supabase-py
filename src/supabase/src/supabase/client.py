@@ -140,12 +140,14 @@ class SupabaseClient[
                 seconds for the one `create_client` or `create_async_client`
                 creates. The `request_timeout` of a service's options overrides it
                 for that service.
-            retry: How requests to the database, auth, storage or edge functions
-                that failed in a way worth repeating are retried. None (the
-                default) uses the default `RetryPolicy`, which retries GET and
-                HEAD requests up to three times on a rate limit, a gateway error
-                or a network error. The `retry` of a service's options overrides
-                it for that service.
+            retry: How requests to auth or edge functions that failed in a way
+                worth repeating are retried. None (the default) uses the default
+                `RetryPolicy`, which retries GET and HEAD requests up to three
+                times on a rate limit, a gateway error or a network error. The
+                `retry` of their options overrides it for that service. The
+                database and storage retry by fixed rules of their own, which
+                `PostgrestClientOptions.retry` and
+                `StorageClientOptions.max_attempts` tune.
             postgrest: Options for the database client.
             auth: Options for the auth client.
             storage: Options for the storage client.
@@ -688,10 +690,8 @@ class SupabaseClient[
             return service_options.request_timeout
         return self._request_timeout
 
-    def _retry_for(self, service_options: _ServiceClientOptions) -> RetryPolicy | None:
-        if service_options.retry is not None:
-            return service_options.retry
-        return self._retry
+    def _retry_for(self, retry: RetryPolicy | None) -> RetryPolicy | None:
+        return retry if retry is not None else self._retry
 
     def _create_auth_header(self, token: str) -> str:
         return f"Bearer {token}"
@@ -816,7 +816,7 @@ class AsyncClient(SupabaseClient[AsyncHttpIO, AsyncSupportedStorage]):
             flow_type=self._auth_options.flow_type,
             append_flow_id_to_redirects=self._auth_options.append_flow_id_to_redirects,
             request_timeout=self._timeout_for(self._auth_options),
-            retry=self._retry_for(self._auth_options),
+            retry=self._retry_for(self._auth_options.retry),
         )
         self._auth: AsyncSupabaseAuthClient | None = auth_client
         auth_client.on_auth_state_change(self._listen_to_auth_events)
@@ -937,7 +937,7 @@ class AsyncClient(SupabaseClient[AsyncHttpIO, AsyncSupportedStorage]):
             headers=self._headers,
             schema=self._postgrest_options.schema,
             request_timeout=self._timeout_for(self._postgrest_options),
-            retry=self._retry_for(self._postgrest_options),
+            retry=self._postgrest_options.retry,
         )
 
     @cached_property
@@ -948,7 +948,7 @@ class AsyncClient(SupabaseClient[AsyncHttpIO, AsyncSupportedStorage]):
             headers=self._headers,
             http_session=self.http_session,
             request_timeout=self._timeout_for(self._storage_options),
-            retry=self._retry_for(self._storage_options),
+            max_attempts=self._storage_options.max_attempts,
         )
 
     @cached_property
@@ -959,7 +959,7 @@ class AsyncClient(SupabaseClient[AsyncHttpIO, AsyncSupportedStorage]):
             headers=self._functions_headers(),
             http_session=self.http_session,
             request_timeout=self._timeout_for(self._functions_options),
-            retry=self._retry_for(self._functions_options),
+            retry=self._retry_for(self._functions_options.retry),
         )
 
     def schema(self, schema: str) -> AsyncPostgrestClient:
@@ -1075,7 +1075,7 @@ class Client(SupabaseClient[SyncHttpIO, SyncSupportedStorage]):
             flow_type=self._auth_options.flow_type,
             append_flow_id_to_redirects=self._auth_options.append_flow_id_to_redirects,
             request_timeout=self._timeout_for(self._auth_options),
-            retry=self._retry_for(self._auth_options),
+            retry=self._retry_for(self._auth_options.retry),
         )
         self._auth: SyncSupabaseAuthClient | None = auth_client
         auth_client.on_auth_state_change(self._listen_to_auth_events)
@@ -1186,7 +1186,7 @@ class Client(SupabaseClient[SyncHttpIO, SyncSupportedStorage]):
             headers=self._headers,
             schema=self._postgrest_options.schema,
             request_timeout=self._timeout_for(self._postgrest_options),
-            retry=self._retry_for(self._postgrest_options),
+            retry=self._postgrest_options.retry,
         )
 
     @cached_property
@@ -1197,7 +1197,7 @@ class Client(SupabaseClient[SyncHttpIO, SyncSupportedStorage]):
             headers=self._headers,
             http_session=self.http_session,
             request_timeout=self._timeout_for(self._storage_options),
-            retry=self._retry_for(self._storage_options),
+            max_attempts=self._storage_options.max_attempts,
         )
 
     @cached_property
@@ -1208,7 +1208,7 @@ class Client(SupabaseClient[SyncHttpIO, SyncSupportedStorage]):
             headers=self._functions_headers(),
             http_session=self.http_session,
             request_timeout=self._timeout_for(self._functions_options),
-            retry=self._retry_for(self._functions_options),
+            retry=self._retry_for(self._functions_options.retry),
         )
 
     def schema(self, schema: str) -> SyncPostgrestClient:

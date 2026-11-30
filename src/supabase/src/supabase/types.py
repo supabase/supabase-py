@@ -13,7 +13,11 @@ from realtime.types import (
 from supabase_auth import AsyncSupportedStorage, AuthFlowType, SyncSupportedStorage
 from supabase_auth.constants import STORAGE_KEY
 from supabase_utils.http.request import validate_request_timeout
-from supabase_utils.http.retry import RetryPolicy
+from supabase_utils.http.retry import (
+    RetryPolicy,
+    validate_max_attempts,
+    validate_retry_switch,
+)
 
 
 @dataclass(frozen=True)
@@ -52,9 +56,6 @@ class _ServiceClientOptions:
     request_timeout: float | None = None
     """Seconds a request to the service may go without progress before it fails with `RequestTimeoutError`. Overrides the `request_timeout` argument of the client when set."""
 
-    retry: RetryPolicy | None = None
-    """How requests to the service that failed in a way worth repeating are retried. Overrides the `retry` argument of the client when set."""
-
     def __post_init__(self) -> None:
         validate_request_timeout(self.request_timeout)
 
@@ -66,6 +67,13 @@ class PostgrestClientOptions(_ServiceClientOptions):
     schema: str = "public"
     """The Postgres schema which your tables belong to. Must be on the list of exposed schemas in Supabase."""
 
+    retry: bool = True
+    """Whether GET and HEAD requests are sent up to three more times after a network error or a 503 or 520 response. A write is never retried, since it could take effect twice."""
+
+    def __post_init__(self) -> None:
+        super().__post_init__()
+        validate_retry_switch(self.retry)
+
 
 @dataclass(frozen=True, kw_only=True)
 class AuthClientOptions[Storage: (AsyncSupportedStorage, SyncSupportedStorage)](
@@ -76,6 +84,9 @@ class AuthClientOptions[Storage: (AsyncSupportedStorage, SyncSupportedStorage)](
     `AsyncClient` takes an `AsyncSupportedStorage` as `session_storage` and
     `Client` a `SyncSupportedStorage`.
     """
+
+    retry: RetryPolicy | None = None
+    """How requests to the auth service that failed in a way worth repeating are retried. Overrides the `retry` argument of the client when set."""
 
     auto_refresh_token: bool = True
     """Automatically refreshes the token for logged in users."""
@@ -95,9 +106,19 @@ class AuthClientOptions[Storage: (AsyncSupportedStorage, SyncSupportedStorage)](
 
 @dataclass(frozen=True, kw_only=True)
 class StorageClientOptions(_ServiceClientOptions):
-    """Options for the storage client. The default `RetryPolicy` retries GET and HEAD requests only, so an upload is not retried unless `retry` lists its method."""
+    """Options for the storage client."""
+
+    max_attempts: int = 3
+    """How many times a request that only reads, like a download or a listing, is sent at most after a network error or a response that a later attempt may not repeat, its first attempt included. 1 sends every request once. A request that writes, like an upload, is always sent once."""
+
+    def __post_init__(self) -> None:
+        super().__post_init__()
+        validate_max_attempts(self.max_attempts)
 
 
 @dataclass(frozen=True, kw_only=True)
 class FunctionsClientOptions(_ServiceClientOptions):
     """Options for the edge functions client. Use the `request_timeout` and `retry` arguments of `invoke()` to override its timeout and retries for one invocation."""
+
+    retry: RetryPolicy | None = None
+    """How invocations that failed in a way worth repeating are retried. Overrides the `retry` argument of the client when set."""

@@ -5,7 +5,6 @@ import re
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, replace
 from typing import (
-    TYPE_CHECKING,
     Any,
     Literal,
     NamedTuple,
@@ -32,6 +31,7 @@ from supabase_utils.http.request import (
     Response,
     validate_request_timeout,
 )
+from supabase_utils.http.retry import validate_retry_switch
 from supabase_utils.types import JSON
 from yarl import URL
 
@@ -65,9 +65,6 @@ from .utils import (
     _serialize_filter_value,
     sanitize_param,
 )
-
-if TYPE_CHECKING:
-    from supabase_utils.http.retry import RetryPolicy
 
 
 class QueryArgs(NamedTuple):
@@ -1074,17 +1071,12 @@ class BaseRequestClient[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
     default_headers: Headers
     request: PostgrestRequest
 
-    def retry(self, policy: RetryPolicy | bool) -> Self:
-        """Decide how this query is retried when a request of it fails in a
-        way worth repeating, instead of leaving it to the `RetryPolicy` of the
-        client.
-
-        `False` never retries it. `True` retries it with the policy of the
-        client, and a `RetryPolicy` with that policy instead, both even when
-        it is not a GET or HEAD request, which opts in a write that is safe
-        to send twice.
-        """
-        return replace(self, request=replace(self.request, retry=policy))
+    def retry(self, enabled: bool) -> Self:
+        """Switch retries on or off for this query, overriding the `retry` of
+        the client. Only a GET or HEAD request is ever retried, since a write
+        could take effect twice."""
+        validate_retry_switch(enabled)
+        return replace(self, request=replace(self.request, retry=enabled))
 
     def dry_run(self) -> Self:
         """Run the request and roll its transaction back, so that nothing is

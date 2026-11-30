@@ -116,13 +116,36 @@ class TestClientOptions:
     ) -> None:
         assert options_class().request_timeout is None
 
-    @pytest.mark.parametrize("options_class", SERVICE_OPTIONS)
-    def test_retry_defaults_to_none(
-        self, options_class: type[_ServiceClientOptions]
+    @pytest.mark.parametrize(
+        "options_class", [AuthClientOptions, FunctionsClientOptions]
+    )
+    def test_retry_policy_defaults_to_none(
+        self,
+        options_class: type[
+            AuthClientOptions[SyncMemoryStorage] | FunctionsClientOptions
+        ],
     ) -> None:
         assert options_class().retry is None
         policy = RetryPolicy(max_retries=1)
         assert options_class(retry=policy).retry is policy
+
+    def test_database_retries_by_default(self) -> None:
+        assert PostgrestClientOptions().retry is True
+        assert PostgrestClientOptions(retry=False).retry is False
+
+    @pytest.mark.parametrize("retry", [None, RetryPolicy(max_retries=0)])
+    def test_database_retry_must_be_a_bool(self, retry: bool) -> None:
+        with pytest.raises(TypeError, match="retry must be True or False"):
+            PostgrestClientOptions(retry=retry)
+
+    def test_storage_attempts_three_times_by_default(self) -> None:
+        assert StorageClientOptions().max_attempts == 3
+        assert StorageClientOptions(max_attempts=1).max_attempts == 1
+
+    @pytest.mark.parametrize("max_attempts", [0, -1, 2.5])
+    def test_storage_attempts_must_be_positive(self, max_attempts: int) -> None:
+        with pytest.raises(ValueError, match="max_attempts must be a positive integer"):
+            StorageClientOptions(max_attempts=max_attempts)
 
     @pytest.mark.parametrize("options_class", SERVICE_OPTIONS)
     @pytest.mark.parametrize("timeout", [0, -1, float("nan"), float("inf")])

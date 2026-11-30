@@ -2,7 +2,6 @@ from dataclasses import FrozenInstanceError, replace
 from typing import Never, TypedDict
 
 import pytest
-from supabase_utils.http.retry import RetryPolicy
 
 from postgrest import (
     Column,
@@ -211,11 +210,10 @@ class TestRequestOptions:
         assert options.retry is None
         assert options.timeout is None
 
-    def test_a_retry_policy_and_a_timeout_are_kept_as_given(self) -> None:
-        policy = RetryPolicy(max_retries=1)
-        options = RequestOptions(retry=policy, timeout=2.5)
+    def test_a_retry_switch_and_a_timeout_are_kept_as_given(self) -> None:
+        options = RequestOptions(retry=True, timeout=2.5)
 
-        assert options.retry is policy
+        assert options.retry is True
         assert options.timeout == 2.5
         assert RequestOptions(retry=False).retry is False
 

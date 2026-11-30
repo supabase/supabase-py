@@ -808,6 +808,7 @@ class StorageFileApiClient[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
             method="POST",
             path=["object", "list-v2", self.id],
             body=body,
+            retry=True,
         )
         return _validate_model(response, ListResult)
 

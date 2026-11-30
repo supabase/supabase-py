@@ -15,6 +15,7 @@ from supabase_utils.http.io import (
 )
 from supabase_utils.http.query import URLQuery
 from supabase_utils.http.request import EmptyRequest, JSONRequest
+from supabase_utils.http.retry import StorageRetry
 from yarl import URL
 
 from .analytics import StorageAnalyticsClient
@@ -36,8 +37,6 @@ from .version import __version__
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
     from types import TracebackType
-
-    from supabase_utils.http.retry import RetryPolicy
 
 __all__ = [
     "StorageClient",
@@ -372,7 +371,7 @@ class AsyncStorageClient(StorageClient[AsyncHttpIO]):
         http_session: AsyncHttpSession,
         *,
         request_timeout: float | None = None,
-        retry: RetryPolicy | None = None,
+        max_attempts: int = 3,
     ) -> None:
         """Create a storage client.
 
@@ -382,16 +381,19 @@ class AsyncStorageClient(StorageClient[AsyncHttpIO]):
             http_session: The HTTP session that sends the requests.
             request_timeout: Seconds a request may go without progress before it fails with
                 `RequestTimeoutError`. None leaves the timeout to the HTTP client.
-            retry: How requests that failed in a way worth repeating are retried.
-                None uses the default `RetryPolicy`, which retries GET and HEAD
-                requests only, so an upload is not retried unless the policy
-                lists its method.
+            max_attempts: How many times a request that only reads, like a
+                download or a listing, is sent at most after a network error or
+                a response that a later attempt may not repeat, its first
+                attempt included. 1 sends every request once. A request that
+                writes, like an upload, is always sent once.
         """
         super().__init__(
             url=url,
             headers=headers,
             executor=AsyncHttpIO(
-                session=http_session, request_timeout=request_timeout, retry=retry
+                session=http_session,
+                request_timeout=request_timeout,
+                retry=StorageRetry(max_attempts=max_attempts),
             ),
         )
 
@@ -416,7 +418,7 @@ class SyncStorageClient(StorageClient[SyncHttpIO]):
         http_session: HttpSession,
         *,
         request_timeout: float | None = None,
-        retry: RetryPolicy | None = None,
+        max_attempts: int = 3,
     ) -> None:
         """Create a storage client.
 
@@ -426,16 +428,19 @@ class SyncStorageClient(StorageClient[SyncHttpIO]):
             http_session: The HTTP session that sends the requests.
             request_timeout: Seconds a request may go without progress before it fails with
                 `RequestTimeoutError`. None leaves the timeout to the HTTP client.
-            retry: How requests that failed in a way worth repeating are retried.
-                None uses the default `RetryPolicy`, which retries GET and HEAD
-                requests only, so an upload is not retried unless the policy
-                lists its method.
+            max_attempts: How many times a request that only reads, like a
+                download or a listing, is sent at most after a network error or
+                a response that a later attempt may not repeat, its first
+                attempt included. 1 sends every request once. A request that
+                writes, like an upload, is always sent once.
         """
         super().__init__(
             url=url,
             headers=headers,
             executor=SyncHttpIO(
-                session=http_session, request_timeout=request_timeout, retry=retry
+                session=http_session,
+                request_timeout=request_timeout,
+                retry=StorageRetry(max_attempts=max_attempts),
             ),
         )
 

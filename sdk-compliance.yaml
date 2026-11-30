@@ -893,17 +893,17 @@ features:
 
   database.configuration.auto_retry:
     status: implemented
-    note: "retry (a RetryPolicy with max_retries, base_delay, max_delay, jitter, retryable_statuses, retryable_methods and retry_network_errors) on the PostgREST client constructors, and PostgrestClientOptions or the global retry argument of the supabase client. retry() on a query overrides it for that query: False sends it once, True retries it with the policy of the client and a RetryPolicy with that policy, both even for a write. By default GET and HEAD requests are retried up to three times on 408, 429, 502, 503, 504 and Cloudflare 52x responses and on network errors, honoring Retry-After, with exponential backoff and jitter."
+    note: "retry (a bool, True by default) on the PostgREST client constructors and on PostgrestClientOptions switches retries on or off. retry() on a query overrides it for that query, in either direction. Only GET and HEAD requests are retried, whatever the switch, up to three times after a network error or a 503 or 520 response. The wait is the Retry-After of the response up to 30 seconds, a longer one ends the retries, and otherwise a random duration from 0 to min(30 seconds, 1 second * 2^(n-1)). The n-th retry sends X-Retry-Count: n. Nothing else is configurable."
     symbols:
       - BaseRequestClient.retry
       - AsyncPostgrestClient
       - SyncPostgrestClient
     supporting_symbols:
       - BaseRequestClient
-      - RetryPolicy
-      - RetryPolicy.backoff
-      - RetryPolicy.delay
-      - RetryPolicy.wait
+      - DatabaseRetry
+      - DatabaseRetry.max_retries
+      - DatabaseRetry.for_request
+      - validate_retry_switch
       - PostgrestClientOptions
       - AsyncClient
       - Client
@@ -1695,12 +1695,15 @@ features:
 
   storage.configuration.auto_retry:
     status: implemented
-    note: "retry (a RetryPolicy) on the storage client constructors, and StorageClientOptions or the global retry argument of the supabase client. max_retries says how many times a request is sent again before the error surfaces, 0 sends it once. GET and HEAD requests such as downloads are retried by default; an upload is retried only when retryable_methods lists POST and PUT."
+    note: "max_attempts (an int, 3 by default, the first attempt included, 1 turns retries off) on the storage client constructors and on StorageClientOptions. Only requests that read are retried: GET and HEAD, and the POST of list(), which lists the objects of a bucket. The statuses are 408, 429, 500, 502, 503, 504 and Cloudflare 52x, and a 429 only with a usable Retry-After. The wait is the Retry-After of the response up to 20 seconds, a longer one ends the retries, and otherwise a random duration from 0 to min(20 seconds, 500 milliseconds * 2^(n-1)). A resumable upload retries with the RetryPolicy of its own, not max_attempts. Nothing else is configurable."
     symbols:
       - AsyncStorageClient
       - SyncStorageClient
     supporting_symbols:
-      - RetryPolicy
+      - StorageRetry
+      - StorageRetry.max_retries
+      - StorageRetry.for_request
+      - validate_max_attempts
       - StorageClientOptions
       - AsyncClient
       - Client
@@ -1988,6 +1991,16 @@ supporting_symbols:
   - SupabaseAPIError
   - SupabaseTransportError
   - RequestTimeoutError
+  - RetryPolicy
+  - RetryPolicy.backoff
+  - RetryPolicy.delay
+  - RetryPolicy.for_request
+  - RetryPolicy.wait
+  - RetryRule
+  - RetryRule.max_retries
+  - RetryRule.for_request
+  - RetryRule.backoff
+  - RetryRule.delay
   - ChannelEvents
   - ChannelStates
   - RealtimeSubscribeStates

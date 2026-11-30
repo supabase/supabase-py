@@ -155,6 +155,7 @@ client = create_client(
 | `ClientOptions(persist_session=False)`                         | Leave it out                                                       |
 | `ClientOptions(postgrest_options=PostgrestClientOptions(...))` | `postgrest=PostgrestClientOptions(...)`                            |
 | `ClientOptions(auth_options=AuthClientOptions(...))`           | `auth=AuthClientOptions(...)`                                      |
+| `ClientOptions(postgrest_client_retry=False)`                  | `postgrest=PostgrestClientOptions(retry=False)`                    |
 | `ClientOptions(storage_options=StorageClientOptions(...))`     | `storage=StorageClientOptions(...)`                                |
 | `ClientOptions(functions_options=FunctionsClientOptions(...))` | `functions=FunctionsClientOptions(...)`                            |
 | `AsyncClientOptions(realtime=RealtimeClientOptions(...))`      | `realtime=RealtimeClientOptions(...)`                              |
@@ -463,39 +464,41 @@ def print_emails(admin: SyncSupabaseAuthAdmin) -> None:
 
 `request_timeout` is in seconds and limits how long a request may go without progress. Set it with the `request_timeout` argument of the client for every service, on `PostgrestClientOptions`, `AuthClientOptions`, `StorageClientOptions` or `FunctionsClientOptions` for one service, with `request_timeout()` on a database query, or with the `request_timeout` argument of `functions.invoke()`. None, the default, leaves the timeout to the HTTP client.
 
-A timed-out request raises `supabase.RequestTimeoutError`, a subclass of the built-in `TimeoutError`, instead of an httpx or aiohttp exception. This also applies to timeouts configured on the HTTP client. A timed-out GET or HEAD request is retried first, like any network error, so the error surfaces after the retries of the [retry policy](#retries), each of which waits the timeout again.
+A timed-out request raises `supabase.RequestTimeoutError`, a subclass of the built-in `TimeoutError`, instead of an httpx or aiohttp exception. This also applies to timeouts configured on the HTTP client. A timed-out GET or HEAD request is retried first, like any network error, so the error surfaces after its [retries](#retries), each of which waits the timeout again.
 
 ## Retries
 
-Every service retries a GET or HEAD request that failed in a way worth repeating, where only the database did before. A request is sent up to three more times when it answered with a 408, 429, 502, 503, 504 or Cloudflare 52x status, instead of only a 503 or 520, or when it failed with a `SupabaseTransportError`, which a timeout is too. The wait before a retry honors the `Retry-After` header of the response, and is otherwise an exponential backoff from half a second with jitter, instead of a fixed one, two and four seconds. A response that asks for a wait longer than the `max_delay` of the policy, 30 seconds by default, is not retried.
+The database still retries a GET or HEAD request up to three more times on a 503 or 520 response. It now also retries after a timeout, which raises `RequestTimeoutError`, waits the `Retry-After` of the response up to 30 seconds, and otherwise waits a random duration up to one, two and four seconds instead of exactly those. A write is never retried, not even with `retry(True)`.
 
-Retries are configured with a `RetryPolicy`, exported from `supabase` and defined in `supabase_utils.http.retry`. Pass it as the `retry` argument of the client for every service, on `PostgrestClientOptions`, `AuthClientOptions`, `StorageClientOptions` or `FunctionsClientOptions` for one service, with `retry()` on a database query, or with the `retry` argument of `functions.invoke()`. `RetryPolicy(max_retries=0)` turns retries off.
+| Before                                       | After                                                                 |
+| -------------------------------------------- | --------------------------------------------------------------------- |
+| `query.retry(False)`                         | Unchanged.                                                            |
+| `query.retry(True)` on a `select()`          | Unchanged, the query is retried.                                      |
+| `query.retry(True)` on `insert()` or `rpc()` | Unchanged, the write is sent once.                                    |
+| `AsyncPostgrestClient(retry_enabled=False)`  | `AsyncPostgrestClient(retry=False)`, and the same for the sync one.   |
 
-| Before                                       | After                                                                     |
-| -------------------------------------------- | ------------------------------------------------------------------------- |
-| `query.retry(False)`                         | Unchanged.                                                                |
-| `query.retry(True)` on a `select()`          | Unchanged, the query is retried.                                          |
-| `query.retry(True)` on `insert()` or `rpc()` | The write is retried too. Only opt in a write that is safe to send twice. |
+`PostgrestRequest.retry` is `None` by default, no longer `True`, and leaves it to the client.
 
-`retry()` also takes a `RetryPolicy`, which retries the query with that policy whatever its method. `PostgrestRequest.retry` is `None` by default, no longer `True`, and holds a `bool` or a `RetryPolicy`.
+Storage retries a request that only reads, a download, a listing or a GET of a bucket, which it did not before. A request is sent up to three times in total after a `SupabaseTransportError` or a 408, 429, 500, 502, 503, 504 or Cloudflare 52x response, and a 429 only when its `Retry-After` says when. An upload, a move, a removal or another write is always sent once. Set the attempt count with `StorageClientOptions(max_attempts=...)`, where 1 turns retries off.
 
-To keep the retries exactly as they were, retrying only the database, only on a 503 or 520, after one, two and four seconds and not on a network error:
+The global `retry` of the client applies to auth and edge functions only, so `retry=RetryPolicy(max_retries=0)` no longer turns the database and storage retries off. Use the options of those services for that, as below.
+
+Auth and edge functions retry a GET or HEAD request as the `RetryPolicy` they are given says, exported from `supabase` and defined in `supabase_utils.http.retry`. Pass it as the `retry` argument of the client for both, on `AuthClientOptions` or `FunctionsClientOptions` for one of them, or with the `retry` argument of `functions.invoke()`. `RetryPolicy(max_retries=0)` turns retries off:
 
 ```python
-from supabase import PostgrestClientOptions, RetryPolicy, create_client
+from supabase import (
+    PostgrestClientOptions,
+    RetryPolicy,
+    StorageClientOptions,
+    create_client,
+)
 
 supabase = create_client(
     url,
     key,
     retry=RetryPolicy(max_retries=0),
-    postgrest=PostgrestClientOptions(
-        retry=RetryPolicy(
-            base_delay=1,
-            jitter=0,
-            retryable_statuses={503, 520},
-            retry_network_errors=False,
-        )
-    ),
+    postgrest=PostgrestClientOptions(retry=False),
+    storage=StorageClientOptions(max_attempts=1),
 )
 ```
 

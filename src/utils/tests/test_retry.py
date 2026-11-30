@@ -11,9 +11,11 @@ from supabase_utils.http.request import HTTPRequestMethod, Request, Response
 from supabase_utils.http.retry import (
     DEFAULT_RETRYABLE_METHODS,
     DEFAULT_RETRYABLE_STATUSES,
+    DatabaseRetry,
     RetryPolicy,
-    _policy_for,
+    StorageRetry,
     _retry_after,
+    _retry_rule_for,
 )
 from yarl import URL
 
@@ -44,6 +46,16 @@ def make_response(status: int, headers: dict[str, str] | None = None) -> Respons
 
 def http_date(delta: timedelta) -> str:
     return format_datetime(datetime.now(UTC) + delta, usegmt=True)
+
+
+@pytest.fixture
+def upper_bound(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Makes `random.uniform` return the upper end of its range."""
+
+    def upper_bound(low: float, high: float) -> float:
+        return high
+
+    monkeypatch.setattr(retry, "random", SimpleNamespace(uniform=upper_bound))
 
 
 @pytest.fixture
@@ -306,36 +318,185 @@ def test_custom_statuses_replace_the_defaults() -> None:
 
 
 @pytest.mark.parametrize("method", ["GET", "HEAD"])
-def test_policy_for_retries_idempotent_requests_by_default(
+def test_retry_rule_for_retries_idempotent_requests_by_default(
     method: HTTPRequestMethod,
 ) -> None:
-    assert _policy_for(make_request(method), NO_JITTER) is NO_JITTER
+    assert _retry_rule_for(make_request(method), NO_JITTER) is NO_JITTER
 
 
 @pytest.mark.parametrize("method", ["POST", "PUT", "PATCH", "DELETE"])
-def test_policy_for_leaves_other_requests_alone_by_default(
+def test_retry_rule_for_leaves_other_requests_alone_by_default(
     method: HTTPRequestMethod,
 ) -> None:
-    assert _policy_for(make_request(method), NO_JITTER) is None
+    assert _retry_rule_for(make_request(method), NO_JITTER) is None
 
 
-def test_policy_for_true_retries_the_request_whatever_its_method() -> None:
-    assert _policy_for(make_request("POST", retry=True), NO_JITTER) is NO_JITTER
+def test_retry_rule_for_true_retries_the_request_whatever_its_method() -> None:
+    assert _retry_rule_for(make_request("POST", retry=True), NO_JITTER) is NO_JITTER
 
 
-def test_policy_for_false_never_retries_the_request() -> None:
-    assert _policy_for(make_request("GET", retry=False), NO_JITTER) is None
+def test_retry_rule_for_false_never_retries_the_request() -> None:
+    assert _retry_rule_for(make_request("GET", retry=False), NO_JITTER) is None
 
 
 @pytest.mark.parametrize("method", ["GET", "POST", "DELETE"])
-def test_policy_for_uses_the_policy_of_the_request_whatever_its_method(
+def test_retry_rule_for_uses_the_policy_of_the_request_whatever_its_method(
     method: HTTPRequestMethod,
 ) -> None:
     own = RetryPolicy(max_retries=1)
-    assert _policy_for(make_request(method, retry=own), NO_JITTER) is own
+    assert _retry_rule_for(make_request(method, retry=own), NO_JITTER) is own
 
 
-def test_policy_for_uses_the_methods_of_the_default_policy() -> None:
+def test_retry_rule_for_uses_the_methods_of_the_default_policy() -> None:
     uploads = RetryPolicy(retryable_methods={"GET", "HEAD", "PUT"})
-    assert _policy_for(make_request("PUT"), uploads) is uploads
-    assert _policy_for(make_request("POST"), uploads) is None
+    assert _retry_rule_for(make_request("PUT"), uploads) is uploads
+    assert _retry_rule_for(make_request("POST"), uploads) is None
+
+
+def test_retry_rule_for_never_retries_a_body_that_cannot_be_sent_again() -> None:
+    request = make_request()
+    request.content = iter([b"chunk"])
+    assert _retry_rule_for(request, NO_JITTER) is None
+    assert _retry_rule_for(request, DatabaseRetry()) is None
+    assert _retry_rule_for(request, StorageRetry()) is None
+
+
+@pytest.mark.parametrize("method", ["GET", "HEAD"])
+def test_database_retries_reads(method: HTTPRequestMethod) -> None:
+    rule = DatabaseRetry()
+    assert rule.for_request(make_request(method)) is rule
+    assert rule.for_request(make_request(method, retry=True)) is rule
+    assert rule.for_request(make_request(method, retry=False)) is None
+
+
+@pytest.mark.parametrize("method", ["POST", "PUT", "PATCH", "DELETE"])
+@pytest.mark.parametrize("retry", [None, True])
+def test_database_never_retries_a_write(
+    method: HTTPRequestMethod, retry: bool | None
+) -> None:
+    assert DatabaseRetry().for_request(make_request(method, retry=retry)) is None
+
+
+def test_database_retry_of_a_request_overrides_the_client() -> None:
+    disabled = DatabaseRetry(enabled=False)
+    assert disabled.for_request(make_request("GET")) is None
+    assert disabled.for_request(make_request("GET", retry=True)) is disabled
+
+
+def test_database_takes_only_true_on_a_request_as_on() -> None:
+    request = make_request("GET", retry=RetryPolicy(max_retries=0))
+    assert DatabaseRetry().for_request(request) is None
+    assert StorageRetry().for_request(request) is None
+
+
+@pytest.mark.parametrize("enabled", [None, 1, RetryPolicy()])
+def test_database_switch_must_be_a_bool(enabled: Any) -> None:
+    with pytest.raises(TypeError, match="retry must be True or False"):
+        DatabaseRetry(enabled=enabled)
+
+
+@pytest.mark.usefixtures("upper_bound")
+def test_database_backs_off_with_full_jitter_from_one_second() -> None:
+    rule = DatabaseRetry()
+    assert rule.max_retries == 3
+    assert [rule.delay(make_response(503), retries) for retries in range(4)] == [
+        1,
+        2,
+        4,
+        None,
+    ]
+    assert rule.backoff(10) == 30
+
+
+def test_database_jitter_draws_from_zero_to_the_backoff() -> None:
+    delays = [DatabaseRetry().backoff(3) for _ in range(200)]
+    assert all(0 <= delay <= 4 for delay in delays)
+    assert len(set(delays)) > 1
+
+
+@pytest.mark.usefixtures("upper_bound")
+@pytest.mark.parametrize("status", [503, 520])
+def test_database_retries_its_transient_statuses(status: int) -> None:
+    assert DatabaseRetry().delay(make_response(status), 0) == 1
+
+
+@pytest.mark.parametrize("status", [408, 429, 500, 502, 504, 521, 530])
+def test_database_returns_every_other_status(status: int) -> None:
+    assert DatabaseRetry().delay(make_response(status, {"Retry-After": "1"}), 0) is None
+
+
+@pytest.mark.usefixtures("upper_bound")
+def test_database_retries_a_network_error() -> None:
+    assert DatabaseRetry().delay(SupabaseTransportError(make_request()), 0) == 1
+
+
+def test_database_honors_retry_after_up_to_thirty_seconds() -> None:
+    rule = DatabaseRetry()
+    assert rule.delay(make_response(503, {"Retry-After": "30"}), 0) == 30
+    assert rule.delay(make_response(503, {"Retry-After": "31"}), 0) is None
+
+
+@pytest.mark.parametrize("method", ["GET", "HEAD"])
+def test_storage_retries_reads(method: HTTPRequestMethod) -> None:
+    rule = StorageRetry()
+    assert rule.for_request(make_request(method)) is rule
+    assert rule.for_request(make_request(method, retry=False)) is None
+
+
+@pytest.mark.parametrize("method", ["POST", "PUT", "PATCH", "DELETE"])
+def test_storage_retries_a_write_only_when_the_request_says_it_only_reads(
+    method: HTTPRequestMethod,
+) -> None:
+    rule = StorageRetry()
+    assert rule.for_request(make_request(method)) is None
+    assert rule.for_request(make_request(method, retry=True)) is rule
+
+
+@pytest.mark.usefixtures("upper_bound")
+def test_storage_backs_off_with_full_jitter_from_half_a_second() -> None:
+    rule = StorageRetry()
+    assert rule.max_retries == 2
+    assert [rule.delay(make_response(503), retries) for retries in range(3)] == [
+        0.5,
+        1,
+        None,
+    ]
+    assert rule.backoff(10) == 20
+
+
+@pytest.mark.usefixtures("upper_bound")
+def test_storage_attempts_count_the_first_one() -> None:
+    assert StorageRetry(max_attempts=1).delay(make_response(503), 0) is None
+    assert StorageRetry(max_attempts=5).max_retries == 4
+
+
+@pytest.mark.parametrize("max_attempts", [0, -1, 2.5, True])
+def test_storage_rejects_an_invalid_attempt_count(max_attempts: Any) -> None:
+    with pytest.raises(ValueError, match="max_attempts must be a positive integer"):
+        StorageRetry(max_attempts=max_attempts)
+
+
+@pytest.mark.usefixtures("upper_bound")
+@pytest.mark.parametrize(
+    "status", [408, 500, 502, 503, 504, 520, 521, 522, 523, 524, 530]
+)
+def test_storage_retries_its_transient_statuses(status: int) -> None:
+    assert StorageRetry().delay(make_response(status), 0) == 0.5
+
+
+@pytest.mark.parametrize("status", [400, 401, 404, 409, 501])
+def test_storage_returns_every_other_status(status: int) -> None:
+    assert StorageRetry().delay(make_response(status), 0) is None
+
+
+def test_storage_retries_a_rate_limit_only_after_a_usable_retry_after() -> None:
+    rule = StorageRetry()
+    assert rule.delay(make_response(429), 0) is None
+    assert rule.delay(make_response(429, {"Retry-After": "0"}), 0) is None
+    assert rule.delay(make_response(429, {"Retry-After": "3"}), 0) == 3
+
+
+def test_storage_honors_retry_after_up_to_twenty_seconds() -> None:
+    rule = StorageRetry()
+    assert rule.delay(make_response(503, {"Retry-After": "20"}), 0) == 20
+    assert rule.delay(make_response(503, {"Retry-After": "21"}), 0) is None

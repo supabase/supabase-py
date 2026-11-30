@@ -8,6 +8,7 @@ from httpx import Client as SyncHttpxClient
 from supabase_auth.types import AuthChangeEvent, AuthStateChange
 from supabase_utils.http.adapters.aiohttp import AsyncAiohttpSession
 from supabase_utils.http.adapters.httpx import AsyncHttpxSession, HttpxSession
+from supabase_utils.http.retry import DatabaseRetry
 
 import supabase.aiohttp
 import supabase.httpx
@@ -153,7 +154,7 @@ def test_sync_with_token_shares_the_session_and_options() -> None:
             headers={"x-app": "1"},
             request_timeout=10,
             retry=RetryPolicy(max_retries=5),
-            postgrest=PostgrestClientOptions(schema="private"),
+            postgrest=PostgrestClientOptions(schema="private", retry=False),
             functions=FunctionsClientOptions(request_timeout=60),
         )
         scoped = client.with_token(TOKEN)
@@ -163,7 +164,8 @@ def test_sync_with_token_shares_the_session_and_options() -> None:
     assert scoped.postgrest.default_headers.get("Accept-Profile") == "private"
     assert scoped.postgrest.executor.request_timeout == 10
     assert scoped.functions.executor.request_timeout == 60
-    assert scoped.postgrest.executor.retry_policy == RetryPolicy(max_retries=5)
+    assert scoped.postgrest.executor.retry_policy == DatabaseRetry(enabled=False)
+    assert scoped.functions.executor.retry_policy == RetryPolicy(max_retries=5)
 
 
 async def test_async_with_token_shares_the_session_and_options() -> None:
@@ -176,7 +178,7 @@ async def test_async_with_token_shares_the_session_and_options() -> None:
             headers={"x-app": "1"},
             request_timeout=10,
             retry=RetryPolicy(max_retries=5),
-            postgrest=PostgrestClientOptions(schema="private"),
+            postgrest=PostgrestClientOptions(schema="private", retry=False),
             functions=FunctionsClientOptions(request_timeout=60),
             realtime=realtime,
         )
@@ -187,7 +189,8 @@ async def test_async_with_token_shares_the_session_and_options() -> None:
     assert scoped.postgrest.default_headers.get("Accept-Profile") == "private"
     assert scoped.postgrest.executor.request_timeout == 10
     assert scoped.functions.executor.request_timeout == 60
-    assert scoped.postgrest.executor.retry_policy == RetryPolicy(max_retries=5)
+    assert scoped.postgrest.executor.retry_policy == DatabaseRetry(enabled=False)
+    assert scoped.functions.executor.retry_policy == RetryPolicy(max_retries=5)
     assert scoped.realtime.heartbeat_interval == 5
 
 

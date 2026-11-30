@@ -120,18 +120,30 @@ supabase = create_client(
 
 `request_timeout` is in seconds. The `request_timeout` of a service's options overrides the global one for that service. Without either, a request fails after 60 seconds without progress, with httpx and with aiohttp alike. An `http_client` you pass in keeps its own timeout instead.
 
-`retry` is a `RetryPolicy`, exported from `supabase`, that says how a request that failed in a way worth repeating is retried. By default a GET or HEAD request is sent up to three more times on a rate limit, a gateway error or a network error, a timeout included, after the wait the service asked for with `Retry-After` or an exponential backoff with jitter. A response that asks for a longer wait than the `max_delay` of the policy, 30 seconds by default, is not retried. Writes are not retried unless you opt in with `retry(True)` on a query, or the `retry` argument of `functions.invoke()`, for a write that is safe to send twice. The `retry` of a service's options overrides the global one, and `RetryPolicy(max_retries=0)` turns retries off:
+Requests that failed in a way worth repeating are retried, as each service specifies:
+
+- The database sends a GET or HEAD request up to three more times after a network error, a timeout included, or a 503 or 520 response. `PostgrestClientOptions(retry=False)` switches retries off, and `retry()` on a query switches them on or off for that query. A write is never retried, since it could take effect twice.
+- Storage sends a request that only reads, like a download or a listing, up to three times in total after a network error or a transient status. `StorageClientOptions(max_attempts=...)` sets the attempt count, and 1 turns retries off. An upload is never retried, apart from a resumable upload, which retries with a `RetryPolicy` of its own.
+- Auth and edge functions retry as the global `retry`, a `RetryPolicy` exported from `supabase`, says. By default a GET or HEAD request is sent up to three more times on a rate limit, a gateway error or a network error. The `retry` of `AuthClientOptions` or `FunctionsClientOptions` overrides it, and `RetryPolicy(max_retries=0)` turns retries off.
+
+Each retry waits the `Retry-After` of the response, or otherwise an exponential backoff with jitter:
 
 ```python
 import os
 
-from supabase import RetryPolicy, StorageClientOptions, create_client
+from supabase import (
+    FunctionsClientOptions,
+    RetryPolicy,
+    StorageClientOptions,
+    create_client,
+)
 
 supabase = create_client(
     os.environ["SUPABASE_URL"],
     os.environ["SUPABASE_KEY"],
     retry=RetryPolicy(max_retries=5, max_delay=60),
-    storage=StorageClientOptions(retry=RetryPolicy(max_retries=0)),
+    storage=StorageClientOptions(max_attempts=5),
+    functions=FunctionsClientOptions(retry=RetryPolicy(max_retries=0)),
 )
 supabase.table("countries").select("*").retry(False).execute()
 ```

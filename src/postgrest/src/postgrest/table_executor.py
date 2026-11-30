@@ -165,7 +165,7 @@ class HttpTableExecutor(_HttpTableExecutor[SyncHttpIO]):
 
     The request is rendered through the string builders of the client, so
     the parameters and headers on the wire are the ones `from_()` and `rpc()`
-    would have produced for the same query, and the `RetryPolicy` and the
+    would have produced for the same query, and the retry rule and the
     request timeout of the client apply. The headers of the client, with the
     access token and the `apikey` among them, are read when the request is
     sent, not when it is built.
@@ -454,7 +454,7 @@ def _with_options(
     rendered: PostgrestRequest, request: TableRequest
 ) -> PostgrestRequest:
     """`rendered` in the schema of `request` and with its options: the
-    headers, the retry policy and the timeout."""
+    headers, the retry switch and the timeout."""
     headers = rendered.headers
     schema = request.schema if request.schema is not None else request.table.schema
     if schema is not None:

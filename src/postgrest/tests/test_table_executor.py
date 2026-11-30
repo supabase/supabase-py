@@ -91,7 +91,7 @@ def sync_client(
     *,
     headers: dict[str, str] | None = None,
     schema: str = "public",
-    retry: RetryPolicy | None = None,
+    retry: bool = True,
     request_timeout: float | None = None,
 ) -> SyncPostgrestClient:
     return SyncPostgrestClient(
@@ -1064,11 +1064,9 @@ class TestSends:
 
         assert [r.extensions["timeout"]["read"] for r in transport.seen] == [12, 3]
 
-    def test_retries_with_the_policy_of_the_client(self, sleeps: list[float]) -> None:
+    def test_retries_with_the_rule_of_the_client(self, sleeps: list[float]) -> None:
         transport = Transport(status=503)
-        executor = HttpTableExecutor(
-            sync_client(transport, retry=RetryPolicy(max_retries=2, jitter=0))
-        )
+        executor = HttpTableExecutor(sync_client(transport))
 
         with pytest.raises(APIError):
             executor.execute(books(TableOperation.SELECT))
@@ -1077,32 +1075,33 @@ class TestSends:
             None,
             "1",
             "2",
+            "3",
         ]
-        assert sleeps == [0.5, 1]
+        assert len(sleeps) == 3
 
     def test_the_options_decide_the_retries_of_the_request(
         self, sleeps: list[float]
     ) -> None:
         transport = Transport(status=503)
-        executor = HttpTableExecutor(
-            sync_client(transport, retry=RetryPolicy(max_retries=2, jitter=0))
-        )
+        executor = HttpTableExecutor(sync_client(transport, retry=False))
 
         with pytest.raises(APIError):
-            executor.execute(
-                books(TableOperation.SELECT, options=RequestOptions(retry=False))
-            )
+            executor.execute(books(TableOperation.SELECT))
         with pytest.raises(APIError):
             executor.execute(
                 books(
                     TableOperation.INSERT,
                     payload=ROW,
-                    options=RequestOptions(retry=RetryPolicy(max_retries=1, jitter=0)),
+                    options=RequestOptions(retry=True),
                 )
             )
+        with pytest.raises(APIError):
+            executor.execute(
+                books(TableOperation.SELECT, options=RequestOptions(retry=True))
+            )
 
-        assert [r.method for r in transport.seen] == ["GET", "POST", "POST"]
-        assert sleeps == [0.5]
+        assert [r.method for r in transport.seen] == ["GET", "POST"] + ["GET"] * 4
+        assert len(sleeps) == 3
 
     def test_scopes_the_request_to_its_schema(self) -> None:
         transport = Transport()
