@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import warnings
-from typing import TYPE_CHECKING, Self
+from typing import TYPE_CHECKING, Literal, Self
 
 from pydantic import TypeAdapter
 from supabase_utils.http.headers import Headers
@@ -156,6 +156,8 @@ class StorageClient[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
         public: bool | None = None,
         file_size_limit: int | None = None,
         allowed_mime_types: list[str] | None = None,
+        *,
+        versioning_status: Literal["DISABLED", "ENABLED"] | None = None,
     ) -> HttpMethod[BucketName]:
         """Creates a new storage bucket.
 
@@ -168,6 +170,8 @@ class StorageClient[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
                 file size limit takes precedence. When `None`, the bucket has no limit of its own.
             allowed_mime_types: The MIME types the bucket accepts on upload, each a wildcard such as
                 `image/*` or a type such as `image/png`. When `None`, every MIME type is accepted.
+            versioning_status: `ENABLED` keeps the previous versions of a file when it is
+                overwritten or removed. The server creates the bucket `DISABLED` when omitted.
 
         Returns:
             The name of the new bucket.
@@ -178,6 +182,7 @@ class StorageClient[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
             public=public,
             file_size_limit=file_size_limit,
             allowed_mime_types=allowed_mime_types,
+            versioning_status=versioning_status,
         )
         response = yield JSONRequest(
             method="POST",
@@ -195,6 +200,8 @@ class StorageClient[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
         public: bool | None = None,
         file_size_limit: int | None = None,
         allowed_mime_types: list[str] | None = None,
+        *,
+        versioning_status: Literal["ENABLED", "SUSPENDED"] | None = None,
     ) -> HttpMethod[MessageResponse]:
         """Update a storage bucket.
 
@@ -206,6 +213,10 @@ class StorageClient[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
                 file size limit takes precedence. When `None`, it is not changed.
             allowed_mime_types: The MIME types the bucket accepts on upload, each a wildcard such as
                 `image/*` or a type such as `image/png`. When `None`, they are not changed.
+            versioning_status: `ENABLED` starts keeping the previous versions of a file, and
+                `SUSPENDED` stops keeping new ones: a write replaces the null version of the
+                file, written before versioning was enabled or while it was suspended, and the
+                other versions stay. Once enabled, versioning cannot go back to `DISABLED`.
 
         Returns:
             The message the server answers with.
@@ -216,6 +227,7 @@ class StorageClient[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
             public=public,
             file_size_limit=file_size_limit,
             allowed_mime_types=allowed_mime_types,
+            versioning_status=versioning_status,
         )
         response = yield JSONRequest(
             method="PUT",
