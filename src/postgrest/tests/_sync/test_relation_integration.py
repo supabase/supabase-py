@@ -11,7 +11,7 @@ def test_a_to_one_embed_reads_as_a_nested_row(
     postgrest_client: SyncPostgrestClient,
 ) -> None:
     rows = (
-        postgrest_client.table(Novels.table)
+        postgrest_client.table(Novels)
         .select_only(
             [Novels.title, Novels.author.select([Authors.name, Authors.born_on])]
         )
@@ -35,7 +35,7 @@ def test_a_to_many_embed_reads_as_a_list(
     postgrest_client: SyncPostgrestClient,
 ) -> None:
     rows = (
-        postgrest_client.table(Authors.table)
+        postgrest_client.table(Authors)
         .select_only(
             [Authors.id, Authors.novels.select([Novels.title]), Authors.novels.count()]
         )
@@ -56,7 +56,7 @@ def test_an_embed_of_every_column_converts_into_the_row(
     postgrest_client: SyncPostgrestClient,
 ) -> None:
     row = (
-        postgrest_client.table(Novels.table)
+        postgrest_client.table(Novels)
         .select_only([Novels.title, Novels.author.select()])
         .where(Novels.id.eq(3))
         .single()
@@ -74,7 +74,7 @@ def test_a_scope_filters_and_windows_the_embedded_rows(
     postgrest_client: SyncPostgrestClient,
 ) -> None:
     rows = (
-        postgrest_client.table(Authors.table)
+        postgrest_client.table(Authors)
         .select_only([Authors.id, Authors.novels.select([Novels.title])])
         .order(Authors.id)
         .embedded(
@@ -97,7 +97,7 @@ def test_requiring_drops_the_rows_without_a_match(
     postgrest_client: SyncPostgrestClient,
 ) -> None:
     rows = (
-        postgrest_client.table(Authors.table)
+        postgrest_client.table(Authors)
         .select_only([Authors.name, Authors.novels.select([Novels.title])])
         .requiring(
             Authors.novels, lambda novels: novels.where(Novels.title.eq("Neuromancer"))
@@ -112,7 +112,7 @@ def test_nested_embeds_and_scopes(
     postgrest_client: SyncPostgrestClient,
 ) -> None:
     rows = (
-        postgrest_client.table(Authors.table)
+        postgrest_client.table(Authors)
         .select_only(
             [
                 Authors.id,
@@ -141,7 +141,7 @@ def test_nested_embeds_and_scopes(
 def test_is_null_filters_on_the_absence_of_an_embedded_row(
     postgrest_client: SyncPostgrestClient,
 ) -> None:
-    novels = postgrest_client.table(Novels.table)
+    novels = postgrest_client.table(Novels)
     without = (
         novels.select_only([Novels.title, Novels.author.select([Authors.id])])
         .where(Novels.author.is_null() | Novels.id.eq(3))
@@ -149,7 +149,7 @@ def test_is_null_filters_on_the_absence_of_an_embedded_row(
         .execute()
     )
     authors = (
-        postgrest_client.table(Authors.table)
+        postgrest_client.table(Authors)
         .select_only([Authors.name, Authors.novels.select([Novels.id])])
         .where(Authors.novels.is_null())
         .execute()
@@ -163,7 +163,7 @@ def test_a_returning_write_embeds(
     postgrest_client: SyncPostgrestClient,
 ) -> None:
     rows = (
-        postgrest_client.table(Novels.table)
+        postgrest_client.table(Novels)
         .delete()
         .where(Novels.id.eq(1))
         .select_only([Novels.title, Novels.author.select([Authors.name])])
@@ -181,7 +181,7 @@ def test_a_relation_filter_on_a_delete_is_rejected(
     postgrest_client: SyncPostgrestClient,
 ) -> None:
     delete = (
-        postgrest_client.table(Novels.table)
+        postgrest_client.table(Novels)
         .delete()
         .where(Novels.id.eq(1) & Novels.author.is_null())
     )
@@ -210,7 +210,7 @@ def test_a_projection_decodes_into_a_nested_model(
     postgrest_client: SyncPostgrestClient,
 ) -> None:
     card = (
-        postgrest_client.table(Novels.table)
+        postgrest_client.table(Novels)
         .select_as(NovelCard)
         .where(Novels.id.eq(1))
         .single()
@@ -232,7 +232,7 @@ def test_a_projection_embeds_through_a_to_many_relation(
     postgrest_client: SyncPostgrestClient,
 ) -> None:
     authors = (
-        postgrest_client.table(Authors.table)
+        postgrest_client.table(Authors)
         .select_as(AuthorWithNovels)
         .order(Authors.id)
         .embedded(Authors.novels, lambda novels: novels.order(Novels.id))

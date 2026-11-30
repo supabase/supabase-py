@@ -17,6 +17,7 @@ from postgrest import (
     Ordering,
     PartialRow,
     Table,
+    TableDefinition,
     TableOperation,
     TableRequest,
 )
@@ -34,7 +35,8 @@ class ItemRow(BaseModel):
     cost: Decimal = Decimal(0)
 
 
-class Items:
+class Items(Table[ItemRow]):
+    __tablename__ = "items"
     id = Column[ItemRow, int]("id")
     rating = Column[ItemRow, int]("rating")
     price = Column[ItemRow, float]("price")
@@ -42,12 +44,12 @@ class Items:
     data = NullableColumn[ItemRow, JsonValue]("data")
     stock = NullableColumn[ItemRow, int]("stock")
     cost = Column[ItemRow, Decimal]("cost")
-    table = Table("items", ItemRow, primary_key=(id,))
+    __primary_key__ = (id,)
 
 
 def select_list(*columns: Expression[ItemRow, Any]) -> str | None:
     request = TableRequest(
-        table=Items.table, operation=TableOperation.SELECT, columns=columns
+        table=Items.__table__, operation=TableOperation.SELECT, columns=columns
     )
     return _render(request).query.get("select")
 
@@ -59,7 +61,7 @@ def parameters(filter: Filter[ItemRow]) -> list[tuple[str, str]]:
 def row(
     *columns: Expression[ItemRow, Any], json: dict[str, Any]
 ) -> PartialRow[ItemRow]:
-    return PartialRow(Items.table, columns, json)
+    return PartialRow(Items.__table__, columns, json)
 
 
 class TestJsonPaths:
@@ -330,7 +332,7 @@ def test_to_row_leaves_out_derived_entries() -> None:
     data = NullableColumn[StrictItemRow, JsonValue]("data")
     name = data.json_text("name")
     partial = PartialRow(
-        Table("items", StrictItemRow),
+        TableDefinition("items", StrictItemRow),
         (id, data, name, id.max()),
         {"id": 1, "data": None, name.response_key: None, "id.max()": 1},
     )

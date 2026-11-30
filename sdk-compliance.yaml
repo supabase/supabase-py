@@ -871,6 +871,7 @@ features:
       - PostgrestClient.table
       - SupabaseClient.table
       - Table
+      - TableDefinition
       - TypedQueryBuilder
       - TypedQueryBuilder.select
       - TypedQueryBuilder.select_only
@@ -1228,14 +1229,15 @@ features:
       - RealtimePresenceLeavePayload
   realtime.subscriptions.postgres_changes_filter:
     status: implemented
-    note: "filter parameter on RealtimeChannelOptions.postgres_changes(), as a string or as a typed Filter of the Table given as table. A typed filter raises ValueError for a | and for a ~ on a group, which the filter string cannot express; the server judges the operators and the columns. With a typed Table, select takes its columns and always sends the primary key; Table.decode_row() and Table.decode_partial() read a change's record and old_record."
+    note: "filter parameter on RealtimeChannelOptions.postgres_changes(), as a string or as a typed Filter of the Table subclass given as table. A typed filter raises ValueError for a | and for a ~ on a group, which the filter string cannot express; the server judges the operators and the columns. With a Table subclass, select takes its columns and always sends the primary key; its __table__.decode_row() and __table__.decode_partial() read a change's record and old_record."
     symbols:
       - RealtimeChannelOptions.postgres_changes
-      - Table.decode_row
-      - Table.decode_partial
+      - TableDefinition.decode_row
+      - TableDefinition.decode_partial
     supporting_symbols:
       - Filter
       - Table
+      - TableDefinition
   realtime.subscriptions.private_channel:
     status: implemented
     symbols:

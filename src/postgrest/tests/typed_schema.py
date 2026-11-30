@@ -50,7 +50,8 @@ class BooksUpdate(TypedDict, total=False):
     metadata: dict[str, JsonValue] | None
 
 
-class Books:
+class Books(Table[BooksRow, BooksInsert, BooksUpdate]):
+    __tablename__ = "books"
     id = Column[BooksRow, int]("id")
     title = Column[BooksRow, str]("title")
     isbn = NullableColumn[BooksRow, str]("isbn")
@@ -60,15 +61,9 @@ class Books:
     metadata = NullableColumn[BooksRow, JsonValue]("metadata")
     title_upper = ComputedField[BooksRow, str]("title_upper")
     next_publication = ComputedField[BooksRow, date]("next_publication", date)
-    table = Table(
-        "books",
-        BooksRow,
-        insert_type=BooksInsert,
-        update_type=BooksUpdate,
-        primary_key=(id,),
-        computed_fields=(title_upper, next_publication),
-        schema="public",
-    )
+    __primary_key__ = (id,)
+    __computed_fields__ = (title_upper, next_publication)
+    __schema__ = "public"
 
 
 class BookTitlesRow(BaseModel):
@@ -76,10 +71,10 @@ class BookTitlesRow(BaseModel):
     title: str
 
 
-class BookTitles:
+class BookTitles(Table[BookTitlesRow, Never, Never]):
+    __tablename__ = "book_titles"
     id = Column[BookTitlesRow, int]("id")
     title = Column[BookTitlesRow, str]("title")
-    table = Table[BookTitlesRow, Never, Never]("book_titles", BookTitlesRow)
 
 
 class PlacesRow(BaseModel):
@@ -88,10 +83,11 @@ class PlacesRow(BaseModel):
     location: dict[str, JsonValue] | None = None
 
 
-class Places:
+class Places(Table[PlacesRow, Never, Never]):
+    __tablename__ = "places"
     id = Column[PlacesRow, int]("id")
     name = Column[PlacesRow, str]("name")
-    table = Table[PlacesRow, Never, Never]("places", PlacesRow, primary_key=(id,))
+    __primary_key__ = (id,)
 
 
 class AuthorsRow(BaseModel):
@@ -106,19 +102,20 @@ class NovelsRow(BaseModel):
     author_id: int | None = None
 
 
-class Authors:
+class Authors(Table[AuthorsRow, Never, Never]):
+    __tablename__ = "authors"
     id = Column[AuthorsRow, int]("id")
     name = Column[AuthorsRow, str]("name")
     born_on = NullableColumn[AuthorsRow, date]("born_on")
     novels = ToManyRelation[AuthorsRow, NovelsRow](
-        "novels", NovelsRow, target_table=lambda: Novels.table
+        "novels", NovelsRow, target_table=lambda: Novels
     )
-    table = Table[AuthorsRow, Never, Never](
-        "authors", AuthorsRow, primary_key=(id,), relations=(novels,)
-    )
+    __primary_key__ = (id,)
+    __relations__ = (novels,)
 
 
-class Novels:
+class Novels(Table[NovelsRow, Never, dict[str, Any]]):
+    __tablename__ = "novels"
     id = Column[NovelsRow, int]("id")
     title = Column[NovelsRow, str]("title")
     author_id = NullableColumn[NovelsRow, int]("author_id")
@@ -126,8 +123,7 @@ class Novels:
         "authors",
         AuthorsRow,
         constraint="novels_author_id_fkey",
-        target_table=lambda: Authors.table,
+        target_table=lambda: Authors,
     )
-    table = Table[NovelsRow, Never, dict[str, Any]](
-        "novels", NovelsRow, primary_key=(id,), relations=(author,)
-    )
+    __primary_key__ = (id,)
+    __relations__ = (author,)

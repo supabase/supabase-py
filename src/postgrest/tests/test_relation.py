@@ -14,6 +14,7 @@ from postgrest import (
     PartialRow,
     Selectable,
     Table,
+    TableDefinition,
     TableOperation,
     TableRequest,
     TableResult,
@@ -42,15 +43,17 @@ class ReviewsRow(BaseModel):
     rating: int
 
 
-class Authors:
+class Authors(Table[AuthorsRow]):
+    __tablename__ = "authors"
     id = Column[AuthorsRow, int]("id")
     name = Column[AuthorsRow, str]("name")
     born_on = NullableColumn[AuthorsRow, date]("born_on")
     novels = ToManyRelation[AuthorsRow, NovelsRow]("novels", NovelsRow)
-    table = Table("authors", AuthorsRow, primary_key=(id,))
+    __primary_key__ = (id,)
 
 
-class Novels:
+class Novels(Table[NovelsRow, dict[str, Any], dict[str, Any]]):
+    __tablename__ = "novels"
     id = Column[NovelsRow, int]("id")
     title = Column[NovelsRow, str]("title")
     author_id = NullableColumn[NovelsRow, int]("author_id")
@@ -61,9 +64,7 @@ class Novels:
     editor = ToOneRelation[NovelsRow, AuthorsRow](
         "authors", AuthorsRow, constraint="novels_editor_id_fkey", alias="editor"
     )
-    table = Table[NovelsRow, dict[str, Any], dict[str, Any]](
-        "novels", NovelsRow, primary_key=(id,)
-    )
+    __primary_key__ = (id,)
 
 
 class Reviews:
@@ -85,7 +86,7 @@ class Recording:
 def select(
     *columns: Selectable[Any],
     scopes: tuple[EmbeddedScope[Any], ...] = (),
-    table: Table[Any, Any, Any] = Novels.table,
+    table: TableDefinition[Any, Any, Any] = Novels.__table__,
 ) -> TableRequest:
     return TableRequest(
         table=table,
@@ -112,7 +113,7 @@ def novels() -> tuple[
     Recording, TypedQueryBuilder[Any, NovelsRow, dict[str, Any], dict[str, Any]]
 ]:
     executor = Recording(TableResult(data=[]))
-    return executor, TypedQueryBuilder(Novels.table, executor)
+    return executor, TypedQueryBuilder(Novels.__table__, executor)
 
 
 class TestSelectList:
@@ -204,7 +205,7 @@ class TestScopes:
                 Authors.name,
                 Authors.novels.select([Novels.title]),
                 scopes=(scope,),
-                table=Authors.table,
+                table=Authors.__table__,
             )
         ) == {
             "select": "name,novels(title)",
@@ -237,7 +238,7 @@ class TestScopes:
         )
         embed = Authors.novels.select([Novels.reviews.select()])
 
-        assert query(select(embed, scopes=scopes, table=Authors.table)) == {
+        assert query(select(embed, scopes=scopes, table=Authors.__table__)) == {
             "select": "novels!inner(reviews(*))",
             "novels.id": "gt.1",
             "novels.order": "title,id.desc",
@@ -262,7 +263,9 @@ class TestScopes:
             Novels.reviews, lambda reviews: reviews.limit(2)
         )
 
-        assert query(select(embed, scopes=(scope, nested), table=Authors.table)) == {
+        assert query(
+            select(embed, scopes=(scope, nested), table=Authors.__table__)
+        ) == {
             "select": "novels(reviews!inner(rating))",
             "novels.reviews.rating": "gte.4",
             "novels.reviews.limit": "2",
@@ -285,7 +288,9 @@ class TestScopes:
 
         with pytest.raises(ValueError, match="reviews is not embedded"):
             _render(
-                select(Authors.novels.select(), scopes=(scope,), table=Authors.table)
+                select(
+                    Authors.novels.select(), scopes=(scope,), table=Authors.__table__
+                )
             )
 
     def test_a_to_one_embed_takes_no_order_or_row_window(self) -> None:
@@ -304,7 +309,7 @@ class TestScopes:
 
     def test_a_write_that_returns_no_rows_takes_no_scope(self) -> None:
         request = TableRequest(
-            table=Novels.table,
+            table=Novels.__table__,
             operation=TableOperation.DELETE,
             filter=Novels.id.eq(1),
             embedded_scopes=(EmbeddedScope(Novels.author, requires_match=True),),
@@ -315,7 +320,7 @@ class TestScopes:
 
     def test_a_returning_write_takes_no_requiring_scope(self) -> None:
         request = TableRequest(
-            table=Novels.table,
+            table=Novels.__table__,
             operation=TableOperation.DELETE,
             filter=Novels.id.gt(0),
             columns=(Novels.id, Novels.author.select()),
@@ -328,7 +333,7 @@ class TestScopes:
 
     def test_a_returning_write_scopes_its_embeds(self) -> None:
         request = TableRequest(
-            table=Novels.table,
+            table=Novels.__table__,
             operation=TableOperation.DELETE,
             filter=Novels.id.eq(1),
             columns=(Novels.id, Authors.novels.select()),
@@ -375,7 +380,7 @@ class TestIsNull:
         self, operation: TableOperation
     ) -> None:
         request = TableRequest(
-            table=Novels.table,
+            table=Novels.__table__,
             operation=operation,
             filter=Novels.id.eq(1) & ~Novels.author.is_null(),
             payload={"title": "x"} if operation is TableOperation.UPDATE else None,
@@ -386,7 +391,7 @@ class TestIsNull:
 
     def test_a_filter_on_an_embedded_column_is_rejected_on_a_delete(self) -> None:
         request = TableRequest(
-            table=Novels.table,
+            table=Novels.__table__,
             operation=TableOperation.DELETE,
             filter=Column[NovelsRow, str]("authors.name").eq("Ada"),
         )
@@ -398,7 +403,7 @@ class TestIsNull:
         scope = EmbeddedScope(Authors.novels).where(~Novels.reviews.is_null())
         embed = Authors.novels.select([Novels.title, Novels.reviews.select()])
 
-        assert query(select(embed, scopes=(scope,), table=Authors.table)) == {
+        assert query(select(embed, scopes=(scope,), table=Authors.__table__)) == {
             "select": "novels(title,reviews(*))",
             "novels.reviews": "not.is.null",
         }
@@ -408,7 +413,9 @@ class TestIsNull:
 
         with pytest.raises(ValueError, match="reviews is not embedded in novels"):
             _render(
-                select(Authors.novels.select(), scopes=(scope,), table=Authors.table)
+                select(
+                    Authors.novels.select(), scopes=(scope,), table=Authors.__table__
+                )
             )
 
 
@@ -454,7 +461,7 @@ class TestReads:
     def test_a_to_one_relation_reads_as_a_partial_row(self) -> None:
         embed = Novels.author.select([Authors.name, Authors.born_on])
         row = PartialRow(
-            Novels.table,
+            Novels.__table__,
             (Novels.title, embed),
             {"title": "Dune", "authors": {"name": "Frank", "born_on": "1920-10-08"}},
         )
@@ -468,14 +475,14 @@ class TestReads:
             author[Authors.id]
 
     def test_a_to_one_relation_without_a_row_reads_as_none(self) -> None:
-        row = PartialRow(Novels.table, (Novels.author.select(),), {"authors": None})
+        row = PartialRow(Novels.__table__, (Novels.author.select(),), {"authors": None})
 
         assert row[Novels.author] is None
 
     def test_a_to_many_relation_reads_as_a_list(self) -> None:
         embed = Authors.novels.select([Novels.title])
         row = PartialRow(
-            Authors.table,
+            Authors.__table__,
             (embed,),
             {"novels": [{"title": "Dune"}, {"title": "Emma"}]},
         )
@@ -487,7 +494,7 @@ class TestReads:
 
     def test_an_embed_of_every_column_reads_every_stored_column(self) -> None:
         row = PartialRow(
-            Novels.table,
+            Novels.__table__,
             (Novels.title, Novels.author.select()),
             {"title": "Dune", "authors": {"id": 1, "name": "Frank", "born_on": None}},
         )
@@ -501,7 +508,7 @@ class TestReads:
     def test_nested_embeds_read_through_their_relations(self) -> None:
         embed = Authors.novels.select([Novels.reviews.select([Reviews.rating])])
         row = PartialRow(
-            Authors.table,
+            Authors.__table__,
             (embed,),
             {"novels": [{"reviews": [{"rating": 5}, {"rating": "4"}]}]},
         )
@@ -511,7 +518,7 @@ class TestReads:
 
     def test_a_count_reads_as_an_int(self) -> None:
         row = PartialRow(
-            Authors.table,
+            Authors.__table__,
             (Authors.novels.count(),),
             {"novels(count)": [{"count": 3}]},
         )
@@ -519,24 +526,24 @@ class TestReads:
         assert row[Authors.novels.count()] == 3
 
     def test_a_relation_the_list_left_out_is_a_key_error(self) -> None:
-        row = PartialRow(Novels.table, (Novels.title,), {"title": "Dune"})
+        row = PartialRow(Novels.__table__, (Novels.title,), {"title": "Dune"})
 
         with pytest.raises(KeyError, match="authors was not selected"):
             row[Novels.author]
         with pytest.raises(KeyError, match="novels"):
-            PartialRow(Authors.table, (Authors.name,), {"name": "Ada"})[
+            PartialRow(Authors.__table__, (Authors.name,), {"name": "Ada"})[
                 Authors.novels.count()
             ]
 
     def test_an_embed_in_the_wrong_shape_is_rejected(self) -> None:
-        row = PartialRow(Authors.table, (Authors.novels.select(),), {"novels": {}})
+        row = PartialRow(Authors.__table__, (Authors.novels.select(),), {"novels": {}})
 
         with pytest.raises(ValueError, match="not a list of rows"):
             row[Authors.novels]
 
     def test_the_parent_row_leaves_its_embeds_out(self) -> None:
         row = PartialRow(
-            Authors.table,
+            Authors.__table__,
             (Authors.id, Authors.name, Authors.novels.select(), Authors.novels.count()),
             {"id": 1, "name": "Ada", "novels": [], "novels(count)": [{"count": 0}]},
         )
@@ -561,7 +568,7 @@ class TestReads:
 class TestToDict:
     def test_a_to_one_embed_is_a_nested_dict(self) -> None:
         row = PartialRow(
-            Novels.table,
+            Novels.__table__,
             (Novels.title, Novels.author.select([Authors.born_on])),
             {"title": "Dune", "authors": {"born_on": "1920-10-08"}},
         )
@@ -572,14 +579,14 @@ class TestToDict:
         }
 
     def test_a_missing_to_one_embed_is_none(self) -> None:
-        row = PartialRow(Novels.table, (Novels.author.select(),), {"authors": None})
+        row = PartialRow(Novels.__table__, (Novels.author.select(),), {"authors": None})
 
         assert row.to_dict() == {"authors": None}
 
     def test_a_to_many_embed_and_its_count(self) -> None:
         embed = Authors.novels.select([Novels.reviews.select([Reviews.rating])])
         row = PartialRow(
-            Authors.table,
+            Authors.__table__,
             (embed, Authors.novels.count()),
             {
                 "novels": [{"reviews": [{"rating": "5"}]}, {"reviews": []}],
@@ -594,7 +601,7 @@ class TestToDict:
 
     def test_an_embed_of_every_column_holds_every_column(self) -> None:
         row = PartialRow(
-            Novels.table,
+            Novels.__table__,
             (Novels.author.select(),),
             {"authors": {"id": 1, "name": "Frank", "born_on": "1920-10-08"}},
         )

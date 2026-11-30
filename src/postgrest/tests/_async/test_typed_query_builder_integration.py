@@ -41,7 +41,7 @@ DUNE = BooksRow(
 async def books(postgrest_client: AsyncPostgrestClient) -> AsyncIterator[TypedBooks]:
     """The typed builder of `books`, which forgets the rows a test wrote: the
     seeded rows have ids below 100 and the written ones from 100 on."""
-    builder = postgrest_client.table(Books.table)
+    builder = postgrest_client.table(Books)
     yield builder
     await builder.delete().where(Books.id.gte(100)).execute()
 
@@ -266,7 +266,7 @@ async def test_explain(books: TypedBooks) -> None:
 
 async def test_geojson(postgrest_client: AsyncPostgrestClient) -> None:
     collection = (
-        await postgrest_client.table(Places.table)
+        await postgrest_client.table(Places)
         .select()
         .order(Places.id)
         .geojson()
@@ -301,7 +301,7 @@ async def test_a_view_reads_its_row_type(
     postgrest_client: AsyncPostgrestClient,
 ) -> None:
     titles = (
-        await postgrest_client.table(BookTitles.table)
+        await postgrest_client.table(BookTitles)
         .select()
         .order(BookTitles.id)
         .limit(2)

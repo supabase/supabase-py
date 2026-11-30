@@ -370,12 +370,14 @@ class MessagesRow(BaseModel):
     inserted_at: datetime.datetime
 
 
-class Messages:
+class Messages(Table[MessagesRow]):
+    __tablename__ = "messages"
     id = Column[MessagesRow, int]("id")
     title = NullableColumn[MessagesRow, str]("title")
     message = NullableColumn[MessagesRow, str]("message")
     inserted_at = Column[MessagesRow, datetime.datetime]("inserted_at")
-    table = Table("messages", MessagesRow, primary_key=(id,), schema="public")
+    __primary_key__ = (id,)
+    __schema__ = "public"
 
 
 @pytest.mark.asyncio
@@ -388,7 +390,7 @@ async def test_postgres_changes_with_a_typed_filter_and_columns(
 
     channel_options = RealtimeChannelOptions().postgres_changes(
         RealtimePostgresChangesListenEvent.Insert,
-        Messages.table,
+        Messages,
         filter=Messages.title.eq(title) & ~Messages.message.is_null(),
         select=[Messages.title],
     )
@@ -416,7 +418,7 @@ async def test_postgres_changes_with_a_typed_filter_and_columns(
     assert first.payload.record.keys() == {"id", "title"}
     assert first.payload.record["id"] == first_id
     assert second.payload.record is not None
-    row = Messages.table.decode_partial(second.payload.record)
+    row = Messages.__table__.decode_partial(second.payload.record)
     assert row[Messages.id] == created_id
     assert row[Messages.title] == title
 

@@ -259,26 +259,30 @@ class SupabaseClient[
 
     @overload
     def table[Row, Insert, Update](
-        self: SupabaseClient[SyncHttpIO, Any], table: Table[Row, Insert, Update], /
+        self: SupabaseClient[SyncHttpIO, Any],
+        table: type[Table[Row, Insert, Update]],
+        /,
     ) -> TypedQueryBuilder[TableExecutor, Row, Insert, Update]: ...
     @overload
     def table[Row, Insert, Update](
-        self: SupabaseClient[AsyncHttpIO, Any], table: Table[Row, Insert, Update], /
+        self: SupabaseClient[AsyncHttpIO, Any],
+        table: type[Table[Row, Insert, Update]],
+        /,
     ) -> TypedQueryBuilder[AsyncTableExecutor, Row, Insert, Update]: ...
     @overload
     def table(self, table_name: str) -> RequestBuilder[HttpIO]: ...
     def table(
-        self: SupabaseClient[Any, Any], table_name: str | Table[Any, Any, Any]
+        self: SupabaseClient[Any, Any], table_name: str | type[Table[Any, Any, Any]]
     ) -> RequestBuilder[Any] | TypedQueryBuilder[Any, Any, Any, Any]:
         """Perform a table operation.
 
-        With a `Table` it returns the typed query builder of the table, whose
+        With a `Table` subclass it returns the typed query builder of the table, whose
         rows decode into its `Row` type and whose writes take its `Insert`
         and `Update` types:
 
-            books = client.table(Books.table).select().where(Books.id == 1).execute()
+            books = client.table(Books).select().where(Books.id == 1).execute()
 
-        A `Table` created with `schema=` queries that schema, without a call
+        A `Table` subclass that declares `__schema__` queries that schema, without a call
         to `schema()`.
 
         With the name of a table it returns the string builder. Note that the

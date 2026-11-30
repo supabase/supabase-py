@@ -12,7 +12,7 @@ from .column_expression import Column, ComputedField
 from .filter import Selectable
 from .partial_row import _field_annotations, _without_constraints
 from .relation import Embed, Relation, ToManyRelation, ToOneRelation
-from .table import Table
+from .table import TableDefinition
 
 if TYPE_CHECKING:
     from pydantic.fields import FieldInfo
@@ -64,7 +64,9 @@ class _Projection:
                 return value
 
 
-def _projection(table: Table[Any, Any, Any], model: type[BaseModel]) -> _Projection:
+def _projection(
+    table: TableDefinition[Any, Any, Any], model: type[BaseModel]
+) -> _Projection:
     """The projection of `model` on `table`, one entry of the `select` list
     per field, checked against `table` once per table declaration and model.
 
@@ -75,7 +77,7 @@ def _projection(table: Table[Any, Any, Any], model: type[BaseModel]) -> _Project
 
 @cache
 def _declared_projection(
-    table_id: int, table: Table[Any, Any, Any], model: type[BaseModel]
+    table_id: int, table: TableDefinition[Any, Any, Any], model: type[BaseModel]
 ) -> _Projection:
     """`_projection`, cached by the identity of `table` as well, since two
     equal tables can name their relations, or reach their targets,
@@ -91,7 +93,7 @@ def _declared_projection(
 
 
 def _project(
-    table: Table[Any, Any, Any],
+    table: TableDefinition[Any, Any, Any],
     model: type[BaseModel],
     path: str,
     problems: list[str],
@@ -247,10 +249,10 @@ def _embed(
     return Embed(relation, projection.columns), projection
 
 
-def _target_table(relation: Relation[Any, Any]) -> Table[Any, Any, Any]:
+def _target_table(relation: Relation[Any, Any]) -> TableDefinition[Any, Any, Any]:
     if relation.target_table is not None:
-        return relation.target_table()
-    return Table(relation.name, relation.target_type)
+        return relation.target_table().__table__
+    return TableDefinition(relation.name, relation.target_type)
 
 
 @dataclass(frozen=True)
@@ -265,7 +267,7 @@ class _Members:
     attributes: dict[str, Relation[Any, Any]]
 
     @classmethod
-    def of(cls, table: Table[Any, Any, Any]) -> _Members:
+    def of(cls, table: TableDefinition[Any, Any, Any]) -> _Members:
         """The stored columns of `table` by name, with the type the row type
         declares for them, its computed fields by name, and its relations by
         their response key and by the attribute they are declared as."""

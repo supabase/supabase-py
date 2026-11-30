@@ -11,7 +11,8 @@ class ItemRow(BaseModel):
     id: int
 
 
-ITEMS = Table("items", ItemRow)
+class Items(Table[ItemRow]):
+    __tablename__ = "items"
 
 
 HEADERS = {"apikey": "key"}
@@ -54,7 +55,7 @@ def test_sync_schema_switches_replace_the_profile_headers() -> None:
     client.from_("items").select("*").execute()
     other.from_("items").select("*").execute()
     other.rpc("hello", {}).execute()
-    other.table(ITEMS).select().execute()
+    other.table(Items).select().execute()
     other.from_("items").insert({"id": 1}).execute()
 
     assert [sent_headers(request) for request in seen] == EXPECTED
@@ -73,7 +74,7 @@ async def test_async_schema_switches_replace_the_profile_headers() -> None:
         await client.from_("items").select("*").execute()
         await other.from_("items").select("*").execute()
         await other.rpc("hello", {}).execute()
-        await other.table(ITEMS).select().execute()
+        await other.table(Items).select().execute()
         await other.from_("items").insert({"id": 1}).execute()
 
     assert [sent_headers(request) for request in seen] == EXPECTED

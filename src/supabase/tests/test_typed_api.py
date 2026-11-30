@@ -38,19 +38,17 @@ class BooksUpdate(TypedDict, total=False):
     title: str
 
 
-class Books:
+class Books(Table[BooksRow, BooksInsert, BooksUpdate]):
+    __tablename__ = "books"
     id = Column[BooksRow, int]("id")
     title = Column[BooksRow, str]("title")
-    table = Table("books", BooksRow, insert_type=BooksInsert, update_type=BooksUpdate)
 
 
-LIBRARY_BOOKS = Table(
-    "books",
-    BooksRow,
-    insert_type=BooksInsert,
-    update_type=BooksUpdate,
-    schema="library",
-)
+class LibraryBooks(Table[BooksRow, BooksInsert, BooksUpdate]):
+    __tablename__ = "books"
+    __schema__ = "library"
+
+
 SEARCH_BOOKS = FunctionCall.rows("search_books", BooksRow, arguments={"q": "dune"})
 COUNT_BOOKS = FunctionCall.value("count_books", int)
 
@@ -69,7 +67,7 @@ def test_sync_table_queries_a_typed_table() -> None:
     requests: list[httpx.Request] = []
     with SyncHttpxClient(transport=transport(requests)) as http_client:
         client = create_client(URL, KEY, http_client=http_client)
-        builder = client.table(Books.table)
+        builder = client.table(Books)
         assert_type(
             builder,
             TypedQueryBuilder[TableExecutor, BooksRow, BooksInsert, BooksUpdate],
@@ -90,7 +88,7 @@ async def test_async_table_queries_a_typed_table() -> None:
         AsyncHttpxClient(transport=transport(requests)) as http_client,
         create_async_client(URL, KEY, http_client=http_client) as client,
     ):
-        builder = client.table(Books.table)
+        builder = client.table(Books)
         assert_type(
             builder,
             TypedQueryBuilder[AsyncTableExecutor, BooksRow, BooksInsert, BooksUpdate],
@@ -107,7 +105,7 @@ def test_table_with_a_schema_queries_that_schema() -> None:
     requests: list[httpx.Request] = []
     with SyncHttpxClient(transport=transport(requests)) as http_client:
         client = create_client(URL, KEY, http_client=http_client)
-        client.table(LIBRARY_BOOKS).select().execute()
+        client.table(LibraryBooks).select().execute()
     (request,) = requests
     assert request.headers["Accept-Profile"] == "library"
 
@@ -121,9 +119,9 @@ def test_table_with_a_schema_overrides_the_schema_of_the_client() -> None:
             http_client=http_client,
             postgrest=PostgrestClientOptions(schema="private"),
         )
-        client.table(Books.table).select().execute()
-        client.table(LIBRARY_BOOKS).select().execute()
-        client.schema("private").table(LIBRARY_BOOKS).select().execute()
+        client.table(Books).select().execute()
+        client.table(LibraryBooks).select().execute()
+        client.schema("private").table(LibraryBooks).select().execute()
     assert [request.headers["Accept-Profile"] for request in requests] == [
         "private",
         "library",

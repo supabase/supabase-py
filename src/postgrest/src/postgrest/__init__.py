@@ -26,7 +26,7 @@ from .relation import (
     ToOneRelation,
 )
 from .request_builder import APIResponse, RPCResponse, TextAPIResponse
-from .table import Table
+from .table import Table, TableDefinition
 from .table_executor import (
     AsyncHttpTableExecutor,
     AsyncTableExecutor,
@@ -99,6 +99,7 @@ __all__ = [
     "Selectable",
     "SyncPostgrestClient",
     "Table",
+    "TableDefinition",
     "TableExecutor",
     "TableOperation",
     "TableRequest",

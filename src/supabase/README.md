@@ -264,7 +264,7 @@ data = supabase.table("countries").delete().all().execute()
 
 ### Typed queries
 
-`table()` and `rpc()` also take a `Table` and a `FunctionCall`, which describe a table and a database function with their Python types. Filters are then checked by the type checker, and rows decode into the row model:
+`table()` and `rpc()` also take a `Table` subclass and a `FunctionCall`, which describe a table and a database function with their Python types. Filters are then checked by the type checker, and rows decode into the row model:
 
 ```python
 from typing import NotRequired, TypedDict
@@ -290,26 +290,21 @@ class CountriesUpdate(TypedDict, total=False):
     population: int
 
 
-class Countries:
+class Countries(Table[CountriesRow, CountriesInsert, CountriesUpdate]):
+    __tablename__ = "countries"
     id = Column[CountriesRow, int]("id")
     name = Column[CountriesRow, str]("name")
     population = Column[CountriesRow, int]("population")
-    table = Table(
-        "countries",
-        CountriesRow,
-        insert_type=CountriesInsert,
-        update_type=CountriesUpdate,
-    )
 
 
 large: list[CountriesRow] = (
-    supabase.table(Countries.table)
+    supabase.table(Countries)
     .select()
     .where(Countries.population >= 100_000_000)
     .order(Countries.name)
     .execute()
 )
-supabase.table(Countries.table).insert({"name": "Germany"}).execute()
+supabase.table(Countries).insert({"name": "Germany"}).execute()
 
 search = FunctionCall.rows("search_countries", CountriesRow, arguments={"query": "land"})
 found: list[CountriesRow] = supabase.rpc(search).limit(10).execute()
@@ -331,9 +326,9 @@ class CountriesRow(BaseModel):
     name: str
 
 
-class Countries:
+class Countries(Table[CountriesRow]):
+    __tablename__ = "countries"
     id = Column[CountriesRow, int]("id")
-    table = Table("countries", CountriesRow)
 
 
 async def main() -> None:
@@ -341,7 +336,7 @@ async def main() -> None:
         os.environ["SUPABASE_URL"], os.environ["SUPABASE_KEY"]
     ) as client:
         country: CountriesRow = (
-            await client.table(Countries.table).select().where(Countries.id == 1).single().execute()
+            await client.table(Countries).select().where(Countries.id == 1).single().execute()
         )
         print(country.name)
 

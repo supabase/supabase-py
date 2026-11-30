@@ -10,6 +10,7 @@ from postgrest import (
     ComputedField,
     NullableColumn,
     Table,
+    TableDefinition,
     TableRequest,
     TableResult,
     ToManyRelation,
@@ -37,16 +38,19 @@ class ReviewsRow(BaseModel):
     rating: int
 
 
-class Authors:
+class Authors(Table[AuthorsRow]):
+    __tablename__ = "authors"
     id = Column[AuthorsRow, int]("id")
     name = Column[AuthorsRow, str]("name")
     novels = ToManyRelation[AuthorsRow, NovelsRow](
-        "novels", NovelsRow, target_table=lambda: Novels.table
+        "novels", NovelsRow, target_table=lambda: Novels
     )
-    table = Table("authors", AuthorsRow, primary_key=(id,), relations=(novels,))
+    __primary_key__ = (id,)
+    __relations__ = (novels,)
 
 
-class Novels:
+class Novels(Table[NovelsRow, dict[str, Any], dict[str, Any]]):
+    __tablename__ = "novels"
     id = Column[NovelsRow, int]("id")
     title = Column[NovelsRow, str]("title")
     author_id = NullableColumn[NovelsRow, int]("author_id")
@@ -56,7 +60,7 @@ class Novels:
         "authors",
         AuthorsRow,
         constraint="novels_author_id_fkey",
-        target_table=lambda: Authors.table,
+        target_table=lambda: Authors,
     )
     editor = ToOneRelation[NovelsRow, AuthorsRow](
         "authors", AuthorsRow, constraint="novels_editor_id_fkey", alias="editor"
@@ -65,13 +69,9 @@ class Novels:
         "authors", AuthorsRow, constraint="novels_translator_id_fkey"
     )
     reviews = ToManyRelation[NovelsRow, ReviewsRow]("reviews", ReviewsRow)
-    table = Table[NovelsRow, dict[str, Any], dict[str, Any]](
-        "novels",
-        NovelsRow,
-        primary_key=(id,),
-        computed_fields=(title_upper, word_count),
-        relations=(author, editor, translator, reviews),
-    )
+    __primary_key__ = (id,)
+    __computed_fields__ = (title_upper, word_count)
+    __relations__ = (author, editor, translator, reviews)
 
 
 @dataclass
@@ -90,11 +90,11 @@ def novels(
     Recording, TypedQueryBuilder[Any, NovelsRow, dict[str, Any], dict[str, Any]]
 ]:
     executor = Recording(result or TableResult(data=[]))
-    return executor, TypedQueryBuilder(Novels.table, executor)
+    return executor, TypedQueryBuilder(Novels.__table__, executor)
 
 
 def select_list(
-    model: type[BaseModel], table: Table[Any, Any, Any] = Novels.table
+    model: type[BaseModel], table: TableDefinition[Any, Any, Any] = Novels.__table__
 ) -> str | None:
     executor = Recording(TableResult(data=[]))
     TypedQueryBuilder(table, executor).select_as(model).execute()
@@ -115,14 +115,15 @@ class LateAuthor(BaseModel):
     name: str
 
 
-class Shadowed:
+class Shadowed(Table[NovelsRow]):
+    __tablename__ = "novels"
     author = ToOneRelation[NovelsRow, AuthorsRow](
         "authors", AuthorsRow, constraint="novels_author_id_fkey"
     )
     editor = ToOneRelation[NovelsRow, AuthorsRow](
         "authors", AuthorsRow, constraint="novels_editor_id_fkey", alias="author"
     )
-    table = Table[Any, Any, Any]("novels", NovelsRow, relations=(author, editor))
+    __relations__ = (author, editor)
 
 
 class TestSelectList:
@@ -211,7 +212,7 @@ class TestSelectList:
             name: str
             novels: list[NovelTitle]
 
-        assert select_list(AuthorCard, Authors.table) == (
+        assert select_list(AuthorCard, Authors.__table__) == (
             "name,novels(title,authors!novels_author_id_fkey(name))"
         )
 
@@ -255,7 +256,9 @@ class TestSelectList:
         )
 
         cards = (
-            TypedQueryBuilder(Authors.table, executor).select_as(AuthorCard).execute()
+            TypedQueryBuilder(Authors.__table__, executor)
+            .select_as(AuthorCard)
+            .execute()
         )
 
         assert cards == [
@@ -291,7 +294,9 @@ class TestSelectList:
             tags: list[Any] | None
             metadata: dict[str, Any]
 
-        assert select_list(Tagged, Table("tagged", TaggedRow)) == "tags,metadata"
+        assert (
+            select_list(Tagged, TableDefinition("tagged", TaggedRow)) == "tags,metadata"
+        )
 
     def test_single_decodes_one_model(self) -> None:
         class NovelTitle(BaseModel):
@@ -331,15 +336,17 @@ class TestSelectList:
             title: str
 
         _declared_projection.cache_clear()
-        select_list(NovelTitle, Table("novels", NovelsRow))
-        select_list(NovelTitle, Table("novels", NovelsRow))
+        select_list(NovelTitle, TableDefinition("novels", NovelsRow))
+        select_list(NovelTitle, TableDefinition("novels", NovelsRow))
 
         assert _declared_projection.cache_info().misses == 2
 
 
 class TestRejections:
     def problems(
-        self, model: type[BaseModel], table: Table[Any, Any, Any] = Novels.table
+        self,
+        model: type[BaseModel],
+        table: TableDefinition[Any, Any, Any] = Novels.__table__,
     ) -> list[str]:
         _, builder = novels()
         with pytest.raises(TypeError) as raised:
@@ -446,7 +453,7 @@ class TestRejections:
 
         Cycle.model_rebuild(_types_namespace={"NovelOfCycle": NovelOfCycle})
 
-        assert self.problems(Cycle, Authors.table) == [
+        assert self.problems(Cycle, Authors.__table__) == [
             "Cycle.novels.author embeds Cycle inside itself, which has no end"
         ]
 
@@ -463,7 +470,7 @@ class TestRejections:
         class Ambiguous(BaseModel):
             editor: AuthorName = Field(alias="author")
 
-        assert self.problems(Ambiguous, Shadowed.table) == [
+        assert self.problems(Ambiguous, Shadowed.__table__) == [
             "Ambiguous.editor could embed any of 2 relations that come back as "
             "author; name the field after the attribute of one of them"
         ]
@@ -474,7 +481,7 @@ class TestRejections:
         class Card(BaseModel):
             author: AuthorName
 
-        assert select_list(Card, Shadowed.table) == (
+        assert select_list(Card, Shadowed.__table__) == (
             "authors!novels_author_id_fkey(name)"
         )
 
@@ -505,7 +512,7 @@ class TestRejections:
         class AuthorsColumnRow(BaseModel):
             authors: str
 
-        clash_table = Table[Any, Any, Any](
+        clash_table = TableDefinition[Any, Any, Any](
             "novels", AuthorsColumnRow, relations=(Novels.author,)
         )
 

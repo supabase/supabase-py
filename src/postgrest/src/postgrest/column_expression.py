@@ -24,9 +24,9 @@ class Column(_StoredColumn[Row, Value]):
     does not allow to be `NULL`; a `NullableColumn` is one that it does.
 
     Declared once per column, normally by the generator, as a class attribute
-    of the table's namespace class:
+    of the table's `Table` subclass:
 
-        class Books:
+        class Books(Table[BooksRow]):
             id = Column[BooksRow, int]("id")
             title = Column[BooksRow, str]("title")
             due_date = NullableColumn[BooksRow, datetime]("due_date")

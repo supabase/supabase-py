@@ -31,18 +31,19 @@ class AuthorsRow:
     pass
 
 
-class Authors:
+class Authors(Table[AuthorsRow, Any, Any]):
+    __tablename__ = "authors"
     name = Column[AuthorsRow, str]("name")
-    table = Table[AuthorsRow, Any, Any]("authors", AuthorsRow)
 
 
-class Books:
+class Books(Table[BooksRow, Any, Any]):
+    __tablename__ = "books"
     id = Column[BooksRow, int]("id")
     title = Column[BooksRow, str]("title")
     author = ToOneRelation[BooksRow, AuthorsRow](
-        "authors", AuthorsRow, target_table=lambda: Authors.table
+        "authors", AuthorsRow, target_table=lambda: Authors
     )
-    table = Table[BooksRow, Any, Any]("books", BooksRow, relations=(author,))
+    __relations__ = (author,)
 
 
 class AuthorName(BaseModel):
@@ -65,7 +66,7 @@ sync_client = SyncPostgrestClient(
 async_client = AsyncPostgrestClient(
     "https://example.com", http_session=AsyncHttpxSession(client=AsyncClient())
 )
-books = sync_client.table(Books.table)
+books = sync_client.table(Books)
 
 assert_type(books.select_as(BookCard).execute(), list[BookCard])
 assert_type(books.select_as(BookCard).single().execute(), BookCard)
@@ -78,7 +79,7 @@ assert_type(
     books.insert({"title": "Dune"}).select_as(BookCard).single().execute(), BookCard
 )
 assert_type(
-    async_client.table(Books.table).select_as(BookCard).execute(),
+    async_client.table(Books).select_as(BookCard).execute(),
     Awaitable[list[BookCard]],
 )
 for card in books.select_as(BookCard).execute():
