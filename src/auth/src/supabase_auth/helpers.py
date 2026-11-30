@@ -52,7 +52,7 @@ if TYPE_CHECKING:
     from supabase_utils.http.request import Response
 
 
-def parse_session(response: Response) -> Session:
+def _parse_session(response: Response) -> Session:
     """Parse a session the auth service issued, with its expiry counted from
     now on the local clock, so a clock that differs from the server's
     refreshes it neither too early nor too late."""
@@ -63,7 +63,7 @@ def parse_session(response: Response) -> Session:
 
 def parse_auth_response(response: Response) -> AuthResponse:
     try:
-        session = parse_session(response)
+        session = _parse_session(response)
         user = session.user
     except ValidationError:
         session = None
