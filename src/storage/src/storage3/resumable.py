@@ -2,13 +2,12 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
-import math
 import os
 import stat
 import threading
 import time
 from base64 import b64encode
-from collections.abc import Iterator, Sequence
+from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, replace
 from functools import cached_property
@@ -21,6 +20,7 @@ from supabase_utils.http.errors import SupabaseTransportError
 from supabase_utils.http.headers import Headers
 from supabase_utils.http.io import AsyncHttpIO, SyncHttpIO
 from supabase_utils.http.request import Request
+from supabase_utils.http.retry import RetryPolicy
 from supabase_utils.types import HTTPRequestMethod, JSONParser
 from yarl import URL
 
@@ -44,8 +44,7 @@ if TYPE_CHECKING:
 
 __all__ = [
     "DEFAULT_CHUNK_SIZE",
-    "DEFAULT_RETRY_DELAYS",
-    "DEFAULT_RETRY_TIMEOUT",
+    "DEFAULT_RESUMABLE_RETRY",
     "AsyncResumableUpload",
     "BaseResumableUpload",
     "ResumableUpload",
@@ -56,13 +55,19 @@ DEFAULT_CHUNK_SIZE = 6 * 1024 * 1024
 """The bytes a resumable upload sends per request, 6 MiB. Hosted Supabase
 only accepts this size."""
 
-DEFAULT_RETRY_DELAYS: tuple[float, ...] = (0.0, 3.0, 5.0, 10.0, 20.0)
-"""The seconds a resumable upload waits before each retry of a failed
-request."""
-
-DEFAULT_RETRY_TIMEOUT = 120.0
-"""The seconds a resumable upload keeps retrying a chunk, counted from its
-first failure."""
+DEFAULT_RESUMABLE_RETRY = RetryPolicy(
+    max_retries=8,
+    base_delay=3.0,
+    max_delay=20.0,
+    timeout=120.0,
+    retryable_statuses=frozenset({408, 429, *range(500, 600)}),
+    retryable_methods=frozenset({"HEAD", "PATCH"}),
+)
+"""How a resumable upload retries a failed request when it is given no
+policy of its own: a HEAD or PATCH that failed in transport or answered 408,
+429 or any 5xx, for up to two minutes from the first failure of a chunk. The
+`RetryPolicy` of the client does not apply, so that turning retries off for
+other requests does not turn them off for uploads."""
 
 type ResumableUploadSource = bytes | str | os.PathLike[str] | BinaryIO
 """What a resumable upload sends: the bytes themselves, the path of a file,
@@ -209,24 +214,12 @@ class BaseResumableUpload[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
         metadata: dict[str, Any] | None,
         headers: dict[str, str] | None,
         chunk_size: int,
-        retry_delays: Sequence[float],
-        retry_timeout: float,
+        retry: RetryPolicy,
         store: MutableMapping[str, str] | None,
         on_progress: ProgressCallback | None,
     ) -> None:
         if chunk_size <= 0:
             raise ValueError(f"chunk_size must be positive, not {chunk_size!r}")
-        retry_delays = tuple(retry_delays)
-        if not all(math.isfinite(delay) and delay >= 0 for delay in retry_delays):
-            raise ValueError(
-                "retry_delays must be non-negative numbers of seconds, "
-                f"not {retry_delays!r}"
-            )
-        if not (math.isfinite(retry_timeout) and retry_timeout >= 0):
-            raise ValueError(
-                "retry_timeout must be a non-negative number of seconds, "
-                f"not {retry_timeout!r}"
-            )
         self.bucket_id = bucket.id
         """The bucket the object goes to."""
         self.path = path
@@ -241,8 +234,7 @@ class BaseResumableUpload[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
         self._metadata = None if metadata is None else JSONParser.dump_json(metadata)
         self._headers = Headers.from_mapping(headers or {})
         self._chunk_size = chunk_size
-        self._retry_delays = retry_delays
-        self._retry_timeout = retry_timeout
+        self._retry = retry
         self._store = store
         self._on_progress = on_progress
         self._url: str | None = None
@@ -452,30 +444,23 @@ class BaseResumableUpload[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
         retry of the chunk that first failed at `failing_since`, or None when
         the upload fails with it.
 
-        A PATCH or a HEAD that failed in transport, or answered 408, 429 or
-        any 5xx, is safe to repeat, as the offset is read again before the
-        next PATCH. So is a PATCH that answered with an offset conflict. The
-        creating POST is never repeated, since a failed one may still have
-        created an upload. The retries end once `retry_delays` is used up or
-        the next one would start after `retry_timeout`."""
-        if method == "POST":
+        A request is retried when the policy retries its method. A PATCH or
+        a HEAD is safe to repeat, as the offset is read again before the next
+        PATCH, so a PATCH that answered with an offset conflict is retried
+        too. The creating POST is not by default, since a failed one may
+        still have created an upload."""
+        if method not in self._retry.retryable_methods:
             return None
-        if not isinstance(outcome, SupabaseTransportError) and not (
-            outcome.status in (HTTPStatus.REQUEST_TIMEOUT, HTTPStatus.TOO_MANY_REQUESTS)
-            or outcome.status >= HTTPStatus.INTERNAL_SERVER_ERROR
-            or (
-                outcome.status == HTTPStatus.CONFLICT
-                and method == "PATCH"
-                and _tus_error(outcome).code not in _FINAL_CODES
-            )
+        elapsed = time.monotonic() - failing_since
+        if (
+            not isinstance(outcome, SupabaseTransportError)
+            and outcome.status == HTTPStatus.CONFLICT
+            and method == "PATCH"
         ):
-            return None
-        if retries >= len(self._retry_delays):
-            return None
-        delay = self._retry_delays[retries]
-        if time.monotonic() - failing_since + delay > self._retry_timeout:
-            return None
-        return delay
+            if _tus_error(outcome).code in _FINAL_CODES:
+                return None
+            return self._retry.wait(retries, elapsed)
+        return self._retry.delay(outcome, retries, elapsed)
 
     def _created(self, request: _TusRequest, response: Response) -> str:
         location = response.headers.get("Location")
@@ -638,11 +623,10 @@ class ResumableUpload(BaseResumableUpload[SyncHttpIO]):
         the offset the server confirmed. After the upload completed it returns
         the same object without sending anything.
 
-        A request that fails in transport or with a status worth repeating is
-        retried after the `retry_delays` of the upload, for as long as its
-        `retry_timeout` allows, after reading the offset the server holds
-        again. A chunk the server accepts resets both. An upload the server
-        no longer knows, because it expired, starts over.
+        A request that fails in a way the `RetryPolicy` of the upload retries
+        is sent again after reading the offset the server holds, and a chunk
+        the server accepts starts its retries over. An upload the server no
+        longer knows, because it expired, starts over.
         """
         if self._response is not None:
             return self._response
@@ -701,11 +685,10 @@ class AsyncResumableUpload(BaseResumableUpload[AsyncHttpIO]):
         the offset the server confirmed. After the upload completed it returns
         the same object without sending anything.
 
-        A request that fails in transport or with a status worth repeating is
-        retried after the `retry_delays` of the upload, for as long as its
-        `retry_timeout` allows, after reading the offset the server holds
-        again. A chunk the server accepts resets both. An upload the server
-        no longer knows, because it expired, starts over.
+        A request that fails in a way the `RetryPolicy` of the upload retries
+        is sent again after reading the offset the server holds, and a chunk
+        the server accepts starts its retries over. An upload the server no
+        longer knows, because it expired, starts over.
         """
         if self._response is not None:
             return self._response

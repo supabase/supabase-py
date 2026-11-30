@@ -43,8 +43,7 @@ from .exceptions import (
 from .progress import _counted_upload
 from .resumable import (
     DEFAULT_CHUNK_SIZE,
-    DEFAULT_RETRY_DELAYS,
-    DEFAULT_RETRY_TIMEOUT,
+    DEFAULT_RESUMABLE_RETRY,
     AsyncResumableUpload,
     ResumableUpload,
     ResumableUploadSource,
@@ -83,6 +82,7 @@ if TYPE_CHECKING:
     from contextlib import AbstractAsyncContextManager, AbstractContextManager
 
     from supabase_utils.http.body import RequestContent
+    from supabase_utils.http.retry import RetryPolicy
 
     from .progress import ProgressCallback
 
@@ -1195,8 +1195,7 @@ class StorageFileApiClient[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
         metadata: dict[str, Any] | None = None,
         headers: dict[str, str] | None = None,
         chunk_size: int = DEFAULT_CHUNK_SIZE,
-        retry_delays: Sequence[float] = DEFAULT_RETRY_DELAYS,
-        retry_timeout: float = DEFAULT_RETRY_TIMEOUT,
+        retry: RetryPolicy = DEFAULT_RESUMABLE_RETRY,
         store: MutableMapping[str, str] | None = None,
         on_progress: ProgressCallback | None = None,
     ) -> ResumableUpload: ...
@@ -1213,8 +1212,7 @@ class StorageFileApiClient[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
         metadata: dict[str, Any] | None = None,
         headers: dict[str, str] | None = None,
         chunk_size: int = DEFAULT_CHUNK_SIZE,
-        retry_delays: Sequence[float] = DEFAULT_RETRY_DELAYS,
-        retry_timeout: float = DEFAULT_RETRY_TIMEOUT,
+        retry: RetryPolicy = DEFAULT_RESUMABLE_RETRY,
         store: MutableMapping[str, str] | None = None,
         on_progress: ProgressCallback | None = None,
     ) -> AsyncResumableUpload: ...
@@ -1230,8 +1228,7 @@ class StorageFileApiClient[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
         metadata: dict[str, Any] | None = None,
         headers: dict[str, str] | None = None,
         chunk_size: int = DEFAULT_CHUNK_SIZE,
-        retry_delays: Sequence[float] = DEFAULT_RETRY_DELAYS,
-        retry_timeout: float = DEFAULT_RETRY_TIMEOUT,
+        retry: RetryPolicy = DEFAULT_RESUMABLE_RETRY,
         store: MutableMapping[str, str] | None = None,
         on_progress: ProgressCallback | None = None,
     ) -> ResumableUpload | AsyncResumableUpload:
@@ -1260,12 +1257,12 @@ class StorageFileApiClient[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
             chunk_size: The bytes sent per request. Hosted Supabase only accepts the
                 default, 6 MiB. Change it to match a self-hosted server configured
                 with another `TUS_PART_SIZE`.
-            retry_delays: The seconds to wait before each retry of a request that
-                failed in transport or with a 408, 429, 5xx or offset conflict.
-                Its length is the number of retries of a chunk. Pass `()` to not
-                retry. The `RetryPolicy` of the client does not apply.
-            retry_timeout: The seconds a chunk is retried for, counted from its
-                first failure. A retry that would start later is not made.
+            retry: How a failed request is retried, after reading the offset the
+                server holds again. Its `timeout` counts from the first failure
+                of a chunk, and a chunk the server accepts starts the retries
+                over. A PATCH that answered with an offset conflict is retried
+                when the policy retries PATCH. The `RetryPolicy` of the client
+                does not apply. Pass `RetryPolicy(max_retries=0)` to not retry.
             store: Where the URL of the upload is kept under its fingerprint, so that
                 a later `resumable_upload` of the same file to the same path
                 continues it instead of starting over. Pass a `dict` to share it
@@ -1287,8 +1284,7 @@ class StorageFileApiClient[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
             "metadata": metadata,
             "headers": headers,
             "chunk_size": chunk_size,
-            "retry_delays": retry_delays,
-            "retry_timeout": retry_timeout,
+            "retry": retry,
             "store": store,
             "on_progress": on_progress,
         }

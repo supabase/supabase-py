@@ -1,7 +1,7 @@
 import base64
 import gzip
 import io as stdlib_io
-import math
+from dataclasses import replace
 from pathlib import Path
 from typing import Any, BinaryIO, cast, override
 
@@ -13,6 +13,7 @@ from supabase_utils.http.errors import SupabaseTransportError
 from supabase_utils.http.retry import RetryPolicy
 
 from storage3 import (
+    DEFAULT_RESUMABLE_RETRY,
     AsyncResumableUpload,
     AsyncStorageClient,
     ResumableUpload,
@@ -30,6 +31,9 @@ from .utils import STORAGE_URL, use_async
 UPLOADS = f"{STORAGE_URL}upload/resumable"
 DATA = bytes(range(10))
 NO_WAIT = RetryPolicy(base_delay=0, jitter=0)
+UPLOAD_NO_WAIT = replace(
+    DEFAULT_RESUMABLE_RETRY, max_retries=3, base_delay=0, max_delay=0, jitter=0
+)
 
 type Reports = list[tuple[int, int | None]]
 
@@ -150,7 +154,7 @@ def upload_of(
     **options: Any,
 ) -> Upload:
     options.setdefault("chunk_size", 4)
-    options.setdefault("retry_delays", (0, 0, 0))
+    options.setdefault("retry", UPLOAD_NO_WAIT)
     if use_async:
         bucket = server.async_client().from_("videos")
         return bucket.resumable_upload("folder/clip.bin", file, **options)
@@ -326,7 +330,7 @@ async def test_retries_apart_from_the_retry_policy_of_the_client(
     client.executor.retry_policy = RetryPolicy(max_retries=0)
 
     upload = client.from_("videos").resumable_upload(
-        "clip.bin", DATA, chunk_size=4, retry_delays=(0,)
+        "clip.bin", DATA, chunk_size=4, retry=replace(UPLOAD_NO_WAIT, max_retries=1)
     )
     await run(upload)
 
@@ -334,26 +338,32 @@ async def test_retries_apart_from_the_retry_policy_of_the_client(
 
 
 @use_async
-async def test_does_not_retry_without_retry_delays(
+async def test_does_not_retry_with_a_policy_that_does_not(
     server: TusServer, use_async: bool
 ) -> None:
     server.fail[1] = httpx.ConnectError("connection dropped")
 
     with pytest.raises(SupabaseTransportError):
-        await run(upload_of(server, use_async, retry_delays=()))
+        await run(upload_of(server, use_async, retry=RetryPolicy(max_retries=0)))
 
     assert server.methods == ["POST", "PATCH"]
 
 
 @use_async
-async def test_gives_up_once_the_retry_timeout_is_reached(
+async def test_gives_up_once_the_timeout_of_the_policy_is_reached(
     server: TusServer, use_async: bool
 ) -> None:
     for index in range(1, 10):
         server.fail[index] = Response(503, text="Service Unavailable")
 
     with pytest.raises(StorageApiError):
-        await run(upload_of(server, use_async, retry_delays=(0, 5), retry_timeout=1))
+        await run(
+            upload_of(
+                server,
+                use_async,
+                retry=replace(UPLOAD_NO_WAIT, base_delay=0.5, max_delay=5, timeout=1),
+            )
+        )
 
     assert server.methods == ["POST", "PATCH", "HEAD"]
 
@@ -365,7 +375,9 @@ async def test_an_accepted_chunk_resets_the_retries(
     server.fail[1] = Response(503, text="Service Unavailable")
     server.fail[4] = Response(503, text="Service Unavailable")
 
-    await run(upload_of(server, use_async, retry_delays=(0,)))
+    await run(
+        upload_of(server, use_async, retry=replace(UPLOAD_NO_WAIT, max_retries=1))
+    )
 
     assert server.uploads["u0"] == DATA
     assert server.methods == [
@@ -380,20 +392,23 @@ async def test_an_accepted_chunk_resets_the_retries(
     ]
 
 
-@pytest.mark.parametrize(
-    "options",
-    [
-        {"retry_delays": (0, -1)},
-        {"retry_delays": (math.inf,)},
-        {"retry_timeout": -1},
-        {"retry_timeout": math.nan},
-    ],
-)
-def test_rejects_retry_bounds_that_are_not_seconds(
-    server: TusServer, options: dict[str, Any]
+@use_async
+async def test_resends_the_creating_post_when_the_policy_retries_it(
+    server: TusServer, use_async: bool
 ) -> None:
-    with pytest.raises(ValueError, match="non-negative"):
-        upload_of(server, False, **options)
+    server.fail[0] = Response(503, text="Service Unavailable")
+    policy = replace(UPLOAD_NO_WAIT, retryable_methods={"POST", "HEAD", "PATCH"})
+
+    await run(upload_of(server, use_async, retry=policy))
+
+    assert server.methods[:2] == ["POST", "POST"]
+    assert server.uploads["u0"] == DATA
+
+
+def test_the_default_policy_retries_every_server_error() -> None:
+    assert {408, 429, 500, 501, 507, 599} <= DEFAULT_RESUMABLE_RETRY.retryable_statuses
+    assert DEFAULT_RESUMABLE_RETRY.retryable_methods == {"HEAD", "PATCH"}
+    assert DEFAULT_RESUMABLE_RETRY.timeout == 120
 
 
 @use_async
