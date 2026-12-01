@@ -300,3 +300,71 @@ async def test_bucket_ids_that_are_not_one_path_segment_raise(
         await call_with_client(
             use_async, _no_request, lambda client: action(client, bucket_id)
         )
+
+
+@use_async
+@pytest.mark.parametrize(
+    ("transformations_only", "query"),
+    [(False, {}), (True, {"transformations": "true"})],
+)
+async def test_purge_bucket_cache_sends_delete_to_the_bucket(
+    use_async: bool, transformations_only: bool, query: dict[str, str]
+) -> None:
+    requests: list[Request] = []
+
+    def handler(request: Request) -> Response:
+        requests.append(request)
+        return Response(200, json={"message": "success"})
+
+    response = await call_with_client(
+        use_async,
+        handler,
+        lambda client: client.purge_bucket_cache(
+            "avatars", transformations_only=transformations_only
+        ),
+    )
+
+    assert response.message == "success"
+    (request,) = requests
+    assert request.method == "DELETE"
+    assert request.url.path == "/storage/v1/cdn/avatars"
+    assert dict(request.url.params) == query
+
+
+@use_async
+@pytest.mark.parametrize(
+    ("transformations_only", "query"),
+    [(False, {}), (True, {"transformations": "true"})],
+)
+async def test_purge_project_cache_sends_delete_to_the_cdn_root(
+    use_async: bool, transformations_only: bool, query: dict[str, str]
+) -> None:
+    requests: list[Request] = []
+
+    def handler(request: Request) -> Response:
+        requests.append(request)
+        return Response(200, json={"message": "success"})
+
+    response = await call_with_client(
+        use_async,
+        handler,
+        lambda client: client.purge_project_cache(
+            transformations_only=transformations_only
+        ),
+    )
+
+    assert response.message == "success"
+    (request,) = requests
+    assert request.method == "DELETE"
+    assert request.url.path == "/storage/v1/cdn/"
+    assert dict(request.url.params) == query
+
+
+@use_async
+async def test_purge_bucket_cache_rejects_a_path_as_bucket_id(use_async: bool) -> None:
+    with pytest.raises(ValueError, match="single path segment"):
+        await call_with_client(
+            use_async,
+            lambda request: Response(200, json={"message": "success"}),
+            lambda client: client.purge_bucket_cache("avatars/folder"),
+        )
