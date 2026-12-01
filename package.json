@@ -8,6 +8,6 @@
     "format:check": "oxfmt --check \"**/*.md\""
   },
   "devDependencies": {
-    "oxfmt": "0.66.0"
+    "oxfmt": "0.80.0"
   }
 }
