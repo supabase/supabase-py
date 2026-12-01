@@ -286,6 +286,7 @@ BUCKET_ACTIONS: dict[str, BucketAction] = {
         id, []
     ),
     "delete_bucket_lifecycle": lambda client, id: client.delete_bucket_lifecycle(id),
+    "purge_bucket_cache": lambda client, id: client.purge_bucket_cache(id),
     "analytics_delete": lambda client, id: client.analytics().delete(id),
 }
 
@@ -358,13 +359,3 @@ async def test_purge_project_cache_sends_delete_to_the_cdn_root(
     assert request.method == "DELETE"
     assert request.url.path == "/storage/v1/cdn/"
     assert dict(request.url.params) == query
-
-
-@use_async
-async def test_purge_bucket_cache_rejects_a_path_as_bucket_id(use_async: bool) -> None:
-    with pytest.raises(ValueError, match="single path segment"):
-        await call_with_client(
-            use_async,
-            lambda request: Response(200, json={"message": "success"}),
-            lambda client: client.purge_bucket_cache("avatars/folder"),
-        )

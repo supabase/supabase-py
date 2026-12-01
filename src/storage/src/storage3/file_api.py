@@ -717,8 +717,9 @@ class StorageFileApiClient[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
         the `purgeCache` feature of the project.
 
         Args:
-            path: The path of the file, for example `folder/avatar.png`. Only
-                this file is purged; a folder or a wildcard purges nothing else.
+            path: The path of the file, for example `folder/avatar.png`. There
+                is no folder or wildcard purge: a path that names a folder purges
+                nothing, and the server still answers with success.
             transformations_only: When `True`, purges only the resized and
                 reformatted variants of the file and keeps the original cached.
                 When `False`, purges the original and all its variants.
