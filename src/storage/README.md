@@ -148,6 +148,8 @@ from pathlib import Path
 partial = Path("intro.mp4")
 etag_file = Path("intro.mp4.etag")
 resuming = partial.exists() and etag_file.exists()
+if not resuming:
+    partial.unlink(missing_ok=True)
 async with storage_client.from_("bucket").download_stream(
     "videos/intro.mp4",
     offset=partial.stat().st_size if resuming else 0,
