@@ -2,38 +2,43 @@
 
 ## Spelled out abbreviations in public names
 
-Abbreviated and contracted public names are spelled out. Wire formats do not change.
+Abbreviated and contracted public names are spelled out. Wire formats do not
+change.
 
-| Package              | Before                                                           | After                                                                                 |
-| -------------------- | ---------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
-| `realtime`           | `connect_once(hb_interval=..., hb_timeout=...)`                  | `connect_once(heartbeat_interval=..., heartbeat_timeout=...)`                         |
-| `realtime`           | `RealtimeClient(ws_connection, hb_interval=..., hb_timeout=...)` | `RealtimeClient(url, token_callback, heartbeat_interval=..., heartbeat_timeout=...)`  |
-| `realtime`           | `RealtimeClient.hb_interval`                                     | `RealtimeClient.heartbeat_interval`                                                   |
-| `realtime`           | `connect_once.ws`                                                | Removed, `connect_once.client` holds the connected `RealtimeClient`                   |
-| `realtime`           | `RealtimeClient.channel(topic, params=...)`                      | `RealtimeClient.channel(topic, options=...)`                                          |
-| `realtime`           | `RealtimeChannel(socket, topic, params=...)`                     | `RealtimeChannel(socket, topic, options=...)`                                         |
-| `realtime`           | `RealtimeChannel.params`                                         | `RealtimeChannel.options`                                                             |
-| `realtime`           | `PresenceOpts`                                                   | `PresenceOptions`                                                                     |
-| `realtime`           | `VSN`                                                            | `PROTOCOL_VERSION`                                                                    |
-| `supabase`           | `RealtimeClientOptions` keys `hb_interval`, `hb_timeout`         | `heartbeat_interval`, `heartbeat_timeout`                                             |
-| `supabase`           | `AClient`                                                        | `AsyncClient`                                                                         |
-| `supabase`           | `ASupabaseException`                                             | `SupabaseException`                                                                   |
-| `supabase`           | `ASupabaseStorageClient`                                         | `storage3.AsyncStorageClient`                                                         |
-| `supabase`           | `httpx.create_aclient`, `aiohttp.create_aclient`                 | `httpx.create_async_client`, `aiohttp.create_async_client`                            |
-| `supabase_auth`      | `UserDoesntExist`                                                | `UserDoesNotExistError`                                                               |
-| `supabase_auth`      | `helpers.validate_exp(exp)`                                      | `helpers.validate_expiration(expires_at)`                                             |
-| `supabase_auth`      | `admin.get_user_by_id(uid)`                                      | `admin.get_user_by_id(user_id)`                                                       |
-| `supabase_auth`      | `admin.update_user_by_id(uid, attributes)`                       | `admin.update_user_by_id(user_id, attributes)`                                        |
-| `storage3`           | `VectorBucketException(msg)`, `.msg`                             | `VectorBucketException(message)`, `.message`                                          |
-| `supabase_functions` | `utils.is_valid_str_arg`                                         | `utils.is_valid_string_argument`                                                      |
-| `supabase_utils`     | `Headers.set(key, val)`, `Headers.override(key, val)`            | `Headers.set(key, value)`, `Headers.override(key, value)`                             |
-| `supabase_utils`     | `URLQuery.set(key, val)`                                         | `URLQuery.set(key, value)`                                                            |
+| Package              | Before                                                           | After                                                                                |
+| -------------------- | ---------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| `realtime`           | `connect_once(hb_interval=..., hb_timeout=...)`                  | `connect_once(heartbeat_interval=..., heartbeat_timeout=...)`                        |
+| `realtime`           | `RealtimeClient(ws_connection, hb_interval=..., hb_timeout=...)` | `RealtimeClient(url, token_callback, heartbeat_interval=..., heartbeat_timeout=...)` |
+| `realtime`           | `RealtimeClient.hb_interval`                                     | `RealtimeClient.heartbeat_interval`                                                  |
+| `realtime`           | `connect_once.ws`                                                | Removed, `connect_once.client` holds the connected `RealtimeClient`                  |
+| `realtime`           | `RealtimeClient.channel(topic, params=...)`                      | `RealtimeClient.channel(topic, options=...)`                                         |
+| `realtime`           | `RealtimeChannel(socket, topic, params=...)`                     | `RealtimeChannel(socket, topic, options=...)`                                        |
+| `realtime`           | `RealtimeChannel.params`                                         | `RealtimeChannel.options`                                                            |
+| `realtime`           | `PresenceOpts`                                                   | `PresenceOptions`                                                                    |
+| `realtime`           | `VSN`                                                            | `PROTOCOL_VERSION`                                                                   |
+| `supabase`           | `RealtimeClientOptions` keys `hb_interval`, `hb_timeout`         | `heartbeat_interval`, `heartbeat_timeout`                                            |
+| `supabase`           | `AClient`                                                        | `AsyncClient`                                                                        |
+| `supabase`           | `ASupabaseException`                                             | `SupabaseException`                                                                  |
+| `supabase`           | `ASupabaseStorageClient`                                         | `storage3.AsyncStorageClient`                                                        |
+| `supabase`           | `httpx.create_aclient`, `aiohttp.create_aclient`                 | `httpx.create_async_client`, `aiohttp.create_async_client`                           |
+| `supabase_auth`      | `UserDoesntExist`                                                | `UserDoesNotExistError`                                                              |
+| `supabase_auth`      | `helpers.validate_exp(exp)`                                      | `helpers.validate_expiration(expires_at)`                                            |
+| `supabase_auth`      | `admin.get_user_by_id(uid)`                                      | `admin.get_user_by_id(user_id)`                                                      |
+| `supabase_auth`      | `admin.update_user_by_id(uid, attributes)`                       | `admin.update_user_by_id(user_id, attributes)`                                       |
+| `storage3`           | `VectorBucketException(msg)`, `.msg`                             | `VectorBucketException(message)`, `.message`                                         |
+| `supabase_functions` | `utils.is_valid_str_arg`                                         | `utils.is_valid_string_argument`                                                     |
+| `supabase_utils`     | `Headers.set(key, val)`, `Headers.override(key, val)`            | `Headers.set(key, value)`, `Headers.override(key, value)`                            |
+| `supabase_utils`     | `URLQuery.set(key, val)`                                         | `URLQuery.set(key, value)`                                                           |
 
-Names that mirror a wire format keep their wire spelling, for example the JWT claims on `JWTPayload` and the realtime `ref` and `join_ref` message fields. Acronyms such as `JWT`, `MFA`, `OTP`, `SSO` and `URL`, the PostgREST filter operators, and Python idioms such as `params` and `kwargs` are unchanged.
+Names that mirror a wire format keep their wire spelling, for example the JWT
+claims on `JWTPayload` and the realtime `ref` and `join_ref` message fields.
+Acronyms such as `JWT`, `MFA`, `OTP`, `SSO` and `URL`, the PostgREST filter
+operators, and Python idioms such as `params` and `kwargs` are unchanged.
 
 ## Storage `upsert` is a `bool`
 
-`upsert` is a keyword argument that takes a `bool`. It is sent as the `x-upsert` header. Passing a string raises `TypeError`.
+`upsert` is a keyword argument that takes a `bool`. It is sent as the `x-upsert`
+header. Passing a string raises `TypeError`.
 
 | Before                                                       | After                                         |
 | ------------------------------------------------------------ | --------------------------------------------- |
@@ -41,11 +46,15 @@ Names that mirror a wire format keep their wire spelling, for example the JWT cl
 | `create_signed_upload_url(path, options={"upsert": "true"})` | `create_signed_upload_url(path, upsert=True)` |
 | `update(path, file, file_options={"upsert": "true"})`        | `update(path, file)`                          |
 
-`update()` no longer takes `upsert`. It never sent the header, so the option had no effect.
+`update()` no longer takes `upsert`. It never sent the header, so the option had
+no effect.
 
 ## Storage `UploadResponse` has `id`, `path`, `full_path` and `version`
 
-`upload()`, `update()`, `upload_to_signed_url()` and `copy()` return an `UploadResponse` with the object `id`, its `path` within the bucket, its `full_path` prefixed with the bucket name, and its `version`. The `Key` field is removed.
+`upload()`, `update()`, `upload_to_signed_url()` and `copy()` return an
+`UploadResponse` with the object `id`, its `path` within the bucket, its
+`full_path` prefixed with the bucket name, and its `version`. The `Key` field is
+removed.
 
 | Before         | After                |
 | -------------- | -------------------- |
@@ -53,50 +62,75 @@ Names that mirror a wire format keep their wire spelling, for example the JWT cl
 
 ## Storage `list()` is the cursor-paged listing
 
-The legacy `POST /object/list` endpoint is gone. `list()` now calls `POST /object/list-v2`, which `list_v2()` used to call, and `list_v2()` is removed. The listing types lose their version number. `ListBody` reuses the name of the removed legacy request body, with the shape of the former `SearchV2Body`.
+The legacy `POST /object/list` endpoint is gone. `list()` now calls
+`POST /object/list-v2`, which `list_v2()` used to call, and `list_v2()` is
+removed. The listing types lose their version number. `ListBody` reuses the name
+of the removed legacy request body, with the shape of the former `SearchV2Body`.
 
-| Before                                               | After                                               |
-| ---------------------------------------------------- | --------------------------------------------------- |
-| `list_v2(prefix="photos/")`                          | `list("photos/")`                                   |
-| `list("photos")`                                     | `list("photos/", with_delimiter=True)`              |
-| `list("photos", search="cat")`                       | `list("photos/cat", with_delimiter=True)`           |
-| `list("photos", limit=50, offset=50)`                | `list("photos/", limit=50, cursor=page.nextCursor)` |
-| `list("photos", sortBy=SortByType(column="name"))`   | `list("photos/", sort_by=SortBy(column="name"))`    |
-| `SortByV2`                                           | `SortBy`                                            |
-| `SearchV2Body`                                       | `ListBody`                                          |
-| `SearchV2Result`                                     | `ListResult`                                        |
-| `SearchV2Object`                                     | `ListObject`                                        |
-| `SearchV2Folder`                                     | `ListFolder`                                        |
-| `ListFileObject`                                     | `ListObject` and `ListFolder`                       |
+| Before                                             | After                                               |
+| -------------------------------------------------- | --------------------------------------------------- |
+| `list_v2(prefix="photos/")`                        | `list("photos/")`                                   |
+| `list("photos")`                                   | `list("photos/", with_delimiter=True)`              |
+| `list("photos", search="cat")`                     | `list("photos/cat", with_delimiter=True)`           |
+| `list("photos", limit=50, offset=50)`              | `list("photos/", limit=50, cursor=page.nextCursor)` |
+| `list("photos", sortBy=SortByType(column="name"))` | `list("photos/", sort_by=SortBy(column="name"))`    |
+| `SortByV2`                                         | `SortBy`                                            |
+| `SearchV2Body`                                     | `ListBody`                                          |
+| `SearchV2Result`                                   | `ListResult`                                        |
+| `SearchV2Object`                                   | `ListObject`                                        |
+| `SearchV2Folder`                                   | `ListFolder`                                        |
+| `ListFileObject`                                   | `ListObject` and `ListFolder`                       |
 
-`prefix` is the first positional parameter; the other parameters are keyword-only. `list()` needs Supabase Storage v1.19.0 or newer. On the Supabase platform, a project whose storage schema predates list-v2 gets a `StorageApiError` with the code `FeatureNotEnabled`.
+`prefix` is the first positional parameter; the other parameters are
+keyword-only. `list()` needs Supabase Storage v1.19.0 or newer. On the Supabase
+platform, a project whose storage schema predates list-v2 gets a
+`StorageApiError` with the code `FeatureNotEnabled`.
 
-A page holds the objects as `ListObject`s and, with `with_delimiter=True`, the folders as `ListFolder`s. The legacy endpoint returned folders as rows with a null `id`, `created_at`, `updated_at` and `metadata`, which `list()` rejected as invalid objects. Names are full keys: `photos/cat.png` instead of `cat.png`, and a folder is `photos/2024/` instead of `2024`. Without `with_delimiter=True`, `list()` returns every object at every depth below the prefix and no folders.
+A page holds the objects as `ListObject`s and, with `with_delimiter=True`, the
+folders as `ListFolder`s. The legacy endpoint returned folders as rows with a
+null `id`, `created_at`, `updated_at` and `metadata`, which `list()` rejected as
+invalid objects. Names are full keys: `photos/cat.png` instead of `cat.png`, and
+a folder is `photos/2024/` instead of `2024`. Without `with_delimiter=True`,
+`list()` returns every object at every depth below the prefix and no folders.
 
 ```python
 from storage3.types import SortBy
 
 bucket = client.storage.from_("photos")
-page = bucket.list("2024/", with_delimiter=True, sort_by=SortBy(column="created_at"))
+sort_by = SortBy(column="created_at")
+page = bucket.list("2024/", with_delimiter=True, sort_by=sort_by)
 for folder in page.folders:
     print(folder.name)
 for object in page.objects:
     print(object.name, object.metadata)
 while page.hasNext:
-    page = bucket.list("2024/", with_delimiter=True, sort_by=SortBy(column="created_at"), cursor=page.nextCursor)
+    page = bucket.list(
+        "2024/", with_delimiter=True, sort_by=sort_by, cursor=page.nextCursor
+    )
 ```
 
 What the legacy endpoint offered and `list()` does not:
 
-- **Case-insensitive prefix matching.** The legacy endpoint lowercased both the prefix and the key. `list()` compares byte by byte, so `list("avatars/john")` no longer matches `avatars/John.png`.
-- **`offset` paging.** Page with the `nextCursor` of the previous page, sent together with the same arguments as the first page.
-- **`search`.** The legacy endpoint appended it to the prefix and matched the result as a prefix, so pass the joined prefix instead. The only difference is the case sensitivity above.
-- **Sorting by `last_accessed_at`.** `SortBy` takes `name`, `created_at` or `updated_at`. Each `ListObject` still has `last_accessed_at`, so a page can be sorted by it locally. Releases before Supabase Storage v1.27.0 send neither `last_accessed_at` nor `created_at` for objects, so both are `None` there.
-- **Old storage servers.** `POST /object/list-v2` first shipped in Supabase Storage v1.19.0. Older self-hosted servers cannot be listed.
+- **Case-insensitive prefix matching.** The legacy endpoint lowercased both the
+  prefix and the key. `list()` compares byte by byte, so `list("avatars/john")`
+  no longer matches `avatars/John.png`.
+- **`offset` paging.** Page with the `nextCursor` of the previous page, sent
+  together with the same arguments as the first page.
+- **`search`.** The legacy endpoint appended it to the prefix and matched the
+  result as a prefix, so pass the joined prefix instead. The only difference is
+  the case sensitivity above.
+- **Sorting by `last_accessed_at`.** `SortBy` takes `name`, `created_at` or
+  `updated_at`. Each `ListObject` still has `last_accessed_at`, so a page can be
+  sorted by it locally. Releases before Supabase Storage v1.27.0 send neither
+  `last_accessed_at` nor `created_at` for objects, so both are `None` there.
+- **Old storage servers.** `POST /object/list-v2` first shipped in Supabase
+  Storage v1.19.0. Older self-hosted servers cannot be listed.
 
 ## One implementation for `AsyncClient` and `Client`
 
-`AsyncClient` and `Client` are defined in `supabase.client` over a shared base. The `supabase._async` and `supabase._sync` modules are removed, and so are the extra names that pointed at the same classes.
+`AsyncClient` and `Client` are defined in `supabase.client` over a shared base.
+The `supabase._async` and `supabase._sync` modules are removed, and so are the
+extra names that pointed at the same classes.
 
 | Before                                            | After                                                 |
 | ------------------------------------------------- | ----------------------------------------------------- |
@@ -108,11 +142,15 @@ What the legacy endpoint offered and `list()` does not:
 | `client.rpc("fn", {"a": 1}, CountMethod.exact)`   | `client.rpc("fn", {"a": 1}, count=CountMethod.exact)` |
 | `client.rpc("fn", {"a": 1}, None, True)`          | `client.rpc("fn", {"a": 1}, head=True)`               |
 
-`rpc` takes `head`, `count` and `get` as keyword arguments, like `PostgrestClient.rpc`. `params` stays the second positional argument.
+`rpc` takes `head`, `count` and `get` as keyword arguments, like
+`PostgrestClient.rpc`. `params` stays the second positional argument.
 
-`SupabaseException` is one class, so `except SupabaseException` also catches errors raised by `AsyncClient`.
+`SupabaseException` is one class, so `except SupabaseException` also catches
+errors raised by `AsyncClient`.
 
-`supabase.client` only exports the client classes. Import the errors, `RetryPolicy`, `PostgrestAPIResponse`, `PostgrestRPCResponse` and `__version__` from `supabase` instead.
+`supabase.client` only exports the client classes. Import the errors,
+`RetryPolicy`, `PostgrestAPIResponse`, `PostgrestRPCResponse` and `__version__`
+from `supabase` instead.
 
 | Before                                          | After                                    |
 | ----------------------------------------------- | ---------------------------------------- |
@@ -122,7 +160,12 @@ What the legacy endpoint offered and `list()` does not:
 
 ## Client options are keyword arguments
 
-`ClientOptions`, `AsyncClientOptions`, their v2 names `SyncClientOptions` and `AClientOptions`, and the `supabase.lib.client_options` module are removed. `create_client`, `create_async_client`, `Client`, `AsyncClient` and their `create` methods take the settings as keyword-only arguments. Settings that apply to every service are arguments of their own. The settings of one service are grouped in an options class, passed in the argument named after the service.
+`ClientOptions`, `AsyncClientOptions`, their v2 names `SyncClientOptions` and
+`AClientOptions`, and the `supabase.lib.client_options` module are removed.
+`create_client`, `create_async_client`, `Client`, `AsyncClient` and their
+`create` methods take the settings as keyword-only arguments. Settings that
+apply to every service are arguments of their own. The settings of one service
+are grouped in an options class, passed in the argument named after the service.
 
 ```python
 from supabase import (
@@ -162,34 +205,54 @@ client = create_client(
 | `client.options.headers`                                       | `client.headers`                                                   |
 | `options.replace(schema="other")`                              | `postgrest=dataclasses.replace(postgrest_options, schema="other")` |
 
-`AuthClientOptions.session_storage` takes an `AsyncSupportedStorage` for `AsyncClient` and a `SyncSupportedStorage` for `Client`. It used to be called `storage`, which clashed with the storage service. Left out, the session is kept in memory.
+`AuthClientOptions.session_storage` takes an `AsyncSupportedStorage` for
+`AsyncClient` and a `SyncSupportedStorage` for `Client`. It used to be called
+`storage`, which clashed with the storage service. Left out, the session is kept
+in memory.
 
-`persist_session` is removed. It was never passed on to the session manager, so it had no effect. To keep the session only in memory, leave `session_storage` out.
+`persist_session` is removed. It was never passed on to the session manager, so
+it had no effect. To keep the session only in memory, leave `session_storage`
+out.
 
-`headers` are sent on top of the default `X-Client-Info` header instead of replacing it. A header you pass with the same name, in any case, still replaces the default one.
+`headers` are sent on top of the default `X-Client-Info` header instead of
+replacing it. A header you pass with the same name, in any case, still replaces
+the default one.
 
-`client.headers` is a read-only view of the headers sent with every request. Its `Authorization` header follows the session. The headers you pass are copied, so changing the original dictionary later has no effect.
+`client.headers` is a read-only view of the headers sent with every request. Its
+`Authorization` header follows the session. The headers you pass are copied, so
+changing the original dictionary later has no effect.
 
-`PostgrestClientOptions`, `AuthClientOptions`, `StorageClientOptions` and `FunctionsClientOptions` take keyword arguments only.
+`PostgrestClientOptions`, `AuthClientOptions`, `StorageClientOptions` and
+`FunctionsClientOptions` take keyword arguments only.
 
 ## Options are dataclasses instead of dictionaries
 
-The remaining option `TypedDict`s are dataclasses. Fields you leave out use the same defaults as before.
+The remaining option `TypedDict`s are dataclasses. Fields you leave out use the
+same defaults as before.
 
 | Package    | Before                                                       | After                                                                                  |
 | ---------- | ------------------------------------------------------------ | -------------------------------------------------------------------------------------- |
 | `supabase` | `AsyncClientOptions(realtime={"heartbeat_interval": 30})`    | `create_async_client(url, key, realtime=RealtimeClientOptions(heartbeat_interval=30))` |
 | `storage3` | `list_v2(sort_by={"column": "created_at", "order": "desc"})` | `list(sort_by=SortBy(column="created_at", order="desc"))`                              |
 
-`RealtimeClientOptions` is exported from `supabase`, and `SortBy` from `storage3.types`.
+`RealtimeClientOptions` is exported from `supabase`, and `SortBy` from
+`storage3.types`.
 
-The unused `storage3.types.SearchV2Options` and `storage3.types.UploadData` are removed.
+The unused `storage3.types.SearchV2Options` and `storage3.types.UploadData` are
+removed.
 
 ## Options are frozen
 
-Option and parameter dataclasses are frozen. Setting a field raises `dataclasses.FrozenInstanceError`. Build a changed copy with `dataclasses.replace` instead.
+Option and parameter dataclasses are frozen. Setting a field raises
+`dataclasses.FrozenInstanceError`. Build a changed copy with
+`dataclasses.replace` instead.
 
-This covers `PostgrestClientOptions`, `AuthClientOptions`, `StorageClientOptions`, `FunctionsClientOptions`, `RealtimeClientOptions`, `realtime.RealtimeChannelOptions`, `realtime.PostgresChangesBinding`, the `storage3.types` `SortBy` and `TransformOptions`, and the `supabase_auth` credential and parameter classes such as `SignUpWithEmailAndPasswordCredentials` and `VerifyEmailOtpParams`.
+This covers `PostgrestClientOptions`, `AuthClientOptions`,
+`StorageClientOptions`, `FunctionsClientOptions`, `RealtimeClientOptions`,
+`realtime.RealtimeChannelOptions`, `realtime.PostgresChangesBinding`, the
+`storage3.types` `SortBy` and `TransformOptions`, and the `supabase_auth`
+credential and parameter classes such as `SignUpWithEmailAndPasswordCredentials`
+and `VerifyEmailOtpParams`.
 
 | Before                                                 | After                                                                     |
 | ------------------------------------------------------ | ------------------------------------------------------------------------- |
@@ -203,13 +266,21 @@ This covers `PostgrestClientOptions`, `AuthClientOptions`, `StorageClientOptions
 | `payload["data"]["errors"]`, a `str`, a list or `None` | `message.payload.errors`, a `list[str]` that is empty when there are none |
 | `payload["ids"]`                                       | `message.payload.ids`                                                     |
 
-The `RealtimeChannelOptions` builder methods return a new copy and leave the original unchanged, so chained calls keep working. `postgres_changes_bindings` and `PostgresChangesBinding.select` are stored as tuples.
+The `RealtimeChannelOptions` builder methods return a new copy and leave the
+original unchanged, so chained calls keep working. `postgres_changes_bindings`
+and `PostgresChangesBinding.select` are stored as tuples.
 
-The client constructors of `supabase_auth`, `postgrest`, `storage3` and `supabase_functions` accept any `Mapping` for `headers`, not only a `dict`.
+The client constructors of `supabase_auth`, `postgrest`, `storage3` and
+`supabase_functions` accept any `Mapping` for `headers`, not only a `dict`.
 
 ## PostgREST query builders are immutable
 
-Every method on a query builder returns a new builder and leaves the one it was called on unchanged. This includes `not_`, the methods that change the shape of the result such as `single`, `maybe_single`, `csv` and `explain`, and `retry`, `request_timeout`, `max_affected` and `strip_nulls`. A builder can be the base of several queries, and executing one builder twice sends the same request twice.
+Every method on a query builder returns a new builder and leaves the one it was
+called on unchanged. This includes `not_`, the methods that change the shape of
+the result such as `single`, `maybe_single`, `csv` and `explain`, and `retry`,
+`request_timeout`, `max_affected` and `strip_nulls`. A builder can be the base
+of several queries, and executing one builder twice sends the same request
+twice.
 
 ```python
 accounts = client.table("items").select("*").eq("account_id", account_id)
@@ -217,7 +288,8 @@ first = accounts.in_("id", ["1", "2", "3"]).execute()
 second = accounts.in_("id", ["4", "5", "6"]).execute()
 ```
 
-Code that called a builder method without using the returned builder no longer changes the query.
+Code that called a builder method without using the returned builder no longer
+changes the query.
 
 | Before                                            | After                                                     |
 | ------------------------------------------------- | --------------------------------------------------------- |
@@ -225,11 +297,19 @@ Code that called a builder method without using the returned builder no longer c
 | `query.not_` followed by `query.eq("id", 1)`      | `query.not_.eq("id", 1)`                                  |
 | `query.single()` followed by `query.execute()`    | `query.single().execute()`                                |
 
-The builders, `postgrest.request_builder.PostgrestRequest`, and `supabase_utils.http.request.EmptyRequest` with its subclasses `BytesRequest`, `JSONRequest`, `TextRequest` and `MultipartFormDataRequest` are frozen dataclasses. Setting a field raises `dataclasses.FrozenInstanceError`. Build a changed copy with `dataclasses.replace` instead. The finalized `Request` stays mutable. The builder constructors take keyword arguments only.
+The builders, `postgrest.request_builder.PostgrestRequest`, and
+`supabase_utils.http.request.EmptyRequest` with its subclasses `BytesRequest`,
+`JSONRequest`, `TextRequest` and `MultipartFormDataRequest` are frozen
+dataclasses. Setting a field raises `dataclasses.FrozenInstanceError`. Build a
+changed copy with `dataclasses.replace` instead. The finalized `Request` stays
+mutable. The builder constructors take keyword arguments only.
 
 ## PostgREST `update()` and `delete()` require a filter or `all()`
 
-An `update()` or `delete()` without a filter changes every row the role can reach. Executing one now raises `ValueError` before any request is sent, so a forgotten `eq()` with a service role key no longer rewrites or wipes a table. Writing every row on purpose is spelled out with `all()`.
+An `update()` or `delete()` without a filter changes every row the role can
+reach. Executing one now raises `ValueError` before any request is sent, so a
+forgotten `eq()` with a service role key no longer rewrites or wipes a table.
+Writing every row on purpose is spelled out with `all()`.
 
 ```python
 client.table("countries").delete().eq("id", 1).execute()
@@ -241,13 +321,29 @@ client.table("countries").delete().all().execute()
 | `client.table("countries").delete().execute()`               | `client.table("countries").delete().all().execute()`               |
 | `client.table("countries").update({"seen": True}).execute()` | `client.table("countries").update({"seen": True}).all().execute()` |
 
-Every filter on the table counts, including `match()`, `in_()`, `or_()` and a negated filter after `not_`. A filter on an embedded resource, such as `eq("cities.name", "Paris")` or `or_(..., reference_table="cities")`, does not count, since PostgREST applies it to the embedded rows and not to the rows the write affects. `order()`, `limit()`, `range()` and `max_affected()` shape the request without naming its rows, so they do not count either. `all()` adds nothing to the request, and a filter applied before or after it still applies. The check runs when the request is sent, so it also covers `select()`, `single()`, `maybe_single()`, `csv()` and `explain()` chained after an unfiltered `update()` or `delete()`. `all()` is a method of the builder `update()` and `delete()` return, so it comes before those.
+Every filter on the table counts, including `match()`, `in_()`, `or_()` and a
+negated filter after `not_`. A filter on an embedded resource, such as
+`eq("cities.name", "Paris")` or `or_(..., reference_table="cities")`, does not
+count, since PostgREST applies it to the embedded rows and not to the rows the
+write affects. `order()`, `limit()`, `range()` and `max_affected()` shape the
+request without naming its rows, so they do not count either. `all()` adds
+nothing to the request, and a filter applied before or after it still applies.
+The check runs when the request is sent, so it also covers `select()`,
+`single()`, `maybe_single()`, `csv()` and `explain()` chained after an
+unfiltered `update()` or `delete()`. `all()` is a method of the builder
+`update()` and `delete()` return, so it comes before those.
 
-`update()` and `delete()` return a `MutationRequestBuilder`, a `SelectRequestBuilder` with the added `all()`. Code that spells the type needs the new name. `PostgrestRequest` carries the state as its `filter_required_by` field, a `Mutation` member or `None`.
+`update()` and `delete()` return a `MutationRequestBuilder`, a
+`SelectRequestBuilder` with the added `all()`. Code that spells the type needs
+the new name. `PostgrestRequest` carries the state as its `filter_required_by`
+field, a `Mutation` member or `None`.
 
 ## PostgREST `text_search()` takes keyword arguments
 
-`text_search()` takes `type` and `config` as keyword arguments instead of an `options` dictionary. `type` is a `TextSearchType` member, so a misspelled type fails type checking. At runtime an unknown type raises `ValueError`, where it used to fall back to a plain `fts` search.
+`text_search()` takes `type` and `config` as keyword arguments instead of an
+`options` dictionary. `type` is a `TextSearchType` member, so a misspelled type
+fails type checking. At runtime an unknown type raises `ValueError`, where it
+used to fall back to a plain `fts` search.
 
 | Before                                                                  | After                                                                        |
 | ----------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
@@ -258,73 +354,153 @@ Every filter on the table counts, including `match()`, `in_()`, `or_()` and a ne
 
 ## PostgREST response shape and HTTP method types
 
-`single()`, `csv()` and `explain()` set the `shape` field of `PostgrestRequest`, a `ResponseShape` member, instead of the `Accept` header. The header is rendered from it when the request is sent, so `request.headers` of a builder no longer contains `Accept`. `strip_nulls()` followed by `csv()` or `explain()` raises `ValueError` when the second method is called instead of when the request is sent.
+`single()`, `csv()` and `explain()` set the `shape` field of `PostgrestRequest`,
+a `ResponseShape` member, instead of the `Accept` header. The header is rendered
+from it when the request is sent, so `request.headers` of a builder no longer
+contains `Accept`. `strip_nulls()` followed by `csv()` or `explain()` raises
+`ValueError` when the second method is called instead of when the request is
+sent.
 
-`postgrest.RequestMethod` and `storage3.types.RequestMethod` are removed. Nothing used them. Use `supabase_utils.http.request.HTTPRequestMethod`, the `Literal` every package types its requests with.
+`postgrest.RequestMethod` and `storage3.types.RequestMethod` are removed.
+Nothing used them. Use `supabase_utils.http.request.HTTPRequestMethod`, the
+`Literal` every package types its requests with.
 
-`filter()` takes the operator as `Filters | str`, which shows that the `Filters` members are the expected values. A string still works for operators `Filters` does not list, such as `match`, so a misspelled string is not caught before PostgREST rejects it.
+`filter()` takes the operator as `Filters | str`, which shows that the `Filters`
+members are the expected values. A string still works for operators `Filters`
+does not list, such as `match`, so a misspelled string is not caught before
+PostgREST rejects it.
 
 ## PostgREST `csv()` returns a `TextAPIResponse`
 
-`execute()` after `csv()` returned the CSV body in `APIResponse.data`, a field typed as a list of rows, so iterating it went over characters. It now returns a `TextAPIResponse`, whose `data` is the body as a `str` and whose `count` is the row count when the query asked for one. `rpc(...).csv()` returns the same builder as `csv()` on a table, so filters and modifiers such as `eq()` and `limit()` go before `csv()`.
+`execute()` after `csv()` returned the CSV body in `APIResponse.data`, a field
+typed as a list of rows, so iterating it went over characters. It now returns a
+`TextAPIResponse`, whose `data` is the body as a `str` and whose `count` is the
+row count when the query asked for one. `rpc(...).csv()` returns the same
+builder as `csv()` on a table, so filters and modifiers such as `eq()` and
+`limit()` go before `csv()`.
 
 ```python
 from postgrest import CountMethod
 
-response = client.table("cities").select("*", count=CountMethod.exact).csv().execute()
+response = (
+    client.table("cities").select("*", count=CountMethod.exact).csv().execute()
+)
 csv_text: str = response.data
 row_count: int | None = response.count
 ```
 
 ## PostgREST `datetime` filter values carry their UTC offset
 
-A `datetime` filter value was sent as `str(value)`, like `2024-01-01 12:00:00`, which PostgREST read in the database time zone when the value had no offset. It is now sent as ISO 8601 with its offset, like `2024-01-01T12:00:00+01:00`. An aware `datetime` keeps its offset. A naive `datetime` is taken as UTC, so pass an aware `datetime` to filter on a time in another zone. `date` and `time` values are sent as before. This applies to every filter, including the members of `in_()` and of an array.
+A `datetime` filter value was sent as `str(value)`, like `2024-01-01 12:00:00`,
+which PostgREST read in the database time zone when the value had no offset. It
+is now sent as ISO 8601 with its offset, like `2024-01-01T12:00:00+01:00`. An
+aware `datetime` keeps its offset. A naive `datetime` is taken as UTC, so pass
+an aware `datetime` to filter on a time in another zone. `date` and `time`
+values are sent as before. This applies to every filter, including the members
+of `in_()` and of an array.
 
-The members of an array sent by `cs()`, `cd()`, `contains()`, `contained_by()`, `overlaps()` or as an RPC query argument are rendered as any other filter value: a boolean as `true` or `false` instead of `True` or `False`, and a `dict` or `list` as compact JSON instead of its Python representation.
+The members of an array sent by `cs()`, `cd()`, `contains()`, `contained_by()`,
+`overlaps()` or as an RPC query argument are rendered as any other filter value:
+a boolean as `true` or `false` instead of `True` or `False`, and a `dict` or
+`list` as compact JSON instead of its Python representation.
 
 ## PostgREST `rpc().execute()` returns an `RPCResponse`
 
-`rpc(...).execute()` returns an `RPCResponse` instead of an `APIResponse`. Its `data` is typed as `JSON` and holds whatever the function returned: a list of rows for a set returning function, an object for a function returning a single row, a scalar such as `1` or `"text"` for a function returning a base type, and `None` when the response has no body, as for a function returning `void`. A function returning a scalar or a single row used to raise `APIError` with code `"200"`. `csv()` on an RPC returns a `TextAPIResponse`, as on a table. `RPCResponse` is also exported from `supabase` as `PostgrestRPCResponse`.
+`rpc(...).execute()` returns an `RPCResponse` instead of an `APIResponse`. Its
+`data` is typed as `JSON` and holds whatever the function returned: a list of
+rows for a set returning function, an object for a function returning a single
+row, a scalar such as `1` or `"text"` for a function returning a base type, and
+`None` when the response has no body, as for a function returning `void`. A
+function returning a scalar or a single row used to raise `APIError` with code
+`"200"`. `csv()` on an RPC returns a `TextAPIResponse`, as on a table.
+`RPCResponse` is also exported from `supabase` as `PostgrestRPCResponse`.
 
-Code that indexes `data` as a list, such as `res.data[0]["id"]`, keeps working at runtime for set returning functions, but needs a check such as `isinstance(res.data, list)` to type check.
+Code that indexes `data` as a list, such as `res.data[0]["id"]`, keeps working
+at runtime for set returning functions, but needs a check such as
+`isinstance(res.data, list)` to type check.
 
 ## PostgREST `maybe_single()` raises `PGRST116` and lets the server count writes
 
-`maybe_single()` on a result of more than one row raises `APIError` with code `PGRST116`, the code PostgREST answers `single()` with, instead of `"406"`. `details` names the number of rows. One check on the code now handles both modifiers.
+`maybe_single()` on a result of more than one row raises `APIError` with code
+`PGRST116`, the code PostgREST answers `single()` with, instead of `"406"`.
+`details` names the number of rows. One check on the code now handles both
+modifiers.
 
-On an insert, upsert, update or delete, `maybe_single()` asks PostgREST for a single object, so the server rolls back a write that affects more than one row instead of committing it before the error. A write that affects no row resolves to `None`.
+On an insert, upsert, update or delete, `maybe_single()` asks PostgREST for a
+single object, so the server rolls back a write that affects more than one row
+instead of committing it before the error. A write that affects no row resolves
+to `None`.
 
-`rpc(...).maybe_single().execute()` returns an `RPCResponse` or `None` instead of a `SingleAPIResponse` or `None`. Its rows are counted by the `Content-Range` header, so a function returning an array, such as `int[]`, resolves to the whole array instead of raising, and a function returning a scalar or a single row resolves to it.
+`rpc(...).maybe_single().execute()` returns an `RPCResponse` or `None` instead
+of a `SingleAPIResponse` or `None`. Its rows are counted by the `Content-Range`
+header, so a function returning an array, such as `int[]`, resolves to the whole
+array instead of raising, and a function returning a scalar or a single row
+resolves to it.
 
 ## Plain `http` URLs need a loopback host
 
-The supabase client raises `SupabaseException` for a `supabase_url` that is not `https`, and `RealtimeClient` and `connect_once` raise `ValueError` for a `ws` or `http` URL, unless the host is `localhost`, an address in `127.0.0.0/8` or `::1`. Before, a plain `http` URL sent the API key and the session of the user in clear text to any host.
+The supabase client raises `SupabaseException` for a `supabase_url` that is not
+`https`, and `RealtimeClient` and `connect_once` raise `ValueError` for a `ws`
+or `http` URL, unless the host is `localhost`, an address in `127.0.0.0/8` or
+`::1`. Before, a plain `http` URL sent the API key and the session of the user
+in clear text to any host.
 
-A name that goes through DNS, like `api.localhost`, is not treated as loopback. For an emulator (`10.0.2.2`), a LAN address, a Docker service name or a self-hosted server without TLS, pass `allow_insecure_http=True` to `create_client`, `create_async_client`, the client classes, `RealtimeClient` or `connect_once`.
+A name that goes through DNS, like `api.localhost`, is not treated as loopback.
+For an emulator (`10.0.2.2`), a LAN address, a Docker service name or a
+self-hosted server without TLS, pass `allow_insecure_http=True` to
+`create_client`, `create_async_client`, the client classes, `RealtimeClient` or
+`connect_once`.
 
 ## Realtime heartbeat intervals are used as given
 
-`heartbeat_interval` was raised to 15 seconds when it was lower. It is now used as given, so an interval below 15 seconds sends heartbeats more often than before. To keep the old timing, pass 15 or more.
+`heartbeat_interval` was raised to 15 seconds when it was lower. It is now used
+as given, so an interval below 15 seconds sends heartbeats more often than
+before. To keep the old timing, pass 15 or more.
 
-`heartbeat_interval` and `heartbeat_timeout` are typed `float` and are in seconds. `connect_once`, `RealtimeClient` and `RealtimeClientOptions` raise `ValueError` when either one is not positive.
+`heartbeat_interval` and `heartbeat_timeout` are typed `float` and are in
+seconds. `connect_once`, `RealtimeClient` and `RealtimeClientOptions` raise
+`ValueError` when either one is not positive.
 
 ## Realtime clients connect on the first subscribe
 
-`RealtimeClient` takes the realtime URL and a token callback instead of an open connection. It connects when the first channel subscribes, or when `connect()` is called, and every channel of the client shares that connection. The connection is closed `disconnect_on_empty_channels_after` seconds after the last channel is unsubscribed or removed, twice `heartbeat_interval` by default, so a channel joined in the meantime reuses it. Pass `0` to close it at once. `aclose()` closes it too and leaves the channels unsubscribed. Subscribing again opens a new connection.
+`RealtimeClient` takes the realtime URL and a token callback instead of an open
+connection. It connects when the first channel subscribes, or when `connect()`
+is called, and every channel of the client shares that connection. The
+connection is closed `disconnect_on_empty_channels_after` seconds after the last
+channel is unsubscribed or removed, twice `heartbeat_interval` by default, so a
+channel joined in the meantime reuses it. Pass `0` to close it at once.
+`aclose()` closes it too and leaves the channels unsubscribed. Subscribing again
+opens a new connection.
 
-Messages queued on a channel, like the close message of `unsubscribe()`, can still be read from `channel.messages` after the connection is closed. Reading past them raises `NotConnectedError` instead of waiting.
+Messages queued on a channel, like the close message of `unsubscribe()`, can
+still be read from `channel.messages` after the connection is closed. Reading
+past them raises `NotConnectedError` instead of waiting.
 
-`AsyncClient.realtime` returns the same `RealtimeClient` every time, so channels made through it are visible to each other. It is closed by `AsyncClient.aclose()` and when the `AsyncClient` exits. Before, every read of `AsyncClient.realtime` returned a new `connect_once` that opened its own connection.
+`AsyncClient.realtime` returns the same `RealtimeClient` every time, so channels
+made through it are visible to each other. It is closed by
+`AsyncClient.aclose()` and when the `AsyncClient` exits. Before, every read of
+`AsyncClient.realtime` returned a new `connect_once` that opened its own
+connection.
 
-`connect_once` keeps the client it connects in `connect_once.client`. The `websocket`, `listen_task` and `heartbeat_task` attributes are removed.
+`connect_once` keeps the client it connects in `connect_once.client`. The
+`websocket`, `listen_task` and `heartbeat_task` attributes are removed.
 
-`unsubscribe()` on a channel that is not joined, for example after `aclose()`, removes the channel without sending a leave message.
+`unsubscribe()` on a channel that is not joined, for example after `aclose()`,
+removes the channel without sending a leave message.
 
 ## Realtime clients reconnect and join their channels again
 
-`RealtimeClient`, and so `AsyncClient.realtime`, reconnects on its own when its connection drops, until `aclose()` is called or its last channel is removed. Each wait is drawn at random between 0 and a backoff that starts at 1 second and doubles up to 30 seconds. There is no attempt limit. Every channel that was joined is joined again with its options and the current access token. The server removes the presence of a channel when its connection drops, so call `track()` again once `channel.messages` yields a `ChannelStateChange` with the state `JOINED`.
+`RealtimeClient`, and so `AsyncClient.realtime`, reconnects on its own when its
+connection drops, until `aclose()` is called or its last channel is removed.
+Each wait is drawn at random between 0 and a backoff that starts at 1 second and
+doubles up to 30 seconds. There is no attempt limit. Every channel that was
+joined is joined again with its options and the current access token. The server
+removes the presence of a channel when its connection drops, so call `track()`
+again once `channel.messages` yields a `ChannelStateChange` with the state
+`JOINED`.
 
-`automatically_reconnect`, `exponential_delay` and `MaxRetriesExceeded` are removed. Open the client with `connect_once` or `RealtimeClient` instead.
+`automatically_reconnect`, `exponential_delay` and `MaxRetriesExceeded` are
+removed. Open the client with `connect_once` or `RealtimeClient` instead.
 
 ```python skip
 await automatically_reconnect(url, get_token, handler, max_retries=3)
@@ -337,31 +513,67 @@ channel = RealtimeClient(url).channel("room")
 await channel.subscribe()
 async for message in channel.messages:
     if isinstance(message, ChannelStateChange):
-        print("connection lost" if message.state == ChannelStates.ERRORED else "joined again")
+        lost = message.state == ChannelStates.ERRORED
+        print("connection lost" if lost else "joined again")
 ```
 
-`channel.messages` no longer raises the `websockets.ConnectionClosed` or `TimeoutError` that dropped the connection of a joined channel. It yields a `ChannelStateChange` with the state `ERRORED` and that error, then one with the state `JOINED` once the channel is joined again, and keeps yielding the channel's messages. When the server rejects the new join for good, for example with an `AuthorizationError`, the channel is closed and `channel.messages` raises that error. A rejected token is retried once with a fresh one first.
+`channel.messages` no longer raises the `websockets.ConnectionClosed` or
+`TimeoutError` that dropped the connection of a joined channel. It yields a
+`ChannelStateChange` with the state `ERRORED` and that error, then one with the
+state `JOINED` once the channel is joined again, and keeps yielding the
+channel's messages. When the server rejects the new join for good, for example
+with an `AuthorizationError`, the channel is closed and `channel.messages`
+raises that error. A rejected token is retried once with a fresh one first.
 
-`RealtimeClient.is_connected` is removed. `client.connection_state` is the `ConnectionState` of the connection, `client.connection_states()` yields it every time it changes, and `client.heartbeats()` yields the `HeartbeatStatus` of every heartbeat. A heartbeat the server replies to with an error now drops the connection, like one it does not reply to.
+`RealtimeClient.is_connected` is removed. `client.connection_state` is the
+`ConnectionState` of the connection, `client.connection_states()` yields it
+every time it changes, and `client.heartbeats()` yields the `HeartbeatStatus` of
+every heartbeat. A heartbeat the server replies to with an error now drops the
+connection, like one it does not reply to.
 
 ## Realtime pushes time out and channel queues are bounded
 
-`subscribe()`, `unsubscribe()`, `track()`, `untrack()` and an acknowledged `send_broadcast()` raise `RealtimeTimeoutError`, also a built-in `TimeoutError`, when the server does not reply within `timeout` seconds, 10 by default. Before, they waited forever. Pass `timeout` to `connect_once`, `RealtimeClient` or `RealtimeClientOptions` to change it. A join that times out is left, so a late reply does not join the channel.
+`subscribe()`, `unsubscribe()`, `track()`, `untrack()` and an acknowledged
+`send_broadcast()` raise `RealtimeTimeoutError`, also a built-in `TimeoutError`,
+when the server does not reply within `timeout` seconds, 10 by default. Before,
+they waited forever. Pass `timeout` to `connect_once`, `RealtimeClient` or
+`RealtimeClientOptions` to change it. A join that times out is left, so a late
+reply does not join the channel.
 
-A channel keeps at most `max_queued_messages` unread messages, 1000 by default. When its queue is full, the oldest message is dropped and a warning is logged. Pass `max_queued_messages` to `connect_once`, `RealtimeClient` or `RealtimeClientOptions` to change it.
+A channel keeps at most `max_queued_messages` unread messages, 1000 by default.
+When its queue is full, the oldest message is dropped and a warning is logged.
+Pass `max_queued_messages` to `connect_once`, `RealtimeClient` or
+`RealtimeClientOptions` to change it.
 
 ## Realtime broadcasts need a joined channel
 
-`send_broadcast()` raises `ChannelNotJoinedError` without sending when the channel is not joined. Before, the server's error was only logged. With `ack=True`, it raises `PushRejectedError` when the server rejects the broadcast, instead of returning the error reply. To broadcast without subscribing, call `http_send()`.
+`send_broadcast()` raises `ChannelNotJoinedError` without sending when the
+channel is not joined. Before, the server's error was only logged. With
+`ack=True`, it raises `PushRejectedError` when the server rejects the broadcast,
+instead of returning the error reply. To broadcast without subscribing, call
+`http_send()`.
 
-`http_send()` takes `request_timeout` instead of `timeout`, and sends its request with the `http_session` of the client. It raises `RealtimeAPIError` when the server rejects the broadcast and `RealtimeTimeoutError` when it times out, instead of `RealtimeHTTPError`. Its payload is a JSON object or bytes, the only payloads the server accepts, so a list, a string, a number or `None` is a type error instead of a server error or a `ValueError`. A `RealtimeClient` created without the `supabase` client needs `http_session` and an `apikey` header for it.
+`http_send()` takes `request_timeout` instead of `timeout`, and sends its
+request with the `http_session` of the client. It raises `RealtimeAPIError` when
+the server rejects the broadcast and `RealtimeTimeoutError` when it times out,
+instead of `RealtimeHTTPError`. Its payload is a JSON object or bytes, the only
+payloads the server accepts, so a list, a string, a number or `None` is a type
+error instead of a server error or a `ValueError`. A `RealtimeClient` created
+without the `supabase` client needs `http_session` and an `apikey` header for
+it.
 
 ## Realtime presence events have their own listener
 
-`channel.messages` no longer yields `PresenceJoin` and `PresenceLeave`. Call `channel.presence_events()` before `subscribe()`; it yields `PresenceJoin`, `PresenceLeave` and the new `PresenceSync`. A channel with a presence listener at subscribe turns presence on, so `RealtimeChannelOptions.presence(enabled=True)` is only needed to read `presence_state()` without a listener.
+`channel.messages` no longer yields `PresenceJoin` and `PresenceLeave`. Call
+`channel.presence_events()` before `subscribe()`; it yields `PresenceJoin`,
+`PresenceLeave` and the new `PresenceSync`. A channel with a presence listener
+at subscribe turns presence on, so
+`RealtimeChannelOptions.presence(enabled=True)` is only needed to read
+`presence_state()` without a listener.
 
 ```python skip
-async with client.channel("room", RealtimeChannelOptions().presence(enabled=True)) as channel:
+options = RealtimeChannelOptions().presence(enabled=True)
+async with client.channel("room", options) as channel:
     async for message in channel.messages:
         if isinstance(message, PresenceJoin):
             print(message.new_presences)
@@ -378,15 +590,23 @@ async with channel:
             print(event.new_presences)
 ```
 
-`track()`, `untrack()` and `send_presence()` return `None` instead of the server's reply. They raise `ChannelNotJoinedError` without sending when the channel is not joined, `PushRejectedError` when the server replies with an error, and `ChannelClosedError` when the channel closes before the server replies. `presence_state()` returns a copy, and `unsubscribe()` clears the presence state and yields a `PresenceLeave` for every key.
+`track()`, `untrack()` and `send_presence()` return `None` instead of the
+server's reply. They raise `ChannelNotJoinedError` without sending when the
+channel is not joined, `PushRejectedError` when the server replies with an
+error, and `ChannelClosedError` when the channel closes before the server
+replies. `presence_state()` returns a copy, and `unsubscribe()` clears the
+presence state and yields a `PresenceLeave` for every key.
 
 ## Realtime `close()` is `aclose()`
 
-`RealtimeClient.close()` is renamed to `aclose()`, the name Python uses for an async close, so `contextlib.aclosing(client)` works. `close()` is removed.
+`RealtimeClient.close()` is renamed to `aclose()`, the name Python uses for an
+async close, so `contextlib.aclosing(client)` works. `close()` is removed.
 
 ## Realtime postgres changes have a flat payload
 
-The payload of a `PostgresChangesMessage` is a `PostgresChangesPayload` model with the change at its top level. The `data` level and `PostgresChangesData` are removed.
+The payload of a `PostgresChangesMessage` is a `PostgresChangesPayload` model
+with the change at its top level. The `data` level and `PostgresChangesData` are
+removed.
 
 | Before                                                 | After                                                                     |
 | ------------------------------------------------------ | ------------------------------------------------------------------------- |
@@ -398,20 +618,35 @@ The payload of a `PostgresChangesMessage` is a `PostgresChangesPayload` model wi
 | `payload["data"]["errors"]`, a `str`, a list or `None` | `message.payload.errors`, a `list[str]` that is empty when there are none |
 | `payload["ids"]`                                       | `message.payload.ids`                                                     |
 
-`record` is `None` for a delete and `old_record` is `None` for an insert. They are the `new` and `old` fields of supabase-js.
+`record` is `None` for a delete and `old_record` is `None` for an insert. They
+are the `new` and `old` fields of supabase-js.
 
 ## Auth `persist_session` is removed and `storage_key` takes effect
 
-`AsyncSupabaseAuthClient` and `SyncSupabaseAuthClient` no longer take `persist_session`. It was never passed on to the session manager, so it had no effect. To keep the session only in memory, leave `storage` out. Each client then gets its own memory storage, so clients created per request do not share a session.
+`AsyncSupabaseAuthClient` and `SyncSupabaseAuthClient` no longer take
+`persist_session`. It was never passed on to the session manager, so it had no
+effect. To keep the session only in memory, leave `storage` out. Each client
+then gets its own memory storage, so clients created per request do not share a
+session.
 
-`storage_key` was accepted but ignored as well. It is now the key the session is stored under. PKCE code verifiers are stored under keys that start with it: each pending flow under `<storage_key>-flow-<flow id>-code-verifier`, and the list of pending flows under `<storage_key>-flows-code-verifier`. A verifier stored by v2 under `<storage_key>-code-verifier` is still used when no flow is pending. Set it on `AuthClientOptions` or on the auth client constructors to keep clients that share a storage apart.
+`storage_key` was accepted but ignored as well. It is now the key the session is
+stored under. PKCE code verifiers are stored under keys that start with it: each
+pending flow under `<storage_key>-flow-<flow id>-code-verifier`, and the list of
+pending flows under `<storage_key>-flows-code-verifier`. A verifier stored by v2
+under `<storage_key>-code-verifier` is still used when no flow is pending. Set
+it on `AuthClientOptions` or on the auth client constructors to keep clients
+that share a storage apart.
 
-- Sessions saved before the upgrade are under `supabase.auth.token`, the default. Leave `storage_key` out to keep reading them.
+- Sessions saved before the upgrade are under `supabase.auth.token`, the
+  default. Leave `storage_key` out to keep reading them.
 - `storage_key` is typed `str`. Passing `None` is no longer accepted.
 
 ## Auth state changes are objects
 
-`on_auth_state_change` callbacks take one `AuthStateChange` instead of an event string and a session. `AuthChangeEvent` is a `StrEnum`, so its members still compare equal to the old strings. `AuthChangeEventMFA` and the never emitted `USER_DELETED` event are removed.
+`on_auth_state_change` callbacks take one `AuthStateChange` instead of an event
+string and a session. `AuthChangeEvent` is a `StrEnum`, so its members still
+compare equal to the old strings. `AuthChangeEventMFA` and the never emitted
+`USER_DELETED` event are removed.
 
 | Before                                                    | After                                             |
 | --------------------------------------------------------- | ------------------------------------------------- |
@@ -419,31 +654,55 @@ The payload of a `PostgresChangesMessage` is a `PostgresChangesPayload` model wi
 | `event == "SIGNED_IN"`                                    | `change.event is AuthChangeEvent.SIGNED_IN`       |
 | `session`                                                 | `change.session`                                  |
 
-- The returned `Subscription` is a context manager. `with client.on_auth_state_change(callback):` listens for the duration of the block.
-- Every new listener first receives `INITIAL_SESSION` with the session the client knows of, before `on_auth_state_change` returns. Call `initialize()` first to have a persisted session recovered by then.
-- `SIGNED_OUT` carries `change.sign_out_reason`, a `SignOutReason`: `USER_INITIATED` after `sign_out()`, `SESSION_EXPIRED` when the auth service rejected the refresh token, and `SESSION_MISSING` when the stored session could not be read.
-- A refresh the auth service rejects with a 4xx other than 429 removes the session and notifies `SIGNED_OUT` before the error is raised. A network error, a timeout, a 429 or a 5xx keeps the session and raises; auto refresh retries it later.
-- `AuthRetryableError` is raised for every 429 and 5xx response, not only for gateway errors and also when the body is not an auth error, and keeps the `code` the service sent.
-- `ErrorCode` is a `StrEnum`. `AuthError.code` is a member when the SDK knows the code the auth service sent, and the plain string otherwise, so a code added after this release is passed on instead of failing to parse. Members compare equal to their strings, so `error.code == "weak_password"` still works.
-- Starting a sign in with `sign_in_with_oauth`, `sign_in_with_otp` or `sign_in_with_sso`, and a `sign_up` or `verify_otp` that returns no session, keep the current session.
+- The returned `Subscription` is a context manager.
+  `with client.on_auth_state_change(callback):` listens for the duration of the
+  block.
+- Every new listener first receives `INITIAL_SESSION` with the session the
+  client knows of, before `on_auth_state_change` returns. Call `initialize()`
+  first to have a persisted session recovered by then.
+- `SIGNED_OUT` carries `change.sign_out_reason`, a `SignOutReason`:
+  `USER_INITIATED` after `sign_out()`, `SESSION_EXPIRED` when the auth service
+  rejected the refresh token, and `SESSION_MISSING` when the stored session
+  could not be read.
+- A refresh the auth service rejects with a 4xx other than 429 removes the
+  session and notifies `SIGNED_OUT` before the error is raised. A network error,
+  a timeout, a 429 or a 5xx keeps the session and raises; auto refresh retries
+  it later.
+- `AuthRetryableError` is raised for every 429 and 5xx response, not only for
+  gateway errors and also when the body is not an auth error, and keeps the
+  `code` the service sent.
+- `ErrorCode` is a `StrEnum`. `AuthError.code` is a member when the SDK knows
+  the code the auth service sent, and the plain string otherwise, so a code
+  added after this release is passed on instead of failing to parse. Members
+  compare equal to their strings, so `error.code == "weak_password"` still
+  works.
+- Starting a sign in with `sign_in_with_oauth`, `sign_in_with_otp` or
+  `sign_in_with_sso`, and a `sign_up` or `verify_otp` that returns no session,
+  keep the current session.
 
 ## Auth `sign_out` follows the scope
 
-- `sign_out("local")` removes the local session before the request, so the device is signed out even when the request fails. The error is still raised.
-- An answer that the user is gone, or for `"local"` that the session is gone, counts as success instead of raising.
-- `sign_out("others")` raises `AuthSessionMissingError` when there is no session, instead of returning.
+- `sign_out("local")` removes the local session before the request, so the
+  device is signed out even when the request fails. The error is still raised.
+- An answer that the user is gone, or for `"local"` that the session is gone,
+  counts as success instead of raising.
+- `sign_out("others")` raises `AuthSessionMissingError` when there is no
+  session, instead of returning.
 - An invalid scope raises `ValueError`.
 
 ## Auth admin `list_users()` returns a page
 
-`admin.list_users()` returns a `UserList` instead of a `list[User]`. The users are in `users`, next to the `next_page`, `last_page` and `total` the auth service sends.
+`admin.list_users()` returns a `UserList` instead of a `list[User]`. The users
+are in `users`, next to the `next_page`, `last_page` and `total` the auth
+service sends.
 
 | Before                             | After                                      |
 | ---------------------------------- | ------------------------------------------ |
 | `users = admin.list_users()`       | `users = admin.list_users().users`         |
 | `users = await admin.list_users()` | `users = (await admin.list_users()).users` |
 
-To go through every user, `iter_users()` on the sync client and `aiter_users()` on the async client fetch one page at a time.
+To go through every user, `iter_users()` on the sync client and `aiter_users()`
+on the async client fetch one page at a time.
 
 ```python
 from supabase_auth import SyncSupabaseAuthAdmin
@@ -456,34 +715,62 @@ def print_emails(admin: SyncSupabaseAuthAdmin) -> None:
 
 ## Request timeouts
 
-`AsyncStorageClient` and `SyncStorageClient` no longer take a `timeout` parameter. It was ignored. Pass `request_timeout` as a keyword argument instead.
+`AsyncStorageClient` and `SyncStorageClient` no longer take a `timeout`
+parameter. It was ignored. Pass `request_timeout` as a keyword argument instead.
 
 | Before                                         | After                                                          |
 | ---------------------------------------------- | -------------------------------------------------------------- |
 | `SyncStorageClient(url, headers, session, 20)` | `SyncStorageClient(url, headers, session, request_timeout=20)` |
 
-`request_timeout` is in seconds and limits how long a request may go without progress. Set it with the `request_timeout` argument of the client for every service, on `PostgrestClientOptions`, `AuthClientOptions`, `StorageClientOptions` or `FunctionsClientOptions` for one service, with `request_timeout()` on a database query, or with the `request_timeout` argument of `functions.invoke()`. None, the default, leaves the timeout to the HTTP client.
+`request_timeout` is in seconds and limits how long a request may go without
+progress. Set it with the `request_timeout` argument of the client for every
+service, on `PostgrestClientOptions`, `AuthClientOptions`,
+`StorageClientOptions` or `FunctionsClientOptions` for one service, with
+`request_timeout()` on a database query, or with the `request_timeout` argument
+of `functions.invoke()`. None, the default, leaves the timeout to the HTTP
+client.
 
-A timed-out request raises `supabase.RequestTimeoutError`, a subclass of the built-in `TimeoutError`, instead of an httpx or aiohttp exception. This also applies to timeouts configured on the HTTP client. A timed-out GET or HEAD request is retried first, like any network error, so the error surfaces after its [retries](#retries), each of which waits the timeout again.
+A timed-out request raises `supabase.RequestTimeoutError`, a subclass of the
+built-in `TimeoutError`, instead of an httpx or aiohttp exception. This also
+applies to timeouts configured on the HTTP client. A timed-out GET or HEAD
+request is retried first, like any network error, so the error surfaces after
+its [retries](#retries), each of which waits the timeout again.
 
 ## Retries
 
-The database still retries a GET or HEAD request up to three more times on a 503 or 520 response. It now also retries after a timeout, which raises `RequestTimeoutError`, waits the `Retry-After` of the response up to 30 seconds, and otherwise waits a random duration up to one, two and four seconds instead of exactly those. A write is never retried, not even with `retry(True)`.
+The database still retries a GET or HEAD request up to three more times on a 503
+or 520 response. It now also retries after a timeout, which raises
+`RequestTimeoutError`, waits the `Retry-After` of the response up to 30 seconds,
+and otherwise waits a random duration up to one, two and four seconds instead of
+exactly those. A write is never retried, not even with `retry(True)`.
 
-| Before                                       | After                                                                 |
-| -------------------------------------------- | --------------------------------------------------------------------- |
-| `query.retry(False)`                         | Unchanged.                                                            |
-| `query.retry(True)` on a `select()`          | Unchanged, the query is retried.                                      |
-| `query.retry(True)` on `insert()` or `rpc()` | Unchanged, the write is sent once.                                    |
-| `AsyncPostgrestClient(retry_enabled=False)`  | `AsyncPostgrestClient(retry=False)`, and the same for the sync one.   |
+| Before                                       | After                                                               |
+| -------------------------------------------- | ------------------------------------------------------------------- |
+| `query.retry(False)`                         | Unchanged.                                                          |
+| `query.retry(True)` on a `select()`          | Unchanged, the query is retried.                                    |
+| `query.retry(True)` on `insert()` or `rpc()` | Unchanged, the write is sent once.                                  |
+| `AsyncPostgrestClient(retry_enabled=False)`  | `AsyncPostgrestClient(retry=False)`, and the same for the sync one. |
 
-`PostgrestRequest.retry` is `None` by default, no longer `True`, and leaves it to the client.
+`PostgrestRequest.retry` is `None` by default, no longer `True`, and leaves it
+to the client.
 
-Storage retries a request that only reads, a download, a listing or a GET of a bucket, which it did not before. A request is sent up to three times in total after a `SupabaseTransportError` or a 408, 429, 500, 502, 503, 504 or Cloudflare 52x response, and a 429 only when its `Retry-After` says when. An upload, a move, a removal or another write is always sent once. Set the attempt count with `StorageClientOptions(max_attempts=...)`, where 1 turns retries off.
+Storage retries a request that only reads, a download, a listing or a GET of a
+bucket, which it did not before. A request is sent up to three times in total
+after a `SupabaseTransportError` or a 408, 429, 500, 502, 503, 504 or Cloudflare
+52x response, and a 429 only when its `Retry-After` says when. An upload, a
+move, a removal or another write is always sent once. Set the attempt count with
+`StorageClientOptions(max_attempts=...)`, where 1 turns retries off.
 
-The global `retry` of the client applies to auth and edge functions only, so `retry=RetryPolicy(max_retries=0)` no longer turns the database and storage retries off. Use the options of those services for that, as below.
+The global `retry` of the client applies to auth and edge functions only, so
+`retry=RetryPolicy(max_retries=0)` no longer turns the database and storage
+retries off. Use the options of those services for that, as below.
 
-Auth and edge functions retry a GET or HEAD request as the `RetryPolicy` they are given says, exported from `supabase` and defined in `supabase_utils.http.retry`. Pass it as the `retry` argument of the client for both, on `AuthClientOptions` or `FunctionsClientOptions` for one of them, or with the `retry` argument of `functions.invoke()`. `RetryPolicy(max_retries=0)` turns retries off:
+Auth and edge functions retry a GET or HEAD request as the `RetryPolicy` they
+are given says, exported from `supabase` and defined in
+`supabase_utils.http.retry`. Pass it as the `retry` argument of the client for
+both, on `AuthClientOptions` or `FunctionsClientOptions` for one of them, or
+with the `retry` argument of `functions.invoke()`. `RetryPolicy(max_retries=0)`
+turns retries off:
 
 ```python
 from supabase import (
@@ -504,13 +791,32 @@ supabase = create_client(
 
 ## Logs go through the `supabase` logger
 
-Every package logs under the `supabase` logger instead of a logger named after its module, so `logging.getLogger("supabase")` configures all of them. The realtime logs moved from `realtime.client` and `realtime.channel` to `supabase.realtime` and `supabase.realtime.channel`, the websocket logs from `websockets.client` to `supabase.realtime.websockets`, the auth logs from `supabase_auth.session` to `supabase.auth`, and the retry logs from `supabase_utils.http.io` to `supabase.http`, which also logs every request at `DEBUG`. Heartbeats are logged at `DEBUG` instead of `INFO`, and realtime messages and websocket frames are logged without their payload. The [logging](src/supabase/README.md#logging) section of the README has the details.
+Every package logs under the `supabase` logger instead of a logger named after
+its module, so `logging.getLogger("supabase")` configures all of them. The
+realtime logs moved from `realtime.client` and `realtime.channel` to
+`supabase.realtime` and `supabase.realtime.channel`, the websocket logs from
+`websockets.client` to `supabase.realtime.websockets`, the auth logs from
+`supabase_auth.session` to `supabase.auth`, and the retry logs from
+`supabase_utils.http.io` to `supabase.http`, which also logs every request at
+`DEBUG`. Heartbeats are logged at `DEBUG` instead of `INFO`, and realtime
+messages and websocket frames are logged without their payload. The
+[logging](src/supabase/README.md#logging) section of the README has the details.
 
 ## One exception hierarchy
 
-Every exception the packages raise themselves inherits from `supabase_utils.errors.SupabaseError`, re-exported as `supabase.SupabaseError`, so `except SupabaseError` catches any failure the SDK reports. The hierarchy is described in the [error handling](src/supabase/README.md#error-handling) section of the README. The realtime connection is the exception: a lost websocket still surfaces from a send as the `websockets.ConnectionClosed` or built-in `TimeoutError` that failed it, as before. A `subscribe()` it interrupts raises `NotConnectedError`.
+Every exception the packages raise themselves inherits from
+`supabase_utils.errors.SupabaseError`, re-exported as `supabase.SupabaseError`,
+so `except SupabaseError` catches any failure the SDK reports. The hierarchy is
+described in the [error handling](src/supabase/README.md#error-handling) section
+of the README. The realtime connection is the exception: a lost websocket still
+surfaces from a send as the `websockets.ConnectionClosed` or built-in
+`TimeoutError` that failed it, as before. A `subscribe()` it interrupts raises
+`NotConnectedError`.
 
-Errors a service answered with inherit from `SupabaseAPIError` and expose the HTTP status as `status_code`, with the `response` next to it. The `status` attributes are renamed and the constructors take the status as a keyword argument.
+Errors a service answered with inherit from `SupabaseAPIError` and expose the
+HTTP status as `status_code`, with the `response` next to it. The `status`
+attributes are renamed and the constructors take the status as a keyword
+argument.
 
 | Package              | Before                                                      | After                                                                                                                                |
 | -------------------- | ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
@@ -530,6 +836,14 @@ Errors a service answered with inherit from `SupabaseAPIError` and expose the HT
 | `realtime`           | A failed `subscribe()` raised `Exception`                   | It raises a `RealtimeError`: `ChannelJoinError`, `AuthorizationError`, `RealtimeTimeoutError` or `NotConnectedError`                 |
 | `realtime`           | `AuthorizationError(message)`, never raised                 | `AuthorizationError(topic, reason)`, a `ChannelJoinError` raised when the server rejects the token or the RLS policies deny the join |
 
-The auth errors are no longer dataclasses. `str(error)` returns the message for every error, as it does for the built-in exceptions, and `==` compares identity.
+The auth errors are no longer dataclasses. `str(error)` returns the message for
+every error, as it does for the built-in exceptions, and `==` compares identity.
 
-A request that fails before a response can be read, because the connection failed, the request timed out or the HTTP client gave up on a redirect loop, raises `supabase.SupabaseTransportError` instead of an httpx or aiohttp exception, with that exception chained as `__cause__`. `RequestTimeoutError` is a subclass of it, and still a subclass of the built-in `TimeoutError`. Code that caught `httpx.ConnectError` or `aiohttp.ClientConnectorError` around a call of the SDK should catch `SupabaseTransportError` instead. The outcome of such a request is unknown, since it may have reached the service.
+A request that fails before a response can be read, because the connection
+failed, the request timed out or the HTTP client gave up on a redirect loop,
+raises `supabase.SupabaseTransportError` instead of an httpx or aiohttp
+exception, with that exception chained as `__cause__`. `RequestTimeoutError` is
+a subclass of it, and still a subclass of the built-in `TimeoutError`. Code that
+caught `httpx.ConnectError` or `aiohttp.ClientConnectorError` around a call of
+the SDK should catch `SupabaseTransportError` instead. The outcome of such a
+request is unknown, since it may have reached the service.

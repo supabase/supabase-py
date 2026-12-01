@@ -1,54 +1,30 @@
-# postgrest-py
+# postgrest
 
-[PostgREST](https://postgrest.org) client for Python. This library provides an "ORM-like" interface to PostgREST.
+[PostgREST](https://postgrest.org) client for Python.
 
-## INSTALLATION
+## Installation
 
-### Requirements
-
-- Python >= 3.12
-- PostgreSQL >= 13
-- PostgREST >= 11
-
-### Local PostgREST server
-
-If you want to use a local PostgREST server for development, you can start our preconfigured instance with the [Supabase CLI](https://supabase.com/docs/guides/local-development/cli/getting-started).
-
-```sh
-supabase --workdir infra start
-```
-
-Once it has started, PostgREST is accessible at <http://127.0.0.1:56321/rest/v1>.
-
-### Instructions
-
-The package needs an HTTP client adapter. The examples below use httpx:
-
-#### With uv (recommended)
+Needs Python 3.12 or newer and an HTTP client adapter, such as httpx:
 
 ```sh
 uv add postgrest "supabase_utils[httpx]"
-```
-
-#### With Pip
-
-```sh
+# or
 pip install postgrest "supabase_utils[httpx]"
 ```
 
 ## Supabase Service Compatibility
 
-`postgrest` only guarantees compatibility with the [latest PostgREST release](https://github.com/PostgREST/postgrest/releases). Older PostgREST releases are supported on a best-effort basis, but compatibility is not guaranteed.
+Only the
+[latest PostgREST release](https://github.com/PostgREST/postgrest/releases) is
+guaranteed to work. Older releases are supported on a best-effort basis. If you
+self-host, upgrade PostgREST when you upgrade this package.
 
-If you self-host PostgREST, we recommend upgrading to the latest release when upgrading this SDK.
+## Usage
 
-## USAGE
+The client takes the URL of PostgREST and the HTTP session to send requests
+with. Leaving the context manager closes the session:
 
-### Getting started
-
-The client takes the URL of the PostgREST service and the HTTP session it sends its requests with. Leaving the client's context manager closes the session:
-
-```py
+```python
 import asyncio
 
 from httpx import AsyncClient
@@ -60,62 +36,56 @@ async def main() -> None:
     async with AsyncPostgrestClient(
         "http://127.0.0.1:56321/rest/v1", AsyncHttpxSession(AsyncClient())
     ) as client:
-        r = await client.from_("countries").select("*").execute()
-        countries = r.data
+        response = await client.from_("countries").select("*").execute()
+        print(response.data)
 
 
 asyncio.run(main())
 ```
 
-`SyncPostgrestClient` with an `HttpxSession` works the same way without `await`. The examples below use the async `client` from above.
+`SyncPostgrestClient` with an `HttpxSession` works the same way without `await`.
+The examples below use the async `client`.
 
-### Create
+### Insert, select, update and delete
 
-```py
-await client.from_("countries").insert({ "name": "Việt Nam", "capital": "Hà Nội" }).execute()
+```python
+countries = client.from_("countries")
+await countries.insert({"name": "Việt Nam", "capital": "Hà Nội"}).execute()
+response = await countries.select("id", "name").execute()
+await countries.update({"capital": "Hà Nội"}).eq("name", "Việt Nam").execute()
+await countries.delete().eq("name", "Việt Nam").execute()
 ```
 
-### Read
+An update or delete without a filter raises `ValueError` before anything is
+sent. Call `all()` to affect every row on purpose:
 
-```py
-r = await client.from_("countries").select("id", "name").execute()
-countries = r.data
+```python
+await client.from_("countries").update({"visited": False}).all().execute()
 ```
 
 ### Reuse a query
 
-Every builder method returns a new query and leaves the original unchanged, so one base query can branch into several requests. Each request sends only its own filters.
+Builder methods return a new query and leave the original unchanged, so one base
+query can branch into several requests:
 
-```py
-asian_countries = client.from_("countries").select("id", "name").eq("continent", "Asia")
-large = await asian_countries.gte("population", 100_000_000).execute()
-small = await asian_countries.lt("population", 1_000_000).execute()
+```python
+asian = client.from_("countries").select("id", "name").eq("continent", "Asia")
+large = await asian.gte("population", 100_000_000).execute()
+small = await asian.lt("population", 1_000_000).execute()
 ```
 
-### Update
+### Call a database function
 
-```py
-await client.from_("countries").update({"capital": "Hà Nội"}).eq("name", "Việt Nam").execute()
-```
-
-An update or a delete without a filter would affect every row in the table, so executing one raises `ValueError` before anything is sent. To affect every row on purpose, call `all()`:
-
-```py
-await client.from_("countries").update({"visited": False}).all().execute()
-```
-
-### Delete
-
-```py
-await client.from_("countries").delete().eq("name", "Việt Nam").execute()
-await client.from_("countries").delete().all().execute()
-```
-
-### Stored procedures (RPC)
-```py
+```python
 await client.rpc("foobar", {"arg1": "value1", "arg2": "value2"}).execute()
 ```
 
-## CHANGELOG
+## Local development
 
-Read more [here](https://github.com/supabase/supabase-py/blob/main/src/postgrest/CHANGELOG.md).
+Start a local PostgREST with the
+[Supabase CLI](https://supabase.com/docs/guides/local-development/cli/getting-started).
+It listens on <http://127.0.0.1:56321/rest/v1>:
+
+```sh
+supabase --workdir infra start
+```

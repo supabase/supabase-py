@@ -115,3 +115,6 @@ cython_debug/
 
 # Windows
 Thumbs.db
+
+# Node
+node_modules/

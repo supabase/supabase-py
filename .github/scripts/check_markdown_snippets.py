@@ -8,8 +8,13 @@ A block is the body of an async function, so it can use `await` and
 `async with`. It imports what it uses, as the code a user copies has to. The
 names a file's snippets share, such as the client its README creates once, are
 declared in PRELUDES with their types. Their types are imported under private
-aliases, so a snippet that uses a class without importing it still fails. A block fenced as ```python skip is not checked, for
-example v2 code shown as "before" or a fragment that only shows a shape.
+aliases, so a snippet that uses a class without importing it still fails. A
+block fenced as ```python skip is not type-checked, for example v2 code shown
+as "before" or a fragment that only shows a shape.
+
+No line of a code block may be longer than MAX_LINE_LENGTH characters. oxfmt
+wraps the prose of the Markdown files at the same width, but leaves code blocks
+alone.
 
 Run it from the repository root in an environment with every package and extra
 installed:
@@ -28,6 +33,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 LANGUAGES = {"python", "py", "python3"}
+MAX_LINE_LENGTH = 80
 FENCE = re.compile(r"^(?P<indent>\s*)(?P<fence>`{3,}|~{3,})(?P<info>.*)$")
 
 PRELUDES = {
@@ -74,8 +80,8 @@ def markdown_files() -> list[str]:
     )
 
 
-def python_snippets(markdown: str) -> list[Snippet]:
-    snippets: list[Snippet] = []
+def code_blocks(markdown: str) -> list[tuple[list[str], Snippet]]:
+    blocks: list[tuple[list[str], Snippet]] = []
     lines = Path(markdown).read_text(encoding="utf-8").splitlines()
     index = 0
     while index < len(lines):
@@ -99,9 +105,30 @@ def python_snippets(markdown: str) -> list[Snippet]:
                 break
             line = lines[index - 1]
             body.append(line[min(indent, len(line) - len(line.lstrip())) :])
-        if words and words[0] in LANGUAGES and "skip" not in words[1:]:
-            snippets.append(Snippet(markdown, first_line, body))
-    return snippets
+        blocks.append((words, Snippet(markdown, first_line, body)))
+    return blocks
+
+
+def python_snippets(blocks: list[tuple[list[str], Snippet]]) -> list[Snippet]:
+    return [
+        snippet
+        for words, snippet in blocks
+        if words and words[0] in LANGUAGES and "skip" not in words[1:]
+    ]
+
+
+def long_lines(blocks: list[tuple[list[str], Snippet]]) -> list[tuple[str, int, str]]:
+    return [
+        (
+            snippet.markdown,
+            snippet.first_line + number,
+            f"Line is {len(line)} characters long, "
+            f"more than {MAX_LINE_LENGTH} [line-length]",
+        )
+        for _, snippet in blocks
+        for number, line in enumerate(snippet.lines)
+        if len(line) > MAX_LINE_LENGTH
+    ]
 
 
 def prelude(markdown: str) -> list[str]:
@@ -132,12 +159,20 @@ def module_source(snippet: Snippet) -> tuple[str, int]:
     return "\n".join([*header, *body, ""]), len(header)
 
 
+def print_errors(located: list[tuple[str, int, str]]) -> None:
+    annotate = os.environ.get("GITHUB_ACTIONS") == "true"
+    for markdown, line, message in sorted(located):
+        if annotate:
+            print(f"::error file={markdown},line={line}::{message}")
+        else:
+            print(f"{markdown}:{line}: {message}")
+
+
 def main() -> int:
-    snippets = [
-        snippet
-        for markdown in markdown_files()
-        for snippet in python_snippets(markdown)
-    ]
+    blocks = [block for markdown in markdown_files() for block in code_blocks(markdown)]
+    snippets = python_snippets(blocks)
+    located = long_lines(blocks)
+    too_long = len(located)
     with tempfile.TemporaryDirectory() as directory:
         root = Path(directory)
         (root / "pyrefly.toml").write_text(PYREFLY_CONFIG, encoding="utf-8")
@@ -167,10 +202,10 @@ def main() -> int:
         try:
             errors = json.loads(result.stdout)["errors"]
         except (json.JSONDecodeError, KeyError):
+            print_errors(located)
             sys.stderr.write(result.stdout + result.stderr)
             return result.returncode or 1
 
-    located: list[tuple[str, int, str]] = []
     for error in errors:
         located_module = modules.get(Path(error["path"]).name)
         if located_module is None:
@@ -182,15 +217,13 @@ def main() -> int:
             (snippet.markdown, line, f"{error['description']} [{error['name']}]")
         )
 
-    annotate = os.environ.get("GITHUB_ACTIONS") == "true"
-    for markdown, line, message in sorted(located):
-        if annotate:
-            print(f"::error file={markdown},line={line}::{message}")
-        else:
-            print(f"{markdown}:{line}: {message}")
+    print_errors(located)
 
     if errors:
         print(f"{len(errors)} errors in {len(snippets)} Python snippets.")
+    if too_long:
+        print(f"{too_long} code block lines are too long.")
+    if errors or too_long:
         return 1
     print(f"All {len(snippets)} Python snippets type-check.")
     return 0
