@@ -1,0 +1,12 @@
+{
+  "name": "supabase-py-markdown",
+  "private": true,
+  "description": "Markdown formatting for the repo. The Python packages use uv.",
+  "scripts": {
+    "format": "oxfmt \"**/*.md\"",
+    "format:check": "oxfmt --check \"**/*.md\""
+  },
+  "devDependencies": {
+    "oxfmt": "0.66.0"
+  }
+}

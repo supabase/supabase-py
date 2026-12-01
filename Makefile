@@ -7,7 +7,7 @@ help::
 	@echo "Available commands"
 	@echo "  help           -- (default) print this message"
 
-ci: ruff snippets $(call FORALL_PKGS,tests)
+ci: ruff markdown snippets $(call FORALL_PKGS,tests)
 help::
 	@echo "  ci             -- Run tests for all packages, the same way as CI does"
 
@@ -35,6 +35,12 @@ snippets:
 help::
 	@echo "  snippets       -- Type-check the Python snippets of the Markdown files"
 
+markdown:
+	@bun install --frozen-lockfile --silent
+	@bun run --silent format
+help::
+	@echo "  markdown       -- Format the Markdown files with oxfmt, wrapping prose at 80 characters"
+
 pyrefly: $(call FORALL_PKGS,pyrefly)
 help::
 	@echo "  pyrefly        -- Run pyrefly on all packages"
@@ -55,7 +61,7 @@ uv tool run --from commitizen cz check --allow-abort --commit-msg-file $$MSG_FIL
 endef
 export COMMITIZEN_HOOK_CONTENTS
 install-hooks:
-	@echo "make ruff" > .git/hooks/pre-commit
+	@echo "make ruff markdown" > .git/hooks/pre-commit
 	@chmod +x .git/hooks/pre-commit
 	@echo "$$COMMITIZEN_HOOK_CONTENTS" > .git/hooks/commit-msg
 	@chmod +x .git/hooks/commit-msg

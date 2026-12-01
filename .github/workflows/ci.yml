@@ -114,8 +114,26 @@ jobs:
       - name: Install dependencies
         run: uv sync --frozen --all-packages --all-extras
 
-      - name: Type-check the Python snippets of the Markdown files
+      - name: Type-check the Python snippets and check code block line lengths
         run: uv run --frozen --no-sync python .github/scripts/check_markdown_snippets.py
+
+  markdown-format:
+    name: Markdown format
+    runs-on: ubuntu-latest
+    steps:
+      - name: Clone Repository
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: latest
+
+      - name: Install oxfmt
+        run: bun install --frozen-lockfile
+
+      - name: Check the format of the Markdown files
+        run: bun run format:check
 
   test:
     name: py${{ matrix.python-version }} | ${{ matrix.package }}${{ matrix.resolution == 'lowest-direct' && ' | lowest' || '' }}
@@ -217,7 +235,7 @@ jobs:
 
   ci-passed:
     name: CI passed
-    needs: [changes, lint, import-without-httpx, markdown-snippets, test]
+    needs: [changes, lint, import-without-httpx, markdown-snippets, markdown-format, test]
     if: ${{ always() }}
     runs-on: ubuntu-latest
     steps:
@@ -227,11 +245,12 @@ jobs:
           LINT: ${{ needs.lint.result }}
           IMPORTS: ${{ needs.import-without-httpx.result }}
           SNIPPETS: ${{ needs.markdown-snippets.result }}
+          MARKDOWN: ${{ needs.markdown-format.result }}
           TEST: ${{ needs.test.result }}
         run: |
-          echo "changes=$CHANGES lint=$LINT imports=$IMPORTS snippets=$SNIPPETS test=$TEST"
+          echo "changes=$CHANGES lint=$LINT imports=$IMPORTS snippets=$SNIPPETS markdown=$MARKDOWN test=$TEST"
           [ "$CHANGES" = success ] && [ "$LINT" = success ] && [ "$IMPORTS" = success ] \
-            && [ "$SNIPPETS" = success ] \
+            && [ "$SNIPPETS" = success ] && [ "$MARKDOWN" = success ] \
             && { [ "$TEST" = success ] || [ "$TEST" = skipped ]; }
 
   release-please:

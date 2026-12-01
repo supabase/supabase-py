@@ -4,69 +4,41 @@
 [![Python](https://img.shields.io/pypi/pyversions/supabase_auth)](https://pypi.org/project/supabase_auth)
 [![Version](https://img.shields.io/pypi/v/supabase_auth?color=%2334D058)](https://pypi.org/project/supabase_auth)
 
-Python client for [Supabase Auth](https://github.com/supabase/auth), the Python counterpart of [`@supabase/auth-js`](https://github.com/supabase/supabase-js/tree/master/packages/core/auth-js). Most users use it through the [`supabase`](https://github.com/supabase/supabase-py/blob/main/src/supabase/README.md) package, as `client.auth`.
+Python client for [Supabase Auth](https://github.com/supabase/auth). Most users
+use it through the
+[`supabase`](https://github.com/supabase/supabase-py/blob/main/src/supabase/README.md)
+package, as `client.auth`.
 
 ## Installation
 
-The package needs an HTTP client adapter. The examples below use httpx:
-
-### Pip
+The package needs an HTTP client adapter, for example httpx:
 
 ```bash
 pip install supabase_auth "supabase_utils[httpx]"
-```
-
-### Uv
-
-```bash
 uv add supabase_auth "supabase_utils[httpx]"
-```
-
-### Poetry
-
-```bash
-poetry add supabase_auth "supabase_utils[httpx]"
 ```
 
 Use `supabase_utils[aiohttp]` instead to run the async client on aiohttp.
 
-## Features
-
-- Support for both synchronous and asynchronous operations
-- MFA (Multi-Factor Authentication) support
-- OAuth and SSO integration
-- Magic link and OTP authentication
-- Phone number authentication
-- Anonymous sign-in
-- Session management with auto-refresh
-- JWT token handling and verification
-- User management and profile updates
-
 ## Differences to the JavaScript client
 
-Methods and attributes follow the JavaScript client, but browser specific code is not ported.
-
-Errors are raised where they originate instead of being returned next to the data, since that is the idiomatic way in Python. Where JavaScript returns the error:
-
-```js
-const { data, error } = await supabase.auth.signUp({ email, password })
-```
-
-Python raises a subclass of `AuthError`, which you catch with `try`/`except`.
-
-Names use the Python snake_case convention instead of camelCase, and date-time strings are parsed into `datetime` objects.
+The API follows
+[`@supabase/auth-js`](https://github.com/supabase/supabase-js/tree/master/packages/core/auth-js),
+without the browser specific code. Names are snake_case, dates are `datetime`
+objects, and errors are raised as subclasses of `AuthError` instead of being
+returned next to the data.
 
 ## Supabase Service Compatibility
 
-`supabase_auth` only guarantees compatibility with the [latest Supabase Auth release](https://github.com/supabase/auth/releases). Older Supabase Auth releases are supported on a best-effort basis, but compatibility is not guaranteed.
-
-If you self-host Supabase Auth, we recommend upgrading to the latest release when upgrading this SDK.
+Only the
+[latest Supabase Auth release](https://github.com/supabase/auth/releases) is
+guaranteed to work. Older releases are supported on a best-effort basis. If you
+self-host, upgrade Supabase Auth when you upgrade this SDK.
 
 ## Usage
 
-The client takes the URL of the auth service, `https://<project_ref>.supabase.co/auth/v1` for a Supabase project, and the HTTP session it sends its requests with. Leaving the client's context manager closes the session and stops the automatic token refresh.
-
-### Synchronous Client
+The client takes the URL of the auth service and an HTTP session. Leaving its
+context manager closes the session and stops the automatic token refresh.
 
 ```python
 from httpx import Client
@@ -84,113 +56,53 @@ with SyncSupabaseAuthClient(
     HttpxSession(Client()),
     headers={"apikey": "your-publishable-key"},
 ) as client:
-    # Sign up with email and password
-    response = client.sign_up(
+    client.sign_up(
         SignUpWithPassword.email("someone@example.com", "a-strong-password")
     )
-
-    # Sign in with email and password
-    response = client.sign_in_with_password(
+    client.sign_in_with_password(
         SignInWithPassword.email("someone@example.com", "a-strong-password")
     )
 
-    # Sign in with magic link
+    # Magic link and phone one-time password
     client.sign_in_with_otp(SignInWithPasswordless.email("someone@example.com"))
-
-    # Sign in with phone number
     client.sign_in_with_otp(SignInWithPasswordless.phone("+1234567890"))
 
-    # Sign in with OAuth: send the user to the returned URL
-    oauth = client.sign_in_with_oauth("google")
-    print(oauth.url)
+    # OAuth: send the user to the returned URL
+    print(client.sign_in_with_oauth("google").url)
 
-    # Get current user
     user = client.get_user()
-
-    # Update user profile
-    user = client.update_user(UserAttributes(data={"name": "John Doe"}))
-
-    # Sign out
+    client.update_user(UserAttributes(data={"name": "John Doe"}))
     client.sign_out()
 ```
 
-### Asynchronous Client
+`AsyncSupabaseAuthClient` has the same methods. Create it with an
+`AsyncHttpxSession`, use `async with`, and `await` each call:
 
 ```python
-import asyncio
-
 from httpx import AsyncClient
-from supabase_auth import (
-    AsyncSupabaseAuthClient,
-    SignInWithPassword,
-    SignInWithPasswordless,
-    SignUpWithPassword,
-    UserAttributes,
-)
+from supabase_auth import AsyncSupabaseAuthClient
 from supabase_utils.http.adapters.httpx import AsyncHttpxSession
 
-
-async def main() -> None:
-    async with AsyncSupabaseAuthClient(
-        "https://<project_ref>.supabase.co/auth/v1",
-        AsyncHttpxSession(AsyncClient()),
-        headers={"apikey": "your-publishable-key"},
-    ) as client:
-        # Sign up with email and password
-        response = await client.sign_up(
-            SignUpWithPassword.email("someone@example.com", "a-strong-password")
-        )
-
-        # Sign in with email and password
-        response = await client.sign_in_with_password(
-            SignInWithPassword.email("someone@example.com", "a-strong-password")
-        )
-
-        # Sign in with magic link
-        await client.sign_in_with_otp(
-            SignInWithPasswordless.email("someone@example.com")
-        )
-
-        # Sign in with phone number
-        await client.sign_in_with_otp(SignInWithPasswordless.phone("+1234567890"))
-
-        # Sign in with OAuth: send the user to the returned URL
-        oauth = await client.sign_in_with_oauth("google")
-        print(oauth.url)
-
-        # Get current user
-        user = await client.get_user()
-
-        # Update user profile
-        user = await client.update_user(UserAttributes(data={"name": "John Doe"}))
-
-        # Sign out
-        await client.sign_out()
-
-
-asyncio.run(main())
+async with AsyncSupabaseAuthClient(
+    "https://<project_ref>.supabase.co/auth/v1",
+    AsyncHttpxSession(AsyncClient()),
+    headers={"apikey": "your-publishable-key"},
+) as async_client:
+    user = await async_client.get_user()
 ```
 
-### MFA Support
-
-The library includes support for Multi-Factor Authentication:
+## Multi-factor authentication
 
 ```python
 from supabase_auth import MFAEnroll
 
-# List MFA factors
 factors = client.mfa.list_factors()
-
-# Enroll a new MFA factor
 factor = client.mfa.enroll(MFAEnroll.totp(friendly_name="My phone"))
 
-# Challenge and verify MFA
 challenge = client.mfa.challenge(factor.id)
-verified = client.mfa.verify(factor.id, "123456", challenge.id)
-
+client.mfa.verify(factor.id, "123456", challenge.id)
 # Or both in one call
-verified = client.mfa.challenge_and_verify(factor.id, "123456")
+client.mfa.challenge_and_verify(factor.id, "123456")
 
-# Unenroll a factor
 client.mfa.unenroll(factor.id)
 ```

@@ -1,28 +1,36 @@
-# Storage-py
+# storage3
 
-Python Client library to interact with Supabase Storage.
-
-## Supabase Service Compatibility
-
-`storage3` only guarantees compatibility with the [latest Supabase Storage release](https://github.com/supabase/storage/releases). Older Supabase Storage releases are supported on a best-effort basis, but compatibility is not guaranteed.
-
-If you self-host Supabase Storage, we recommend upgrading to the latest release when upgrading this SDK. Listing objects with `list()` needs Supabase Storage v1.19.0 or newer, which added `POST /object/list-v2`. The `limit`, `offset`, `search`, `sort_column` and `sort_order` arguments of `list_buckets()` need v1.25.0 or newer; older releases ignore them and return every bucket.
+Python client for Supabase Storage. Most users reach it through the
+[Supabase client](https://github.com/supabase/supabase-py/blob/main/src/supabase/README.md)
+as `client.storage`, which sets the headers for you.
 
 ## Installation
 
-The package needs an HTTP client adapter. The examples below use httpx:
+Needs an HTTP client adapter, such as httpx:
 
 ```bash
-pip install storage3 "supabase_utils[httpx]"
-# or
 uv add storage3 "supabase_utils[httpx]"
+# or
+pip install storage3 "supabase_utils[httpx]"
 ```
 
-## How to use
+## Supabase Service Compatibility
 
-Most users use storage through the main [Supabase Python client](https://github.com/supabase/supabase-py/blob/main/src/supabase/README.md), as `client.storage`, which sets the headers for you.
+Only the [latest Storage release](https://github.com/supabase/storage/releases)
+is guaranteed to work. Older releases are supported on a best-effort basis. If
+you self-host, upgrade Storage when you upgrade this package.
 
-The client takes the URL of the storage service, the headers to send, and the HTTP session it sends its requests with. Leaving the client's context manager closes the session:
+| Feature                                     | Minimum Storage version |
+| ------------------------------------------- | ----------------------- |
+| `list()`                                    | v1.19.0                 |
+| Paging, search and sort in `list_buckets()` | v1.25.0                 |
+
+Older releases ignore the `list_buckets()` arguments and return every bucket.
+
+## Usage
+
+The client takes the storage URL, the headers to send and the HTTP session.
+Leaving the context manager closes the session:
 
 ```python
 import asyncio
@@ -37,21 +45,22 @@ headers = {"apikey": key, "Authorization": f"Bearer {key}"}
 
 
 async def main() -> None:
-    async with AsyncStorageClient(
-        url, headers, AsyncHttpxSession(AsyncClient())
-    ) as storage_client:
-        buckets = await storage_client.list_buckets()
-        print(buckets)
+    session = AsyncHttpxSession(AsyncClient())
+    async with AsyncStorageClient(url, headers, session) as storage_client:
+        print(await storage_client.list_buckets())
 
 
 asyncio.run(main())
 ```
 
 `SyncStorageClient` with an `HttpxSession` works the same way without `await`.
+The examples below use the async `storage_client`.
 
-### Uploading files
+### Upload
 
-When uploading files, set the MIME type with the `content_type` argument:
+Set the MIME type with `content_type`. It defaults to
+`text/plain;charset=UTF-8`. A path, an open binary file or an iterator over
+bytes is streamed, so a large file is never held in memory:
 
 ```python
 from pathlib import Path
@@ -61,13 +70,11 @@ await storage_client.from_("bucket").upload(
 )
 ```
 
-If no MIME type is given, `text/plain;charset=UTF-8` is used.
+### Resumable upload
 
-A path or an open binary file is streamed from disk, and an iterator over bytes (an async iterator on the async client) is streamed as it is read, so a large file is never held in memory.
-
-### Resumable uploads
-
-`resumable_upload` sends a large file in 6 MiB chunks with the [tus protocol](https://tus.io), so a failed upload continues from the last chunk the server holds instead of starting over:
+`resumable_upload` sends a large file in 6 MiB chunks with the
+[tus protocol](https://tus.io). A failed upload continues from the last chunk.
+The `store` keeps the upload URL, so the upload can continue after a restart:
 
 ```python
 import shelve
@@ -84,23 +91,27 @@ with shelve.open("uploads") as store:
         print(f"Paused after {upload.offset} of {upload.size} bytes")
 ```
 
-`upload.pause()` stops `run` after the chunk in flight, and calling `run` again continues the upload. `await upload.cancel()` deletes it on the server. A failed request is retried for up to 2 minutes from the first failure of a chunk, apart from the `RetryPolicy` of the client; pass a `RetryPolicy` as `retry` to change that. The `store` keeps the URL of the upload, so a later `resumable_upload` of the same file to the same path continues it, even after a restart.
+`upload.pause()` stops after the current chunk and `run()` continues.
+`await upload.cancel()` deletes the upload on the server.
 
-### Streaming downloads
+### Streaming download
 
-`download_stream` gives the status and headers once the response head arrives, and the body as it arrives. Write it to a file, which is replaced only once the whole body arrived, or iterate over it chunk by chunk:
+`download_stream` gives the status and headers first, then the body as it
+arrives. `write_to` replaces the file only once the whole body arrived.
+`read(max_bytes=...)` raises `StorageDownloadTooLargeError` past the cap:
 
 ```python
-async with storage_client.from_("bucket").download_stream("videos/intro.mp4") as download:
+bucket = storage_client.from_("bucket")
+async with bucket.download_stream("videos/intro.mp4") as download:
     print(download.status, download.content_length)
     await download.write_to("intro.mp4")
 ```
 
-`read(max_bytes=...)` reads the body into memory and raises `StorageDownloadTooLargeError` once it grows past the cap.
+### Progress
 
-### Transfer progress
-
-`upload`, `update`, `upload_to_signed_url`, `download` and `download_stream` take an `on_progress` callback. It is called with the bytes moved so far and the total, which is `None` when it is not known, as for an iterator or a transformed image:
+`upload`, `update`, `upload_to_signed_url`, `download` and `download_stream`
+take an `on_progress` callback. The total is `None` when it is unknown. The
+count restarts on a retry, and the callback can run in a worker thread:
 
 ```python
 from pathlib import Path
@@ -109,16 +120,16 @@ from pathlib import Path
 def on_progress(moved: int, total: int | None) -> None:
     print(f"{moved} of {total or '?'} bytes")
 
+
 await storage_client.from_("bucket").upload(
     "videos/intro.mp4", Path("intro.mp4"), on_progress=on_progress
 )
 ```
 
-The count restarts from 0 when an upload or a `download` is retried. The callback can run in a worker thread.
-
 ### Byte ranges
 
-`download` and `download_stream` take an `offset` and a `length` to download part of a file. The server answers a range with status 206 and a `Content-Range` header:
+`download` and `download_stream` take an `offset` and a `length`. If the server
+ignores the range, `download` raises `StorageRangeIgnoredError`:
 
 ```python
 first_bytes = await storage_client.from_("bucket").download(
@@ -126,9 +137,10 @@ first_bytes = await storage_client.from_("bucket").download(
 )
 ```
 
-A server or cache that ignores the range answers with status 200 and the whole file. `download` then raises `StorageRangeIgnoredError`, while `download_stream` returns the response as it is.
-
-To resume a partial download, pass the size of the partial file as `offset` and `resume=True` to `write_to`. It appends a 206 body to the file and replaces the file with a 200 body. Keep the `etag` of the first download and pass it as `if_match`: when the file changed since, the server answers with HTTP 412 and `StorageApiError` with the code `PreconditionFailed` is raised before anything is written, so the partial file never mixes two versions. An `offset` at or past the end of the file, as for a file that is already complete, raises `StorageApiError` with the code `InvalidRange`:
+To resume a download, pass the size of the partial file as `offset` and
+`resume=True` to `write_to`. Pass the `etag` of the first download as
+`if_match`, so a changed file raises `StorageApiError` with the code
+`PreconditionFailed` instead of mixing two versions:
 
 ```python
 from pathlib import Path
@@ -149,7 +161,9 @@ etag_file.unlink()
 
 ### File versions
 
-A bucket created or updated with `versioning_status="ENABLED"` keeps the previous versions of a file when it is overwritten or removed. Removing a file then leaves a delete marker in its place. List the versions with `noncurrent_versions` and the delete markers with `delete_markers`, each `"include"` or `"only"`:
+A bucket with `versioning_status="ENABLED"` keeps old versions when a file is
+overwritten or removed. List them with `noncurrent_versions` and the delete
+markers with `delete_markers`:
 
 ```python
 await storage_client.create_bucket("documents", versioning_status="ENABLED")
@@ -160,15 +174,20 @@ for entry in page.objects:
     print(entry.name, entry.version, entry.archived_at)
 ```
 
-`download`, `download_stream`, `info`, `create_signed_url` and `get_public_url` take a `version_id`, and `copy` and `move` a `source_version_id`, to act on that version instead of the current one. Moving a version to its own path makes it the current version again. `remove` deletes exactly the version of a `FileVersion`:
+Pass `version_id` to read a version, or `source_version_id` to `copy` or `move`
+one. Moving a version to its own path restores it. `remove` takes a
+`FileVersion` to delete one version:
 
 ```python
 from storage3.types import FileVersion
 
 documents = storage_client.from_("documents")
 old = await documents.download("reports/q3.pdf", version_id="<version id>")
-await documents.move("reports/q3.pdf", "reports/q3.pdf", source_version_id="<version id>")
+await documents.move(
+    "reports/q3.pdf", "reports/q3.pdf", source_version_id="<version id>"
+)
 await documents.remove([FileVersion("reports/q3.pdf", "<version id>")])
 ```
 
-`update_bucket` with `versioning_status="SUSPENDED"` stops keeping new versions. A write then replaces the null version of the file, which holds what was written before versioning was enabled or while it was suspended, and the other versions stay. A bucket cannot go back to `DISABLED`.
+`versioning_status="SUSPENDED"` stops keeping new versions. A bucket cannot go
+back to `DISABLED`.

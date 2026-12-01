@@ -17,3 +17,10 @@ updates:
     cooldown:
       default-days: 7
     target-branch: "main"
+  - package-ecosystem: "bun"
+    directory: "/"
+    schedule:
+      interval: "daily"
+    cooldown:
+      default-days: 7
+    target-branch: "main"
