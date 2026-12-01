@@ -82,9 +82,12 @@ class SupabaseAuthAdminMFA[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
         user_id: str,
     ) -> HttpMethod[AuthMFAAdminDeleteFactorResponse]:
         """
-        Deletes a factor on a user. This will log the user out of all active
-        sessions (if the deleted factor was verified). There's no need to delete
-        unverified factors.
+        Deletes a factor on a user.
+
+        Sessions that reached `aal2` by verifying the deleted factor are
+        downgraded to `aal1`.
+
+        There's no need to delete unverified factors.
         """
         validate_uuid(user_id)
         validate_uuid(factor_id)
