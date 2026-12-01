@@ -85,9 +85,7 @@ class SupabaseAuthAdminMFA[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
         Deletes a factor on a user.
 
         Sessions that reached `aal2` by verifying the deleted factor are
-        downgraded to `aal1`. The user is not signed out and no sessions are
-        revoked. Access tokens issued before the deletion keep their `aal` claim
-        until they expire.
+        downgraded to `aal1`.
 
         There's no need to delete unverified factors.
         """
