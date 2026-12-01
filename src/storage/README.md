@@ -145,20 +145,12 @@ To resume a download, pass the size of the partial file as `offset` and
 ```python
 from pathlib import Path
 
-partial = Path("intro.mp4")
-etag_file = Path("intro.mp4.etag")
-resuming = partial.exists() and etag_file.exists()
-if not resuming:
-    partial.unlink(missing_ok=True)
-async with storage_client.from_("bucket").download_stream(
-    "videos/intro.mp4",
-    offset=partial.stat().st_size if resuming else 0,
-    if_match=etag_file.read_text() if resuming else None,
-) as download:
-    if download.etag is not None:
-        etag_file.write_text(download.etag)
-    await download.write_to(partial, resume=True)
-etag_file.unlink()
+
+async def resume(partial: Path, etag: str) -> None:
+    async with storage_client.from_("bucket").download_stream(
+        "videos/intro.mp4", offset=partial.stat().st_size, if_match=etag
+    ) as download:
+        await download.write_to(partial, resume=True)
 ```
 
 ### File versions
