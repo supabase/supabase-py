@@ -126,7 +126,7 @@ async def list_todos(access_token: str) -> object:
     return response.data
 ```
 
-To verify the token, use `shared.auth.get_claims(access_token)`.
+To verify the token, use `await shared.auth.get_claims(access_token)`.
 
 ## Auth
 

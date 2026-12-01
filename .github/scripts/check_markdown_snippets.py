@@ -109,23 +109,23 @@ def code_blocks(markdown: str) -> list[tuple[list[str], Snippet]]:
     return blocks
 
 
-def python_snippets(markdown: str) -> list[Snippet]:
+def python_snippets(blocks: list[tuple[list[str], Snippet]]) -> list[Snippet]:
     return [
         snippet
-        for words, snippet in code_blocks(markdown)
+        for words, snippet in blocks
         if words and words[0] in LANGUAGES and "skip" not in words[1:]
     ]
 
 
-def long_lines(markdown: str) -> list[tuple[str, int, str]]:
+def long_lines(blocks: list[tuple[list[str], Snippet]]) -> list[tuple[str, int, str]]:
     return [
         (
-            markdown,
+            snippet.markdown,
             snippet.first_line + number,
             f"Line is {len(line)} characters long, "
             f"more than {MAX_LINE_LENGTH} [line-length]",
         )
-        for _, snippet in code_blocks(markdown)
+        for _, snippet in blocks
         for number, line in enumerate(snippet.lines)
         if len(line) > MAX_LINE_LENGTH
     ]
@@ -159,11 +159,20 @@ def module_source(snippet: Snippet) -> tuple[str, int]:
     return "\n".join([*header, *body, ""]), len(header)
 
 
+def print_errors(located: list[tuple[str, int, str]]) -> None:
+    annotate = os.environ.get("GITHUB_ACTIONS") == "true"
+    for markdown, line, message in sorted(located):
+        if annotate:
+            print(f"::error file={markdown},line={line}::{message}")
+        else:
+            print(f"{markdown}:{line}: {message}")
+
+
 def main() -> int:
-    markdowns = markdown_files()
-    snippets = [
-        snippet for markdown in markdowns for snippet in python_snippets(markdown)
-    ]
+    blocks = [block for markdown in markdown_files() for block in code_blocks(markdown)]
+    snippets = python_snippets(blocks)
+    located = long_lines(blocks)
+    too_long = len(located)
     with tempfile.TemporaryDirectory() as directory:
         root = Path(directory)
         (root / "pyrefly.toml").write_text(PYREFLY_CONFIG, encoding="utf-8")
@@ -193,11 +202,10 @@ def main() -> int:
         try:
             errors = json.loads(result.stdout)["errors"]
         except (json.JSONDecodeError, KeyError):
+            print_errors(located)
             sys.stderr.write(result.stdout + result.stderr)
             return result.returncode or 1
 
-    located = [line for markdown in markdowns for line in long_lines(markdown)]
-    too_long = len(located)
     for error in errors:
         located_module = modules.get(Path(error["path"]).name)
         if located_module is None:
@@ -209,12 +217,7 @@ def main() -> int:
             (snippet.markdown, line, f"{error['description']} [{error['name']}]")
         )
 
-    annotate = os.environ.get("GITHUB_ACTIONS") == "true"
-    for markdown, line, message in sorted(located):
-        if annotate:
-            print(f"::error file={markdown},line={line}::{message}")
-        else:
-            print(f"{markdown}:{line}: {message}")
+    print_errors(located)
 
     if errors:
         print(f"{len(errors)} errors in {len(snippets)} Python snippets.")
