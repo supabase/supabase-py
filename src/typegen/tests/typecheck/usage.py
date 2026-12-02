@@ -108,6 +108,9 @@ assert_type(
     None,
 )
 changes: BooksUpdate = {"published_on": datetime.date(2024, 5, 1), "price": None}
+client.insert(Books).values({"title": "Dune", "author_id": 1, "created_at": "now"})
+client.update(Books).values({"published_on": "now", "updated_at": "now"})
+client.update(Books).values({"updated_at": "today"})  # error: only "now"
 assert_type(client.update(Books).values(changes).where(Books.id == 1).execute(), None)
 assert_type(
     client.delete(Books).where(Books.id == 1).returning().execute(), list[BooksRow]

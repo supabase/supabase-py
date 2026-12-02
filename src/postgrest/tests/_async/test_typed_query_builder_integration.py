@@ -1,5 +1,5 @@
 from collections.abc import AsyncIterator
-from datetime import date
+from datetime import UTC, date, datetime, timedelta
 
 import pytest
 
@@ -16,6 +16,7 @@ from tests.typed_schema import (
     BooksRow,
     BookTitles,
     BookTitlesRow,
+    Events,
     Places,
 )
 
@@ -447,6 +448,41 @@ async def test_update(client: AsyncPostgrestClient) -> None:
         .execute()
     )
     assert [(row.title, row.pages) for row in rows] == [("J", 9)]
+
+
+async def test_writes_take_the_server_time(client: AsyncPostgrestClient) -> None:
+    before = datetime.now(UTC) - timedelta(minutes=1)
+    inserted = (
+        await client.insert(Events)
+        .values(
+            [
+                {"name": "start", "happened_at": "now"},
+                {"name": "stop", "happened_at": "now"},
+            ]
+        )
+        .returning()
+        .execute()
+    )
+    try:
+        first, second = inserted
+        assert first.happened_at == second.happened_at
+        assert first.happened_at > before
+
+        updated = (
+            await client.update(Events)
+            .values({"happened_at": "now"})
+            .where(Events.id == first.id)
+            .returning()
+            .single()
+            .execute()
+        )
+        assert updated.happened_at > first.happened_at
+    finally:
+        await (
+            client.delete(Events)
+            .where(Events.id.in_([row.id for row in inserted]))
+            .execute()
+        )
 
 
 async def test_update_all_in_a_dry_run(client: AsyncPostgrestClient) -> None:

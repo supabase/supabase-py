@@ -55,6 +55,7 @@ _TYPE_NAMES: Final = frozenset(
         "FunctionCall",
         "JSON",
         "JsonValue",
+        "Literal",
         "Mapping",
         "Never",
         "NotRequired",
@@ -146,8 +147,13 @@ class _PythonType:
     into JSON, or `None` when the value is JSON already."""
 
     sent: str | None = None
-    """The type a value is written or filtered by, when it is wider than
-    `annotation`: `bytes` for a `bytea` read as `Bytea`."""
+    """The type a value is written, passed or filtered by, when it is wider
+    than `annotation`: `bytes` for a `bytea` read as `Bytea`."""
+
+    written: str | None = None
+    """The type an inserted or updated column value takes, when it is wider
+    than `sent`: a date, time or timestamp also takes `"now"`, which PostgreSQL
+    reads as the current time of the server."""
 
     decodes: bool = False
     """Whether a value is decoded from its JSON form into another type."""
@@ -175,9 +181,18 @@ def _model_dump(value: str) -> str:
     return f'{value}.model_dump(mode="json", by_alias=True)'
 
 
-_DATE: Final = _PythonType("datetime.date", _isoformat, decodes=True)
-_TIME: Final = _PythonType("datetime.time", _isoformat, decodes=True)
-_DATETIME: Final = _PythonType("datetime.datetime", _isoformat, decodes=True)
+def _server_time(annotation: str) -> _PythonType:
+    return _PythonType(
+        annotation,
+        _isoformat,
+        written=f'{annotation} | Literal["now"]',
+        decodes=True,
+    )
+
+
+_DATE: Final = _server_time("datetime.date")
+_TIME: Final = _server_time("datetime.time")
+_DATETIME: Final = _server_time("datetime.datetime")
 
 _BUILTIN_TYPES: Final[dict[str, _PythonType]] = {
     "bool": _PythonType("bool"),
@@ -239,6 +254,7 @@ _IMPORTS: Final[dict[str, str]] = {
     "BaseModel": "pydantic",
     "Field": "pydantic",
     "JsonValue": "pydantic",
+    "Literal": "typing",
     "JSON": "supabase_utils.types",
     "Column": "postgrest",
     "ComputedField": "postgrest",
@@ -555,10 +571,17 @@ class _Module:
         self._imports.add(name)
         return name
 
-    def _annotation(self, python_type: _PythonType, *, sent: bool = False) -> str:
-        """The annotation of `python_type`, as it is read or, with `sent`, as
-        it is written or filtered by, with the names it refers to imported."""
-        annotation = (sent and python_type.sent) or python_type.annotation
+    def _annotation(
+        self, python_type: _PythonType, *, sent: bool = False, written: bool = False
+    ) -> str:
+        """The annotation of `python_type`, as it is read, as it is sent with
+        `sent`, or as a column value is inserted or updated with `written`,
+        with the names it refers to imported."""
+        annotation = (
+            (written and python_type.written)
+            or ((sent or written) and python_type.sent)
+            or python_type.annotation
+        )
         for token in _ANNOTATION_TOKEN.findall(annotation):
             module, _, _ = token.partition(".")
             if module in {"datetime", "uuid"}:
@@ -771,7 +794,7 @@ class _Module:
             lines.append("")
         for column in writable:
             key = table.members[column.name]
-            annotation = self._annotation(self._column_type(column), sent=True)
+            annotation = self._annotation(self._column_type(column), written=True)
             if column.is_nullable:
                 annotation = f"{annotation} | None"
             if key != column.name:

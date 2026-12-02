@@ -9,7 +9,7 @@ from __future__ import annotations
 import datetime
 import uuid
 from enum import StrEnum
-from typing import Annotated, Any, Never, NotRequired, TypedDict
+from typing import Annotated, Any, Literal, Never, NotRequired, TypedDict
 
 from postgrest import (
     Bytea,
@@ -156,8 +156,10 @@ class ClassInsert(TypedDict):
     n_2fa: NotRequired[Annotated[bool, Field(alias="2fa")]]
     name_Name: NotRequired[Annotated[str | None, Field(alias="Name")]]
     address: NotRequired[Address | None]
-    created_at: Annotated[datetime.datetime, Field(alias="createdAt")]
-    datetime_: NotRequired[Annotated[datetime.date | None, Field(alias="datetime")]]
+    created_at: Annotated[datetime.datetime | Literal["now"], Field(alias="createdAt")]
+    datetime_: NotRequired[
+        Annotated[datetime.date | Literal["now"] | None, Field(alias="datetime")]
+    ]
     embedding: NotRequired[str | None]
     ends: NotRequired[str | None]
     id: NotRequired[uuid.UUID]
@@ -167,7 +169,7 @@ class ClassInsert(TypedDict):
     name: str
     payload: NotRequired[bytes | None]
     period: NotRequired[str | None]
-    starts: NotRequired[datetime.time | None]
+    starts: NotRequired[datetime.time | Literal["now"] | None]
     statuses: NotRequired[list[Status] | None]
     str_: NotRequired[Annotated[str | None, Field(alias="str")]]
     table: NotRequired[str | None]
@@ -188,8 +190,8 @@ class ClassUpdate(TypedDict, total=False):
     n_2fa: Annotated[bool, Field(alias="2fa")]
     name_Name: Annotated[str | None, Field(alias="Name")]
     address: Address | None
-    created_at: Annotated[datetime.datetime, Field(alias="createdAt")]
-    datetime_: Annotated[datetime.date | None, Field(alias="datetime")]
+    created_at: Annotated[datetime.datetime | Literal["now"], Field(alias="createdAt")]
+    datetime_: Annotated[datetime.date | Literal["now"] | None, Field(alias="datetime")]
     embedding: str | None
     ends: str | None
     id: uuid.UUID
@@ -199,7 +201,7 @@ class ClassUpdate(TypedDict, total=False):
     name: str
     payload: bytes | None
     period: str | None
-    starts: datetime.time | None
+    starts: datetime.time | Literal["now"] | None
     statuses: list[Status] | None
     str_: Annotated[str | None, Field(alias="str")]
     table: str | None

@@ -92,6 +92,23 @@ def test_update_sends_aliased_columns_under_their_names() -> None:
     assert request.url.params["victory road"] == "eq.won"
 
 
+def test_writes_send_now_as_is() -> None:
+    rows: list[ClassInsert] = [
+        {"name": "Ada", "created_at": "now", "starts": "now"},
+        {"name": "Grace", "created_at": "now", "datetime_": "now"},
+    ]
+    changes: ClassUpdate = {"created_at": "now"}
+
+    inserted = send(lambda client: client.insert(Class).values(rows).execute())
+    updated = send(lambda client: client.update(Class).values(changes).all().execute())
+
+    assert body(inserted) == [
+        {"name": "Ada", "createdAt": "now", "starts": "now"},
+        {"name": "Grace", "createdAt": "now", "datetime": "now"},
+    ]
+    assert body(updated) == {"createdAt": "now"}
+
+
 def test_select_decodes_columns_into_the_row_model() -> None:
     record = {
         "2fa": False,
