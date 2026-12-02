@@ -125,6 +125,6 @@ else:
         details.authorization_id
     ).redirect_url
 
-grants = client.oauth.list_grants()
-client.oauth.revoke_grant(grants[0].client.id)
+for grant in client.oauth.list_grants():
+    client.oauth.revoke_grant(grant.client.id)
 ```

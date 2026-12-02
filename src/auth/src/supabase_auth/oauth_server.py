@@ -1,9 +1,9 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Literal
+from typing import Annotated, Literal
 
-from pydantic import TypeAdapter
+from pydantic import Discriminator, Tag, TypeAdapter
 from supabase_utils.http.headers import Headers
 from supabase_utils.http.io import (
     AsyncHttpIO,
@@ -29,8 +29,21 @@ from .types import (
     Session,
 )
 
+
+def _authorization_details_kind(value: object) -> str:
+    return (
+        "redirect" if isinstance(value, dict) and "redirect_url" in value else "details"
+    )
+
+
 _AuthorizationDetailsParser: TypeAdapter[OAuthAuthorizationDetails | OAuthRedirect] = (
-    TypeAdapter(OAuthAuthorizationDetails | OAuthRedirect)
+    TypeAdapter(
+        Annotated[
+            Annotated[OAuthAuthorizationDetails, Tag("details")]
+            | Annotated[OAuthRedirect, Tag("redirect")],
+            Discriminator(_authorization_details_kind),
+        ]
+    )
 )
 _GrantListParser: TypeAdapter[list[OAuthGrant]] = TypeAdapter(list[OAuthGrant])
 
