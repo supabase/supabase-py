@@ -147,8 +147,9 @@ class _PythonType:
     into JSON, or `None` when the value is JSON already."""
 
     sent: str | None = None
-    """The type a value is written, passed or filtered by, when it is wider
-    than `annotation`: `bytes` for a `bytea` read as `Bytea`."""
+    """The type a value is passed or filtered by, and written by unless
+    `written` is set, when it is wider than `annotation`: `bytes` for a
+    `bytea` read as `Bytea`."""
 
     written: str | None = None
     """The type an inserted or updated column value takes, when it is wider
@@ -612,6 +613,7 @@ class _Module:
                 if encode is None
                 else lambda value: f"[{encode('item')} for item in {value}]",
                 None if element.sent is None else f"list[{element.sent}]",
+                None if element.written is None else f"list[{element.written}]",
                 decodes=element.decodes,
                 is_json=element.is_json,
                 fits_query=element.fits_query,

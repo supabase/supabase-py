@@ -123,6 +123,7 @@ class ClassRow(BaseModel):
     embedding: str | None = None
     ends: str | None = None
     from_: int = Field(alias="from")
+    holidays: list[datetime.date] | None = None
     id: uuid.UUID
     json_: JsonValue | None = Field(default=None, alias="json")
     model_config_: str | None = Field(default=None, alias="model_config")
@@ -162,6 +163,7 @@ class ClassInsert(TypedDict):
     ]
     embedding: NotRequired[str | None]
     ends: NotRequired[str | None]
+    holidays: NotRequired[list[datetime.date | Literal["now"]] | None]
     id: NotRequired[uuid.UUID]
     json_: NotRequired[Annotated[JsonValue | None, Field(alias="json")]]
     model_config_: NotRequired[Annotated[str | None, Field(alias="model_config")]]
@@ -194,6 +196,7 @@ class ClassUpdate(TypedDict, total=False):
     datetime_: Annotated[datetime.date | Literal["now"] | None, Field(alias="datetime")]
     embedding: str | None
     ends: str | None
+    holidays: list[datetime.date | Literal["now"]] | None
     id: uuid.UUID
     json_: Annotated[JsonValue | None, Field(alias="json")]
     model_config_: Annotated[str | None, Field(alias="model_config")]
@@ -497,6 +500,7 @@ class Class(Table[ClassRow, ClassInsert, ClassUpdate]):
     embedding = NullableColumn[ClassRow, str]("embedding")
     ends = NullableColumn[ClassRow, str]("ends")
     from_ = Column[ClassRow, int]("from")
+    holidays = NullableColumn[ClassRow, list[datetime.date]]("holidays")
     id = Column[ClassRow, uuid.UUID]("id")
     json_ = NullableColumn[ClassRow, JsonValue]("json")
     model_config_ = NullableColumn[ClassRow, str]("model_config")

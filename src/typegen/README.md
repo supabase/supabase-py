@@ -12,8 +12,8 @@ For each table, view and materialized view, for example `books`:
 - `BooksInsert` and `BooksUpdate`, the `TypedDict`s that typed `insert()` and
   `update()` accept. A missing key gets the database default and `None` writes
   `NULL`. Generated columns are left out. A `date`, `time` or `timestamp`
-  column also takes `"now"`, which sets it to the current time of the database
-  server: `{"updated_at": "now"}`.
+  column, or an element of an array of them, also takes `"now"`, which sets it
+  to the current time of the database server: `{"updated_at": "now"}`.
 - `Books`, a `Table` subclass with a column attribute per column, computed field
   and relationship.
 

@@ -95,7 +95,7 @@ def test_update_sends_aliased_columns_under_their_names() -> None:
 def test_writes_send_now_as_is() -> None:
     rows: list[ClassInsert] = [
         {"name": "Ada", "created_at": "now", "starts": "now"},
-        {"name": "Grace", "created_at": "now", "datetime_": "now"},
+        {"name": "Grace", "created_at": "now", "datetime_": "now", "holidays": ["now"]},
     ]
     changes: ClassUpdate = {"created_at": "now"}
 
@@ -104,7 +104,7 @@ def test_writes_send_now_as_is() -> None:
 
     assert body(inserted) == [
         {"name": "Ada", "createdAt": "now", "starts": "now"},
-        {"name": "Grace", "createdAt": "now", "datetime": "now"},
+        {"name": "Grace", "createdAt": "now", "datetime": "now", "holidays": ["now"]},
     ]
     assert body(updated) == {"createdAt": "now"}
 

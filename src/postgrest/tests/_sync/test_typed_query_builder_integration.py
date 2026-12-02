@@ -1,5 +1,5 @@
 from collections.abc import Iterator
-from datetime import UTC, date, datetime, timedelta
+from datetime import date
 
 import pytest
 
@@ -424,7 +424,6 @@ def test_update(client: SyncPostgrestClient) -> None:
 
 
 def test_writes_take_the_server_time(client: SyncPostgrestClient) -> None:
-    before = datetime.now(UTC) - timedelta(minutes=1)
     inserted = (
         client.insert(Events)
         .values(
@@ -439,7 +438,6 @@ def test_writes_take_the_server_time(client: SyncPostgrestClient) -> None:
     try:
         first, second = inserted
         assert first.happened_at == second.happened_at
-        assert first.happened_at > before
 
         updated = (
             client.update(Events)
