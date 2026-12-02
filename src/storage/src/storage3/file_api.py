@@ -140,6 +140,12 @@ def _url_query(download: bool | str | None, cache_nonce: str | None) -> URLQuery
     return query
 
 
+def _purge_query(transformations_only: bool) -> URLQuery:
+    if transformations_only:
+        return URLQuery.empty().set("transformations", "true")
+    return URLQuery.empty()
+
+
 @contextmanager
 def _upload_content(
     file: UploadBody, on_progress: ProgressCallback | None
@@ -699,6 +705,37 @@ class StorageFileApiClient[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
             body={"prefixes": [_delete_entry(path) for path in paths]},
         )
         return _validate_adapter(response, FileObjectsAdapter)
+
+    @handle_http_io
+    def purge_cache(
+        self, path: str, *, transformations_only: bool = False
+    ) -> HttpMethod[MessageResponse]:
+        """Purges the CDN cache for a file.
+
+        The next request for the file is served from Storage again. The CDN can
+        take up to 60 seconds to apply the purge. Needs the service role key and
+        the `purgeCache` feature of the project.
+
+        Args:
+            path: The path of the file, for example `folder/avatar.png`. There
+                is no folder or wildcard purge: a path that names a folder purges
+                nothing, and the server still answers with success.
+            transformations_only: When `True`, purges only the resized and
+                reformatted variants of the file and keeps the original cached.
+                When `False`, purges the original and all its variants.
+
+        Returns:
+            The message the server answers with.
+
+        Raises:
+            ValueError: If `path` is empty or contains empty or dot segments.
+        """
+        response = yield EmptyRequest(
+            method="DELETE",
+            path=["cdn", self.id, *relative_path_to_parts(path)],
+            query=_purge_query(transformations_only),
+        )
+        return _validate_model(response, MessageResponse)
 
     @handle_http_io
     def info(

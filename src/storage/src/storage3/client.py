@@ -20,7 +20,7 @@ from yarl import URL
 
 from .analytics import StorageAnalyticsClient
 from .exceptions import StorageApiError, _validate_adapter, _validate_model
-from .file_api import StorageFileApiClient, _bucket_id_segment
+from .file_api import StorageFileApiClient, _bucket_id_segment, _purge_query
 from .types import (
     Bucket,
     BucketName,
@@ -359,6 +359,62 @@ class StorageClient[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
         response = yield EmptyRequest(
             method="DELETE",
             path=["bucket", _bucket_id_segment(id), "lifecycle"],
+        )
+        return _validate_model(response, MessageResponse)
+
+    @handle_http_io
+    def purge_bucket_cache(
+        self, id: str, *, transformations_only: bool = False
+    ) -> HttpMethod[MessageResponse]:
+        """Purges the CDN cache for every file in a bucket.
+
+        The next request for a file is served from Storage again. The CDN can
+        take up to 60 seconds to apply the purge. Needs the service role key
+        and the `purgeCache` feature of the project.
+
+        Args:
+            id: The unique identifier of the bucket.
+            transformations_only: When `True`, purges only the resized and
+                reformatted variants of the files and keeps the originals
+                cached. When `False`, purges the originals and all their
+                variants.
+
+        Returns:
+            The message the server answers with.
+
+        Raises:
+            ValueError: If `id` is empty, `.`, `..` or contains a `/`.
+        """
+        response = yield EmptyRequest(
+            method="DELETE",
+            path=["cdn", _bucket_id_segment(id)],
+            query=_purge_query(transformations_only),
+        )
+        return _validate_model(response, MessageResponse)
+
+    @handle_http_io
+    def purge_project_cache(
+        self, *, transformations_only: bool = False
+    ) -> HttpMethod[MessageResponse]:
+        """Purges the CDN cache for every file in every bucket of the project.
+
+        The next request for a file is served from Storage again. The CDN can
+        take up to 60 seconds to apply the purge. Needs the service role key
+        and the `purgeCache` feature of the project.
+
+        Args:
+            transformations_only: When `True`, purges only the resized and
+                reformatted variants of the files and keeps the originals
+                cached. When `False`, purges the originals and all their
+                variants.
+
+        Returns:
+            The message the server answers with.
+        """
+        response = yield EmptyRequest(
+            method="DELETE",
+            path=["cdn", ""],
+            query=_purge_query(transformations_only),
         )
         return _validate_model(response, MessageResponse)
 

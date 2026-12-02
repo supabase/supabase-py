@@ -1118,3 +1118,31 @@ async def test_a_bucket_sends_the_headers_the_client_has_now(use_async: bool) ->
     await call_with_client(use_async, handler, action)
 
     assert requests[0].headers["Authorization"] == "Bearer refreshed"
+
+
+@use_async
+@pytest.mark.parametrize(
+    ("transformations_only", "query"),
+    [(False, {}), (True, {"transformations": "true"})],
+)
+async def test_purge_cache_sends_delete_to_the_object(
+    use_async: bool, transformations_only: bool, query: dict[str, str]
+) -> None:
+    request = await run(
+        use_async,
+        lambda b: b.purge_cache(
+            "/folder/my avatar.png", transformations_only=transformations_only
+        ),
+        content=b'{"message": "success"}',
+    )
+    assert request.method == "DELETE"
+    assert request.url.raw_path.split(b"?")[0] == (
+        b"/storage/v1/cdn/bucket/folder/my%20avatar.png"
+    )
+    assert dict(request.url.params) == query
+
+
+@use_async
+async def test_purge_cache_rejects_an_empty_path(use_async: bool) -> None:
+    with pytest.raises(ValueError, match="must not be empty"):
+        await run(use_async, lambda b: b.purge_cache(""))

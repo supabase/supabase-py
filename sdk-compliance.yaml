@@ -1677,9 +1677,21 @@ features:
     note: "Pass source_version_id to move(). Moving a version to its own path makes it the current version again."
     symbols:
       - StorageFileApiClient.move
-  storage.file_buckets.purge_bucket_cache: not_implemented
-  storage.file_buckets.purge_cache: not_implemented
-  storage.file_buckets.purge_project_cache: not_implemented
+  storage.file_buckets.purge_bucket_cache:
+    status: implemented
+    note: "transformations_only=True purges only the resized and reformatted variants and keeps the originals cached. By default the originals and all their variants are purged."
+    symbols:
+      - StorageClient.purge_bucket_cache
+  storage.file_buckets.purge_cache:
+    status: implemented
+    note: "Purges one file, there is no folder or wildcard purge. transformations_only=True purges only the resized and reformatted variants and keeps the original cached. By default the original and all its variants are purged."
+    symbols:
+      - StorageFileApiClient.purge_cache
+  storage.file_buckets.purge_project_cache:
+    status: implemented
+    note: "transformations_only=True purges only the resized and reformatted variants and keeps the originals cached. By default the originals and all their variants are purged."
+    symbols:
+      - StorageClient.purge_project_cache
   storage.file_buckets.remove_specific_version:
     status: implemented
     note: "remove() takes a FileVersion(path, version_id) next to plain paths, and deletes exactly that version, current or not."
