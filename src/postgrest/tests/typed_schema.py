@@ -1,12 +1,12 @@
 """The tables of the typed query builder tests, declared by hand the way the
 generator will declare them, over the schema of
-`infra/supabase/migrations/20240102000000_typed_api.sql` and
-`20240106000000_relations.sql`."""
+`infra/supabase/migrations/20240102000000_typed_api.sql`,
+`20240106000000_relations.sql` and `20240109000000_server_time.sql`."""
 
 from __future__ import annotations
 
-from datetime import date
-from typing import Any, Never, NotRequired, TypedDict
+from datetime import date, datetime
+from typing import Any, Literal, Never, NotRequired, TypedDict
 
 from pydantic import BaseModel, JsonValue
 
@@ -127,3 +127,29 @@ class Novels(Table[NovelsRow, Never, dict[str, Any]]):
     )
     __primary_key__ = (id,)
     __relations__ = (author,)
+
+
+class EventsRow(BaseModel):
+    id: int
+    name: str
+    happened_at: datetime
+
+
+class EventsInsert(TypedDict):
+    id: NotRequired[int]
+    name: str
+    happened_at: datetime | Literal["now"]
+
+
+class EventsUpdate(TypedDict, total=False):
+    id: int
+    name: str
+    happened_at: datetime | Literal["now"]
+
+
+class Events(Table[EventsRow, EventsInsert, EventsUpdate]):
+    __tablename__ = "events"
+    id = Column[EventsRow, int]("id")
+    name = Column[EventsRow, str]("name")
+    happened_at = Column[EventsRow, datetime]("happened_at")
+    __primary_key__ = (id,)

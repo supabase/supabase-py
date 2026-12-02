@@ -10,7 +10,7 @@ import datetime
 import uuid
 from collections.abc import Mapping
 from enum import StrEnum
-from typing import Never, NotRequired, TypedDict
+from typing import Literal, Never, NotRequired, TypedDict
 
 from postgrest import (
     Bytea,
@@ -154,18 +154,18 @@ class BooksInsert(TypedDict):
     author_id: int
     cover_image: NotRequired[bytes | None]
     cover_uuid: NotRequired[uuid.UUID | None]
-    created_at: NotRequired[datetime.datetime]
+    created_at: NotRequired[datetime.datetime | Literal["now"]]
     id: NotRequired[int]
     in_print: NotRequired[bool]
     metadata: NotRequired[JsonValue | None]
     mood: NotRequired[Mood | None]
     page_counts: NotRequired[list[int] | None]
     price: NotRequired[float | None]
-    published_on: NotRequired[datetime.date | None]
+    published_on: NotRequired[datetime.date | Literal["now"] | None]
     rating: NotRequired[float | None]
     tags: NotRequired[list[str] | None]
     title: str
-    updated_at: NotRequired[datetime.datetime | None]
+    updated_at: NotRequired[datetime.datetime | Literal["now"] | None]
 
 
 class BooksUpdate(TypedDict, total=False):
@@ -176,18 +176,18 @@ class BooksUpdate(TypedDict, total=False):
     author_id: int
     cover_image: bytes | None
     cover_uuid: uuid.UUID | None
-    created_at: datetime.datetime
+    created_at: datetime.datetime | Literal["now"]
     id: int
     in_print: bool
     metadata: JsonValue | None
     mood: Mood | None
     page_counts: list[int] | None
     price: float | None
-    published_on: datetime.date | None
+    published_on: datetime.date | Literal["now"] | None
     rating: float | None
     tags: list[str] | None
     title: str
-    updated_at: datetime.datetime | None
+    updated_at: datetime.datetime | Literal["now"] | None
 
 
 class ProfilesRow(BaseModel):
@@ -288,7 +288,7 @@ class LoansInsert(TypedDict):
     """
 
     book_id: NotRequired[int]
-    due_on: NotRequired[datetime.date]
+    due_on: NotRequired[datetime.date | Literal["now"]]
     id: NotRequired[int]
 
 
@@ -298,7 +298,7 @@ class LoansUpdate(TypedDict, total=False):
     """
 
     book_id: int
-    due_on: datetime.date
+    due_on: datetime.date | Literal["now"]
     id: int
 
 

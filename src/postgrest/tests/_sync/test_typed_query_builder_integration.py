@@ -16,6 +16,7 @@ from tests.typed_schema import (
     BooksRow,
     BookTitles,
     BookTitlesRow,
+    Events,
     Places,
 )
 
@@ -420,6 +421,37 @@ def test_update(client: SyncPostgrestClient) -> None:
         .execute()
     )
     assert [(row.title, row.pages) for row in rows] == [("J", 9)]
+
+
+def test_writes_take_the_server_time(client: SyncPostgrestClient) -> None:
+    inserted = (
+        client.insert(Events)
+        .values(
+            [
+                {"name": "start", "happened_at": "now"},
+                {"name": "stop", "happened_at": "now"},
+            ]
+        )
+        .returning()
+        .execute()
+    )
+    try:
+        first, second = inserted
+        assert first.happened_at == second.happened_at
+
+        updated = (
+            client.update(Events)
+            .values({"happened_at": "now"})
+            .where(Events.id == first.id)
+            .returning()
+            .single()
+            .execute()
+        )
+        assert updated.happened_at > first.happened_at
+    finally:
+        client.delete(Events).where(
+            Events.id.in_([row.id for row in inserted])
+        ).execute()
 
 
 def test_update_all_in_a_dry_run(client: SyncPostgrestClient) -> None:
