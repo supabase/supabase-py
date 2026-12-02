@@ -1231,6 +1231,78 @@ class OAuthClientListResponse(Pagination):
     aud: str | None = None
 
 
+class OAuthAuthorizationClient(BaseModel):
+    """
+    The OAuth client of an authorization request or a grant, as shown to the
+    user on a consent screen.
+    Only relevant when the OAuth 2.1 server is enabled in Supabase Auth.
+    """
+
+    id: str
+    """Unique client identifier"""
+    name: str | None = None
+    """Human-readable name of the client application"""
+    uri: str | None = None
+    """URL of the client application's homepage"""
+    logo_uri: str | None = None
+    """URL of the client application's logo"""
+
+
+class OAuthAuthorizationUser(BaseModel):
+    """
+    The signed-in user an OAuth authorization request belongs to.
+    Only relevant when the OAuth 2.1 server is enabled in Supabase Auth.
+    """
+
+    id: str
+    """Unique user identifier"""
+    email: str | None = None
+    """Email address of the user, if they have one"""
+
+
+class OAuthAuthorizationDetails(BaseModel):
+    """
+    A pending OAuth authorization request that still needs the consent of the
+    user.
+    Only relevant when the OAuth 2.1 server is enabled in Supabase Auth.
+    """
+
+    authorization_id: str
+    """Unique identifier of the authorization request"""
+    redirect_uri: str | None = None
+    """Redirect URI of the client the decision is sent to"""
+    client: OAuthAuthorizationClient
+    """The client that requests authorization"""
+    user: OAuthAuthorizationUser
+    """The user the request belongs to"""
+    scope: str | None = None
+    """Space-separated list of the requested scopes"""
+
+
+class OAuthRedirect(BaseModel):
+    """
+    The URL to send the user to, to complete an OAuth authorization request.
+    Only relevant when the OAuth 2.1 server is enabled in Supabase Auth.
+    """
+
+    redirect_url: str
+    """URL of the client, with the authorization code or the error"""
+
+
+class OAuthGrant(BaseModel):
+    """
+    The consent of the user to an OAuth client.
+    Only relevant when the OAuth 2.1 server is enabled in Supabase Auth.
+    """
+
+    client: OAuthAuthorizationClient
+    """The client the grant was given to"""
+    scopes: list[str] = Field(default_factory=list)
+    """The granted scopes"""
+    granted_at: datetime
+    """When the grant was given"""
+
+
 CustomProviderType = Literal["oauth2", "oidc"]
 """
 Type of a custom OIDC or OAuth provider: a generic OAuth 2.0 provider, or an

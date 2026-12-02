@@ -106,3 +106,25 @@ client.mfa.challenge_and_verify(factor.id, "123456")
 
 client.mfa.unenroll(factor.id)
 ```
+
+## OAuth 2.1 server consent
+
+When your project acts as an OAuth 2.1 server, your consent page receives an
+`authorization_id` query parameter. Show the request and send the user to the
+returned URL once they decide.
+
+```python
+from supabase_auth import OAuthRedirect
+
+details = client.oauth.get_authorization_details("<authorization_id>")
+if isinstance(details, OAuthRedirect):
+    redirect_url = details.redirect_url  # The user already consented
+else:
+    print(f"{details.client.name} requests {details.scope}")
+    redirect_url = client.oauth.approve_authorization(
+        details.authorization_id
+    ).redirect_url
+
+for grant in client.oauth.list_grants():
+    client.oauth.revoke_grant(grant.client.id)
+```

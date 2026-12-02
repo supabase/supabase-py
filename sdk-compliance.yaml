@@ -428,11 +428,48 @@ features:
   auth.passkey_admin.list_passkeys: not_implemented
   auth.passkey_admin.delete_passkey: not_implemented
 
-  auth.oauth_server.approve_authorization: not_implemented
-  auth.oauth_server.deny_authorization: not_implemented
-  auth.oauth_server.get_authorization_details: not_implemented
-  auth.oauth_server.list_grants: not_implemented
-  auth.oauth_server.revoke_grant: not_implemented
+  auth.oauth_server.approve_authorization:
+    status: implemented
+    note: "Accessible via oauth.approve_authorization(authorization_id). Returns the redirect URL, the caller sends the user there."
+    symbols:
+      - AsyncSupabaseAuthOAuthServerClient.approve_authorization
+      - SyncSupabaseAuthOAuthServerClient.approve_authorization
+    supporting_symbols:
+      - OAuthRedirect
+  auth.oauth_server.deny_authorization:
+    status: implemented
+    note: "Accessible via oauth.deny_authorization(authorization_id). Returns the redirect URL, the caller sends the user there."
+    symbols:
+      - AsyncSupabaseAuthOAuthServerClient.deny_authorization
+      - SyncSupabaseAuthOAuthServerClient.deny_authorization
+    supporting_symbols:
+      - OAuthRedirect
+  auth.oauth_server.get_authorization_details:
+    status: implemented
+    note: "Accessible via oauth.get_authorization_details(authorization_id). Returns OAuthRedirect instead when the user already consented."
+    symbols:
+      - AsyncSupabaseAuthOAuthServerClient.get_authorization_details
+      - SyncSupabaseAuthOAuthServerClient.get_authorization_details
+    supporting_symbols:
+      - OAuthAuthorizationClient
+      - OAuthAuthorizationDetails
+      - OAuthAuthorizationUser
+      - OAuthRedirect
+  auth.oauth_server.list_grants:
+    status: implemented
+    note: "Accessible via oauth.list_grants(), which returns a list of grants."
+    symbols:
+      - AsyncSupabaseAuthOAuthServerClient.list_grants
+      - SyncSupabaseAuthOAuthServerClient.list_grants
+    supporting_symbols:
+      - OAuthAuthorizationClient
+      - OAuthGrant
+  auth.oauth_server.revoke_grant:
+    status: implemented
+    note: "Accessible via oauth.revoke_grant(client_id)."
+    symbols:
+      - AsyncSupabaseAuthOAuthServerClient.revoke_grant
+      - SyncSupabaseAuthOAuthServerClient.revoke_grant
 
   auth.oauth_admin.create_client:
     status: implemented
@@ -1935,6 +1972,9 @@ supporting_symbols:
   - AsyncSupabaseAuthMFAClient
   - SyncSupabaseAuthMFAClient
   - SupabaseAuthMFAHttpClient
+  - AsyncSupabaseAuthOAuthServerClient
+  - SyncSupabaseAuthOAuthServerClient
+  - SupabaseAuthOAuthServerHttpClient
   - SupabaseAuthAdmin
   - AsyncSupabaseAuthAdmin
   - SyncSupabaseAuthAdmin
