@@ -83,6 +83,10 @@ from .helpers import (
     validate_expiration,
 )
 from .mfa import AsyncSupabaseAuthMFAClient, SyncSupabaseAuthMFAClient
+from .oauth_server import (
+    AsyncSupabaseAuthOAuthServerClient,
+    SyncSupabaseAuthOAuthServerClient,
+)
 from .session import (
     AsyncMemoryStorage,
     AsyncSupportedStorage,
@@ -708,6 +712,12 @@ class AsyncSupabaseAuthClient(
         )
         self._pkce_lock = asyncio.Lock()
         self.mfa = AsyncSupabaseAuthMFAClient(
+            base_url=self.base_url,
+            executor=executor,
+            default_headers=default_headers,
+            session_manager=self.session_manager,
+        )
+        self.oauth = AsyncSupabaseAuthOAuthServerClient(
             base_url=self.base_url,
             executor=executor,
             default_headers=default_headers,
@@ -1403,6 +1413,12 @@ class SyncSupabaseAuthClient(SupabaseAuthHttpClient[SyncHttpIO, _SyncSessionMana
         )
         self._pkce_lock = threading.Lock()
         self.mfa = SyncSupabaseAuthMFAClient(
+            base_url=self.base_url,
+            executor=executor,
+            default_headers=default_headers,
+            session_manager=self.session_manager,
+        )
+        self.oauth = SyncSupabaseAuthOAuthServerClient(
             base_url=self.base_url,
             executor=executor,
             default_headers=default_headers,
