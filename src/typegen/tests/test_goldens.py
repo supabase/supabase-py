@@ -67,12 +67,14 @@ LINT = (
     "--config",
     "lint.flake8-type-checking.strict = true",
     "--config",
-    'lint.flake8-type-checking.runtime-evaluated-base-classes = ["pydantic.BaseModel"]',
+    "lint.flake8-type-checking.runtime-evaluated-base-classes = "
+    '["pydantic.BaseModel", "typing.TypedDict"]',
     "--config",
     'lint.isort.known-first-party = ["supabase"]',
 )
 """Ruff's default rules, isort, pyupgrade, bugbear and the type checking
-rules in strict mode, set up for a Supabase project that uses pydantic."""
+rules in strict mode, set up for a Supabase project that uses pydantic, which
+evaluates the annotations of models and of the `TypedDict`s it validates."""
 
 
 def ruff(*arguments: str, path: Path = GOLDENS) -> subprocess.CompletedProcess[str]:

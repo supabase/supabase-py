@@ -63,6 +63,7 @@ _TYPE_NAMES: Final = frozenset(
         "NotRequired",
         "NullableColumn",
         "Numeric",
+        "Sequence",
         "StrEnum",
         "TYPE_CHECKING",
         "Table",
@@ -163,15 +164,21 @@ class _PythonType:
     into JSON, or `None` when the value is JSON already."""
 
     sent: str | None = None
-    """The type a value is passed or filtered by, and written by unless
-    `written` is set, when it is wider than `annotation`: `bytes` for a
-    `bytea` read as `Bytea`."""
+    """The type a value is filtered by, and passed and written by unless
+    `passed` or `written` is set, when it is wider than `annotation`: `bytes`
+    for a `bytea` read as `Bytea`."""
 
     written: str | None = None
     """The type an inserted or updated column value takes, when it differs
     from `sent`: a date, time or timestamp also takes `"now"`, which
-    PostgreSQL reads as the current time of the server, and a `numeric` is
-    validated as its read type."""
+    PostgreSQL reads as the current time of the server, a `numeric` is
+    validated as its read type, and a `json` value is a `JSON`."""
+
+    passed: str | None = None
+    """The type a function argument takes, when it differs from `sent`: a
+    `json` value is a `JSON`, whose `Mapping` and `Sequence` also take a
+    `dict[str, list[str]]`, while its column is filtered by the `JsonValue`
+    it is read as."""
 
     decodes: bool = False
     """Whether a value is decoded from its JSON form into another type."""
@@ -192,10 +199,21 @@ class _PythonType:
 
 
 _ANY: Final = _PythonType("Any", is_json=True, fits_query=False)
-_JSON_VALUE: Final = _PythonType("JsonValue", is_json=True, fits_query=False)
+_JSON_VALUE: Final = _PythonType(
+    "JsonValue", written="JSON", passed="JSON", is_json=True, fits_query=False
+)
 _STR: Final = _PythonType("str")
 _INT: Final = _PythonType("int")
 _FLOAT: Final = _PythonType("float")
+
+
+def _accepted_list(element: str | None) -> str | None:
+    """The type an array of elements written or passed as `element` takes: a
+    `Sequence` of `JSON`, since `list` is invariant and a `list[JsonValue]`
+    read from a row is no `list[JSON]`, and a `list` otherwise."""
+    if element is None:
+        return None
+    return f"Sequence[{element}]" if element == "JSON" else f"list[{element}]"
 
 
 def _isoformat(value: str) -> str:
@@ -342,6 +360,7 @@ _IMPORTS: Final[dict[str, str]] = {
     "TYPE_CHECKING": "typing",
     "TypedDict": "typing",
     "Mapping": "collections.abc",
+    "Sequence": "collections.abc",
     "StrEnum": "enum",
     "AllowInfNan": "pydantic",
     "BaseModel": "pydantic",
@@ -703,16 +722,19 @@ class _Module:
         *,
         sent: bool = False,
         written: bool = False,
+        passed: bool = False,
         decoded: bool = False,
     ) -> str:
-        """The annotation of `python_type`, as it is read, as it is sent with
-        `sent`, as a column value is inserted or updated with `written`, or
-        as the class it is decoded into where it is passed as a value with
-        `decoded`, with the names it refers to imported."""
+        """The annotation of `python_type`, as it is read, as it is filtered
+        by with `sent`, as a column value is inserted or updated with
+        `written`, as a function argument with `passed`, or as the class it is
+        decoded into where it is passed as a value with `decoded`, with the
+        names it refers to imported."""
         annotation = (
             (decoded and python_type.decoder)
             or (written and python_type.written)
-            or ((sent or written) and python_type.sent)
+            or (passed and python_type.passed)
+            or ((sent or written or passed) and python_type.sent)
             or python_type.annotation
         )
         for token in _ANNOTATION_TOKEN.findall(annotation):
@@ -745,7 +767,8 @@ class _Module:
                 if encode is None
                 else lambda value: f"[{encode('item')} for item in {value}]",
                 None if element.sent is None else f"list[{element.sent}]",
-                None if element.written is None else f"list[{element.written}]",
+                _accepted_list(element.written),
+                _accepted_list(element.passed),
                 decodes=element.decodes,
                 is_json=element.is_json,
                 fits_query=element.fits_query,
@@ -1326,7 +1349,7 @@ class _Module:
                 body = "body"
                 continue
             name = names[argument.name]
-            annotation = self._annotation(python_type, sent=True)
+            annotation = self._annotation(python_type, passed=True)
             value = name if python_type.encode is None else python_type.encode(name)
             if argument.has_default:
                 optional.append(f"{name}: {annotation} | None = None")

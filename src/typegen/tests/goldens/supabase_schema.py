@@ -15,6 +15,7 @@ from typing import TYPE_CHECKING, Annotated, Literal, Never, NotRequired, TypedD
 from pydantic import AllowInfNan, BaseModel, JsonValue
 
 from supabase import (
+    JSON,
     Bytea,
     Column,
     ComputedField,
@@ -28,8 +29,6 @@ from supabase import (
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
-
-    from supabase import JSON
 
 
 class InventoryCondition(StrEnum):
@@ -163,7 +162,7 @@ class BooksInsert(TypedDict):
     created_at: NotRequired[datetime.datetime | Literal["now"]]
     id: NotRequired[int]
     in_print: NotRequired[bool]
-    metadata: NotRequired[JsonValue | None]
+    metadata: NotRequired[JSON | None]
     mood: NotRequired[Mood | None]
     page_counts: NotRequired[list[int] | None]
     price: NotRequired[Annotated[decimal.Decimal, AllowInfNan()] | None]
@@ -185,7 +184,7 @@ class BooksUpdate(TypedDict, total=False):
     created_at: datetime.datetime | Literal["now"]
     id: int
     in_print: bool
-    metadata: JsonValue | None
+    metadata: JSON | None
     mood: Mood | None
     page_counts: list[int] | None
     price: Annotated[decimal.Decimal, AllowInfNan()] | None
@@ -209,7 +208,7 @@ class ProfilesInsert(TypedDict):
     `None` inserts `NULL`.
     """
 
-    settings: NotRequired[JsonValue | None]
+    settings: NotRequired[JSON | None]
     status: NotRequired[str]
 
 
@@ -218,7 +217,7 @@ class ProfilesUpdate(TypedDict, total=False):
     `None` writes `NULL`.
     """
 
-    settings: JsonValue | None
+    settings: JSON | None
     status: str
 
 

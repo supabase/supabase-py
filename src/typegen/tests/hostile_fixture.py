@@ -29,6 +29,7 @@ BUILTINS = {
     "uuid": 2950,
     "_uuid": 2951,
     "jsonb": 3802,
+    "_jsonb": 3807,
     "_date": 1182,
     "_numeric": 1231,
     "int4range": 3904,
@@ -363,6 +364,7 @@ def hostile_metadata() -> JsonObject:
             ),
             column(CLASS_TABLE, "public", "class", "ip", "inet", nullable=True),
             column(CLASS_TABLE, "public", "class", "json", "jsonb", nullable=True),
+            column(CLASS_TABLE, "public", "class", "layers", "_jsonb", nullable=True),
             column(
                 CLASS_TABLE, "public", "class", "model_config", "text", nullable=True
             ),
@@ -586,6 +588,16 @@ def hostile_metadata() -> JsonObject:
                 316, "public", "locate", [("in", "place", ADDRESS)], BUILTINS["text"]
             ),
             function(
+                318,
+                "public",
+                "merge_settings",
+                [
+                    ("in", "settings", BUILTINS["jsonb"]),
+                    ("in", "layers", BUILTINS["_jsonb"]),
+                ],
+                BUILTINS["jsonb"],
+            ),
+            function(
                 317,
                 "public",
                 "scores",
@@ -624,6 +636,7 @@ def hostile_metadata() -> JsonObject:
             builtin_type("uuid"),
             builtin_type("_uuid"),
             builtin_type("jsonb"),
+            builtin_type("_jsonb"),
             builtin_type("int4range"),
             user_type(OTHER_STATUS, "other", "status", enums=["on", "off"]),
             user_type(HIDDEN_LEVEL, "hidden", "level", enums=["low", "high"]),
@@ -757,6 +770,22 @@ def hostile_metadata() -> JsonObject:
                         316,
                         [argument("place", reference(ADDRESS, "address", "public"))],
                         builtin_reference("text"),
+                    )
+                ],
+            },
+            {
+                "schema": "public",
+                "name": "merge_settings",
+                "overloads": [
+                    overload(
+                        318,
+                        [
+                            argument("settings", builtin_reference("jsonb")),
+                            argument(
+                                "layers", builtin_reference("_jsonb"), default=True
+                            ),
+                        ],
+                        builtin_reference("jsonb"),
                     )
                 ],
             },

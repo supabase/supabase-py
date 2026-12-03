@@ -9,6 +9,7 @@ import decimal
 import json
 import uuid
 from collections.abc import Callable
+from typing import TYPE_CHECKING
 
 from httpx import Client, MockTransport, Request, Response
 from postgrest import Projection, SyncPostgrestClient
@@ -31,6 +32,9 @@ from .goldens.supabase_schema import (
     Functions,
     Mood,
 )
+
+if TYPE_CHECKING:
+    from pydantic import JsonValue
 
 Query = Callable[[SyncPostgrestClient], object]
 
@@ -116,6 +120,39 @@ def test_writes_send_now_as_is() -> None:
         {"name": "Grace", "createdAt": "now", "datetime": "now", "holidays": ["now"]},
     ]
     assert body(updated) == {"createdAt": "now"}
+
+
+def test_json_values_are_sent_as_given() -> None:
+    settings: dict[str, list[str]] = {"tags": ["a", "b"]}
+    layers: list[dict[str, list[str]]] = [settings]
+    read: list[JsonValue] = [{"tags": ["a", "b"]}, None]
+    row: ClassInsert = {
+        "name": "Ada",
+        "created_at": "now",
+        "json_": settings,
+        "layers": layers,
+    }
+    changes: ClassUpdate = {"json_": ("a", 1), "layers": read}
+
+    inserted = send(lambda client: client.insert(Class).values(row).execute())
+    updated = send(lambda client: client.update(Class).values(changes).all().execute())
+    called = send(
+        lambda client: client.rpc(
+            Functions_.merge_settings(settings=settings, layers=layers)
+        ).execute()
+    )
+
+    assert body(inserted) == {
+        "name": "Ada",
+        "createdAt": "now",
+        "json": {"tags": ["a", "b"]},
+        "layers": [{"tags": ["a", "b"]}],
+    }
+    assert body(updated) == {"json": ["a", 1], "layers": [{"tags": ["a", "b"]}, None]}
+    assert body(called) == {
+        "settings": {"tags": ["a", "b"]},
+        "layers": [{"tags": ["a", "b"]}],
+    }
 
 
 def test_select_decodes_columns_into_the_row_model() -> None:
