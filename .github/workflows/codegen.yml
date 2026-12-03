@@ -27,24 +27,10 @@ jobs:
         with:
           persist-credentials: false
 
-      # setup-uv downloads uv without a timeout, so a stalled download hangs
-      # until the job times out. Give up on it early and try once more from
-      # GitHub Releases instead of the Astral mirror.
       - name: Install uv
-        id: setup-uv
         uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
-        timeout-minutes: 3
-        continue-on-error: true
         with:
           python-version: "3.12"
-
-      - name: Retry installing uv
-        if: ${{ steps.setup-uv.outcome == 'failure' }}
-        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
-        timeout-minutes: 3
-        with:
-          python-version: "3.12"
-          download-from-astral-mirror: false
 
       - name: Regenerate sync code
         run: make auth.build-sync
