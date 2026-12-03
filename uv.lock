@@ -2745,6 +2745,7 @@ version = "3.0.0a1"
 source = { editable = "src/typegen" }
 dependencies = [
     { name = "pydantic" },
+    { name = "supabase" },
 ]
 
 [package.dev-dependencies]
@@ -2758,7 +2759,6 @@ dev = [
     { name = "python-lsp-ruff" },
     { name = "python-lsp-server" },
     { name = "ruff" },
-    { name = "supabase" },
     { name = "supabase-utils", extra = ["all"] },
 ]
 lints = [
@@ -2773,12 +2773,14 @@ tests = [
     { name = "postgrest" },
     { name = "pytest" },
     { name = "pytest-cov" },
-    { name = "supabase" },
     { name = "supabase-utils", extra = ["all"] },
 ]
 
 [package.metadata]
-requires-dist = [{ name = "pydantic", specifier = ">=2.12,<3" }]
+requires-dist = [
+    { name = "pydantic", specifier = ">=2.12,<3" },
+    { name = "supabase", editable = "src/supabase" },
+]
 
 [package.metadata.requires-dev]
 dev = [
@@ -2791,7 +2793,6 @@ dev = [
     { name = "python-lsp-ruff", specifier = ">=2.2.2,<3.0.0" },
     { name = "python-lsp-server", specifier = ">=1.12.2,<2.0.0" },
     { name = "ruff", specifier = ">=0.12.1" },
-    { name = "supabase", editable = "src/supabase" },
     { name = "supabase-utils", extras = ["all"], editable = "src/utils" },
 ]
 lints = [
@@ -2806,7 +2807,6 @@ tests = [
     { name = "postgrest", editable = "src/postgrest" },
     { name = "pytest", specifier = ">=9.0.3" },
     { name = "pytest-cov", specifier = ">=6.2.1" },
-    { name = "supabase", editable = "src/supabase" },
     { name = "supabase-utils", extras = ["all"], editable = "src/utils" },
 ]
 

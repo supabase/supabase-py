@@ -19,6 +19,7 @@ classifiers = [
 requires-python = ">=3.12"
 dependencies = [
   "pydantic >=2.12,<3",
+  "supabase == 3.0.0-a1", # x-release-please-version
 ]
 
 [project.urls]
@@ -31,7 +32,6 @@ tests = [
   "pytest >=9.0.3",
   "pytest-cov >=6.2.1",
   "postgrest == 3.0.0-a1", # x-release-please-version
-  "supabase == 3.0.0-a1", # x-release-please-version
   "supabase_utils[all] == 3.0.0-a1", # x-release-please-version
 ]
 lints = [
