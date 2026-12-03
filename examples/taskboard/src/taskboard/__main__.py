@@ -10,9 +10,9 @@ from __future__ import annotations
 import argparse
 import asyncio
 import datetime
+import decimal
 import secrets
 import sys
-import uuid
 from typing import TYPE_CHECKING
 
 from realtime import RealtimePostgresChangesListenEvent
@@ -32,6 +32,7 @@ from .settings import Settings
 from .supabase_schema import MemberRole, TasksRow, TaskStatus
 
 if TYPE_CHECKING:
+    import uuid
     from collections.abc import AsyncIterator, Mapping, Sequence
 
 DEMO_PASSWORD = "taskboard-demo-password"
@@ -54,7 +55,7 @@ async def sign_in(client: AsyncClient, username: str) -> uuid.UUID:
         )
     if response.user is None:
         raise RuntimeError(f"Could not sign in as {username}")
-    return uuid.UUID(response.user.id)
+    return response.user.id
 
 
 async def first_update(changes: AsyncIterator[TaskChange], task_id: int) -> TasksRow:
@@ -110,7 +111,7 @@ async def demo(settings: Settings, *, keep: bool) -> None:
                 priority=1,
                 labels=("design", "web"),
                 due_on=today + datetime.timedelta(days=3),
-                estimate_hours=6.5,
+                estimate_hours=decimal.Decimal("6.5"),
                 assignee_id=bob_board.user_id,
             ),
         )
@@ -120,7 +121,7 @@ async def demo(settings: Settings, *, keep: bool) -> None:
                 "Migrate the blog",
                 priority=3,
                 due_on=today - datetime.timedelta(days=2),
-                estimate_hours=12,
+                estimate_hours=decimal.Decimal(12),
             ),
         )
         await alice_board.add_tasks(

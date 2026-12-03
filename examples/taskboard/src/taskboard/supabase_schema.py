@@ -7,9 +7,10 @@ Do not edit by hand; regenerate with `supabase gen types --lang python`.
 from __future__ import annotations
 
 import datetime
+import decimal
 import uuid
 from enum import StrEnum
-from typing import Any, Literal, Never, NotRequired, TypedDict
+from typing import Annotated, Literal, Never, NotRequired, TypedDict
 
 from postgrest import (
     Column,
@@ -20,7 +21,7 @@ from postgrest import (
     ToManyRelation,
     ToOneRelation,
 )
-from pydantic import BaseModel, JsonValue
+from pydantic import AllowInfNan, BaseModel, JsonValue
 from supabase_utils.types import JSON
 
 
@@ -265,13 +266,13 @@ class TasksRow(BaseModel):
     created_by: uuid.UUID
     description: str | None = None
     due_on: datetime.date | None = None
-    estimate_hours: float | None = None
+    estimate_hours: Annotated[decimal.Decimal, AllowInfNan()] | None = None
     id: int
     labels: list[str]
     priority: int
     """0 is the most urgent, 4 the least."""
     project_id: int
-    search: Any | None = None
+    search: str | None = None
     status: TaskStatus
     title: str
     updated_at: datetime.datetime
@@ -289,7 +290,7 @@ class TasksInsert(TypedDict):
     created_by: NotRequired[uuid.UUID]
     description: NotRequired[str | None]
     due_on: NotRequired[datetime.date | Literal["now"] | None]
-    estimate_hours: NotRequired[float | None]
+    estimate_hours: NotRequired[Annotated[decimal.Decimal, AllowInfNan()] | None]
     labels: NotRequired[list[str]]
     priority: NotRequired[int]
     project_id: int
@@ -310,7 +311,7 @@ class TasksUpdate(TypedDict, total=False):
     created_by: uuid.UUID
     description: str | None
     due_on: datetime.date | Literal["now"] | None
-    estimate_hours: float | None
+    estimate_hours: Annotated[decimal.Decimal, AllowInfNan()] | None
     labels: list[str]
     priority: int
     project_id: int
@@ -333,7 +334,7 @@ class ProjectOverviewRow(BaseModel):
     name: str
     open_count: int | None = None
     overdue_count: int | None = None
-    remaining_hours: float | None = None
+    remaining_hours: Annotated[decimal.Decimal, AllowInfNan()] | None = None
     slug: str
     task_count: int | None = None
 
@@ -549,13 +550,13 @@ class Tasks(Table[TasksRow, TasksInsert, TasksUpdate]):
     created_by = Column[TasksRow, uuid.UUID]("created_by")
     description = NullableColumn[TasksRow, str]("description")
     due_on = NullableColumn[TasksRow, datetime.date]("due_on")
-    estimate_hours = NullableColumn[TasksRow, float]("estimate_hours")
+    estimate_hours = NullableColumn[TasksRow, decimal.Decimal]("estimate_hours")
     id = Column[TasksRow, int]("id")
     labels = Column[TasksRow, list[str]]("labels")
     priority = Column[TasksRow, int]("priority")
     """0 is the most urgent, 4 the least."""
     project_id = Column[TasksRow, int]("project_id")
-    search = NullableColumn[TasksRow, Any]("search")
+    search = NullableColumn[TasksRow, str]("search")
     status = Column[TasksRow, TaskStatus]("status")
     title = Column[TasksRow, str]("title")
     updated_at = Column[TasksRow, datetime.datetime]("updated_at")
@@ -623,7 +624,9 @@ class ProjectOverview(Table[ProjectOverviewRow, Never, Never]):
     name = Column[ProjectOverviewRow, str]("name")
     open_count = NullableColumn[ProjectOverviewRow, int]("open_count")
     overdue_count = NullableColumn[ProjectOverviewRow, int]("overdue_count")
-    remaining_hours = NullableColumn[ProjectOverviewRow, float]("remaining_hours")
+    remaining_hours = NullableColumn[ProjectOverviewRow, decimal.Decimal](
+        "remaining_hours"
+    )
     slug = Column[ProjectOverviewRow, str]("slug")
     task_count = NullableColumn[ProjectOverviewRow, int]("task_count")
     project_members = ToManyRelation[ProjectOverviewRow, ProjectMembersRow](
@@ -642,7 +645,7 @@ class ProjectOverview(Table[ProjectOverviewRow, Never, Never]):
 class StatusCountsRow(BaseModel):
     """A row the `status_counts` function returns."""
 
-    estimate_hours: float | None = None
+    estimate_hours: Annotated[decimal.Decimal, AllowInfNan()] | None = None
     status: TaskStatus
     task_count: int | None = None
 
@@ -652,7 +655,7 @@ class StatusCounts:
     them by.
     """
 
-    estimate_hours = NullableColumn[StatusCountsRow, float]("estimate_hours")
+    estimate_hours = NullableColumn[StatusCountsRow, decimal.Decimal]("estimate_hours")
     status = Column[StatusCountsRow, TaskStatus]("status")
     task_count = NullableColumn[StatusCountsRow, int]("task_count")
 

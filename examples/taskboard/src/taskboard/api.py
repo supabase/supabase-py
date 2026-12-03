@@ -8,6 +8,7 @@ user, so row level security applies to every request.
 from __future__ import annotations
 
 import datetime
+import decimal
 import uuid
 from contextlib import asynccontextmanager
 from typing import TYPE_CHECKING, Annotated, cast
@@ -70,7 +71,7 @@ class TaskIn(BaseModel):
     priority: int = Field(default=2, ge=0, le=4)
     labels: list[str] = Field(default_factory=list[str])
     due_on: datetime.date | None = None
-    estimate_hours: float | None = Field(default=None, ge=0)
+    estimate_hours: decimal.Decimal | None = Field(default=None, ge=decimal.Decimal(0))
     assignee_id: uuid.UUID | None = None
 
 
@@ -81,7 +82,7 @@ class TaskPatch(BaseModel):
     priority: int | None = Field(default=None, ge=0, le=4)
     labels: list[str] | None = None
     due_on: datetime.date | None = None
-    estimate_hours: float | None = Field(default=None, ge=0)
+    estimate_hours: decimal.Decimal | None = Field(default=None, ge=decimal.Decimal(0))
     assignee_id: uuid.UUID | None = None
 
     def changes(self) -> TasksUpdate:

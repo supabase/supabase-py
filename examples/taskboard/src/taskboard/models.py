@@ -8,6 +8,7 @@ the shape of the result.
 from __future__ import annotations
 
 import datetime
+import decimal
 import uuid
 from typing import Literal
 
@@ -97,7 +98,7 @@ class TaskDetail(Projection[Tasks]):
     priority: int
     labels: list[str]
     due_on: datetime.date | None
-    estimate_hours: float | None
+    estimate_hours: decimal.Decimal | None
     completed_at: datetime.datetime | None
     created_at: datetime.datetime
     is_overdue: bool | None

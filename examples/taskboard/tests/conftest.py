@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import os
 import secrets
-import uuid
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
@@ -44,9 +43,7 @@ async def sign_up(settings: Settings, name: str) -> User:
         SignUpWithPassword.email(email, password, data={"username": username})
     )
     assert response.user is not None
-    return User(
-        username, email, password, client, Board(client, uuid.UUID(response.user.id))
-    )
+    return User(username, email, password, client, Board(client, response.user.id))
 
 
 @pytest.fixture(scope="session")

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import datetime
+import decimal
 from typing import TYPE_CHECKING, cast
 
 import pytest
@@ -93,13 +94,13 @@ async def test_a_task_keeps_its_completion_time(
             priority=0,
             labels=("release", "web"),
             due_on=TODAY,
-            estimate_hours=2.25,
+            estimate_hours=decimal.Decimal("2.25"),
             assignee_id=bob.board.user_id,
         ),
     )
     assert task.status is TaskStatus.TODO
     assert task.labels == ["release", "web"]
-    assert task.estimate_hours == 2.25
+    assert task.estimate_hours == decimal.Decimal("2.25")
     assert task.completed_at is None
 
     done = await alice.board.move(task.id, TaskStatus.DONE)
@@ -195,13 +196,17 @@ async def test_search_and_filters(alice: User, bob: User, project: ProjectsRow) 
         NewTask(
             "Fix the login form",
             due_on=TODAY - datetime.timedelta(days=1),
-            estimate_hours=3,
+            estimate_hours=decimal.Decimal(3),
             assignee_id=bob.board.user_id,
         ),
     )
     done = await alice.board.add_task(
         project.id,
-        NewTask("Form validation", description="The login form", estimate_hours=1),
+        NewTask(
+            "Form validation",
+            description="The login form",
+            estimate_hours=decimal.Decimal(1),
+        ),
     )
     await alice.board.move(done.id, TaskStatus.DONE)
     await alice.board.add_task(project.id, NewTask("Unrelated"))
@@ -218,7 +223,7 @@ async def test_search_and_filters(alice: User, bob: User, project: ProjectsRow) 
 
     counts = {row.status: row for row in await alice.board.status_counts(project.id)}
     assert counts[TaskStatus.TODO].task_count == 2
-    assert counts[TaskStatus.TODO].estimate_hours == 3
+    assert counts[TaskStatus.TODO].estimate_hours == decimal.Decimal(3)
     assert counts[TaskStatus.DONE].task_count == 1
 
 

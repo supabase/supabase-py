@@ -10,6 +10,7 @@ files of a project, which the storage policies let editors do too.
 from __future__ import annotations
 
 import datetime
+import decimal
 import uuid
 from collections import defaultdict
 from dataclasses import dataclass
@@ -64,7 +65,7 @@ class NewTask:
     priority: int = 2
     labels: tuple[str, ...] = ()
     due_on: datetime.date | None = None
-    estimate_hours: float | None = None
+    estimate_hours: decimal.Decimal | None = None
     assignee_id: uuid.UUID | None = None
 
 
@@ -220,7 +221,7 @@ class Board:
         ]
         return await (
             self._client.insert(Tasks)
-            .values(rows)
+            .values(*rows)
             .returning(Tasks.id)
             .scalars()
             .execute()
