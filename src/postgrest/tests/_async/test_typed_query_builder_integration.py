@@ -489,10 +489,8 @@ async def test_numeric_values_round_trip_exactly(
     inserted = (
         await client.insert(Prices)
         .values(
-            [
-                {"amount": Decimal("12.50"), "ratio": Decimal("NaN")},
-                {"amount": Decimal("0.10"), "ratio": Decimal("-Infinity")},
-            ]
+            {"amount": Decimal("12.50"), "ratio": Decimal("NaN")},
+            {"amount": Decimal("0.10"), "ratio": Decimal("-Infinity")},
         )
         .returning()
         .execute()
