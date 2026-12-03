@@ -366,6 +366,10 @@ _STANDARD_LIBRARY: Final = frozenset(
     {"collections.abc", "datetime", "decimal", "enum", "typing", "uuid"}
 )
 
+_FIRST_PARTY: Final = frozenset({"supabase"})
+"""The modules isort counts as first party in a Supabase project, whose
+`supabase` directory has the name of the package."""
+
 _ANNOTATION_TOKEN: Final = re.compile(r"[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_]\w*)?")
 
 
@@ -385,18 +389,26 @@ def _import_statements(
     modules: Iterable[str], names: Iterable[str], indent: str = ""
 ) -> str:
     """The statements that import `modules` and `names` at `indent`, in the
-    standard library and third party groups that isort sorts them into.
-    Constants come before classes, as isort orders the names of a module."""
+    standard library, third party and first party groups that isort sorts
+    them into. Constants come before classes, as isort orders the names of a
+    module."""
     standard = [f"{indent}import {module}" for module in sorted(modules)]
     third_party: list[str] = []
+    first_party: list[str] = []
     by_module: defaultdict[str, list[str]] = defaultdict(list)
     for name in names:
         by_module[_IMPORTS[name]].append(name)
     for module in sorted(by_module):
-        target = standard if module in _STANDARD_LIBRARY else third_party
+        if module in _STANDARD_LIBRARY:
+            target = standard
+        elif module in _FIRST_PARTY:
+            target = first_party
+        else:
+            target = third_party
         ordered = sorted(by_module[module], key=lambda name: (not name.isupper(), name))
         target.extend(from_import(module, ordered, indent))
-    return "\n\n".join("\n".join(group) for group in (standard, third_party) if group)
+    groups = (standard, third_party, first_party)
+    return "\n\n".join("\n".join(group) for group in groups if group)
 
 
 def describes_nothing(metadata: GeneratorMetadata) -> bool:

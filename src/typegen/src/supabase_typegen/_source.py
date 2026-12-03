@@ -195,7 +195,7 @@ def _evaluated_names(node: ast.AST, *, in_function: bool) -> Iterator[str]:
     if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Load):
         yield node.id
     children: Iterable[ast.AST]
-    if isinstance(node, ast.FunctionDef):
+    if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
         arguments = node.args
         defaults = [default for default in arguments.kw_defaults if default is not None]
         children = [*node.decorator_list, *arguments.defaults, *defaults, *node.body]

@@ -13,6 +13,7 @@ from enum import StrEnum
 from typing import TYPE_CHECKING, Annotated, Any, Literal, Never, NotRequired, TypedDict
 
 from pydantic import AllowInfNan, BaseModel, Field, JsonValue
+
 from supabase import (
     Bytea,
     Column,

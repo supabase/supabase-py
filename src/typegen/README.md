@@ -46,7 +46,9 @@ python -m supabase_typegen < generator_metadata.json > supabase_schema.py
 
 The Supabase CLI will run it with `supabase gen types --lang python`. Regenerate
 and commit the module after every schema change. Never edit it by hand. It
-imports from `supabase`, `pydantic` and the standard library only.
+imports from `supabase`, `pydantic` and the standard library only, sorted for a
+project with a `supabase` directory, where isort counts `supabase` as first
+party.
 
 ```python skip
 from supabase import Client
