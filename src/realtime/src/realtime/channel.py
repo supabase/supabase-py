@@ -736,6 +736,12 @@ class RealtimeChannel(Generic[Change]):
         self._fail(error)
 
     def _map_binding_ids(self, server_bindings: Sequence[PostgresRowChange]) -> None:
+        """Pairs the id the server gave each binding with its table.
+
+        The server derives the id from the binding it was sent, so the id
+        stays the same after a rejoin and still finds the table of a change
+        queued before it.
+        """
         tables = dict(self.options._postgres_changes_tables)
         self._tables_by_binding_id = {
             server.id: tables[client]
