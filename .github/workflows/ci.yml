@@ -27,6 +27,7 @@ jobs:
     outputs:
       matrix: ${{ steps.matrix.outputs.matrix }}
       has-tests: ${{ steps.matrix.outputs.has-tests }}
+      examples: ${{ steps.matrix.outputs.examples }}
       coverage-flags: ${{ steps.matrix.outputs.coverage-flags }}
     steps:
       - name: Clone Repository
@@ -230,6 +231,60 @@ jobs:
           parallel: true
           fail-on-error: false
 
+  examples:
+    name: Examples
+    needs: changes
+    if: ${{ needs.changes.outputs.examples == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: examples
+    steps:
+      - name: Clone Repository
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          python-version: "3.12"
+
+      # The ports of the examples stack, for the reason the test job gives.
+      - name: Reserve infra ports
+        run: sudo sysctl -w net.ipv4.ip_local_reserved_ports=58320-58329
+
+      # The Makefile pins the cli, which picks the image versions.
+      - name: Cache docker images
+        id: docker-images
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: /tmp/docker-images
+          key: docker-images-examples-${{ hashFiles('examples/Makefile', 'examples/supabase/config.jsonc') }}
+
+      - name: Load cached docker images
+        if: ${{ steps.docker-images.outputs.cache-hit == 'true' }}
+        run: zstd -d --stdout /tmp/docker-images/images.tar.zst | docker image load
+
+      - name: Install dependencies
+        run: uv sync --package taskboard
+
+      - name: Start the local stack
+        run: make start
+
+      - name: Check the generated types
+        run: make check-types
+
+      - name: Run Tests
+        run: make env tests
+
+      - name: Save docker images to cache
+        if: ${{ steps.docker-images.outputs.cache-hit != 'true' }}
+        run: |
+          mkdir -p /tmp/docker-images
+          docker ps --all --format '{{.Image}}' | sort -u \
+            | xargs docker image save \
+            | zstd -T0 > /tmp/docker-images/images.tar.zst
+
   finish_tests:
     needs: [changes, test]
     name: Upload tests coveralls results
@@ -248,7 +303,7 @@ jobs:
 
   ci-passed:
     name: CI passed
-    needs: [changes, lint, import-without-httpx, markdown-snippets, markdown-format, test]
+    needs: [changes, lint, import-without-httpx, markdown-snippets, markdown-format, test, examples]
     if: ${{ always() }}
     runs-on: ubuntu-latest
     steps:
@@ -260,11 +315,13 @@ jobs:
           SNIPPETS: ${{ needs.markdown-snippets.result }}
           MARKDOWN: ${{ needs.markdown-format.result }}
           TEST: ${{ needs.test.result }}
+          EXAMPLES: ${{ needs.examples.result }}
         run: |
-          echo "changes=$CHANGES lint=$LINT imports=$IMPORTS snippets=$SNIPPETS markdown=$MARKDOWN test=$TEST"
+          echo "changes=$CHANGES lint=$LINT imports=$IMPORTS snippets=$SNIPPETS markdown=$MARKDOWN test=$TEST examples=$EXAMPLES"
           [ "$CHANGES" = success ] && [ "$LINT" = success ] && [ "$IMPORTS" = success ] \
             && [ "$SNIPPETS" = success ] && [ "$MARKDOWN" = success ] \
-            && { [ "$TEST" = success ] || [ "$TEST" = skipped ]; }
+            && { [ "$TEST" = success ] || [ "$TEST" = skipped ]; } \
+            && { [ "$EXAMPLES" = success ] || [ "$EXAMPLES" = skipped ]; }
 
   release-please:
     needs: [lint, test]

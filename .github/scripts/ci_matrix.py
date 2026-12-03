@@ -1,7 +1,7 @@
 """Build the CI test matrix from the files a change touches.
 
-Reads changed file paths from stdin, one per line, or tests every package
-when called with --all. Prints GitHub Actions outputs to stdout.
+Reads changed file paths from stdin, one per line, or tests every package and
+the examples when called with --all. Prints GitHub Actions outputs to stdout.
 """
 
 import fnmatch
@@ -49,14 +49,19 @@ IGNORED_PATTERNS = [
     ".release-please-manifest.json",
 ]
 ALWAYS_TEST_ALL_PATTERNS = [".github/workflows/ci.yml", ".github/scripts/ci_matrix.py"]
+EXAMPLES_PATTERNS = ["examples/*"]
+
+
+def matches(path: str, patterns: list[str]) -> bool:
+    return any(fnmatch.fnmatch(path, pattern) for pattern in patterns)
 
 
 def affected_packages(paths: list[str]) -> set[str]:
     affected: set[str] = set()
     for path in paths:
-        if any(fnmatch.fnmatch(path, pattern) for pattern in ALWAYS_TEST_ALL_PATTERNS):
+        if matches(path, ALWAYS_TEST_ALL_PATTERNS):
             return set(PACKAGES)
-        if any(fnmatch.fnmatch(path, pattern) for pattern in IGNORED_PATTERNS):
+        if matches(path, IGNORED_PATTERNS + EXAMPLES_PATTERNS):
             continue
         parts = path.split("/")
         if len(parts) > 2 and parts[0] == "src" and parts[1] in DEPENDENTS:
@@ -65,6 +70,13 @@ def affected_packages(paths: list[str]) -> set[str]:
         else:
             return set(PACKAGES)
     return affected
+
+
+def affects_examples(paths: list[str], packages: set[str]) -> bool:
+    return bool(packages) or any(
+        matches(path, EXAMPLES_PATTERNS) and not matches(path, IGNORED_PATTERNS)
+        for path in paths
+    )
 
 
 def flag_name(entry: dict[str, str]) -> str:
@@ -97,14 +109,16 @@ def matrix_entries(packages: set[str]) -> list[dict[str, str]]:
 def main() -> None:
     if "--all" in sys.argv[1:]:
         packages = set(PACKAGES)
+        examples = True
     else:
-        packages = affected_packages(
-            [line.strip() for line in sys.stdin if line.strip()]
-        )
+        paths = [line.strip() for line in sys.stdin if line.strip()]
+        packages = affected_packages(paths)
+        examples = affects_examples(paths, packages)
     entries = matrix_entries(packages)
     coverage_flags = [flag_name(entry) for entry in matrix_entries(set(PACKAGES))]
     print(f"matrix={json.dumps({'include': entries})}")
     print(f"has-tests={'true' if entries else 'false'}")
+    print(f"examples={'true' if examples else 'false'}")
     print(f"coverage-flags={','.join(coverage_flags)}")
 
 
