@@ -268,10 +268,11 @@ def _adapter(entry: Expression[Any, Any], row_type: Any) -> TypeAdapter[Any] | N
 def _annotation(entry: Expression[Any, Any], row_type: Any) -> Any:
     """The type a value of `entry` is decoded into, or `None` for the decoded
     JSON: its `value_type` when it has one; for `min()` and `max()` the type
-    of what they apply to, for `sum()` that type without the constraints of
-    its `Field`, which a sum can exceed, and for `avg()` a `Numeric` over a
-    `Decimal` and a `float` otherwise; nothing for a JSON path; and the
-    field of `row_type` a column is named after."""
+    of what they apply to; for `sum()` and `avg()` a `Numeric` over a
+    `Decimal`, and otherwise for `sum()` that type without the constraints
+    of its `Field`, which a sum can exceed, and for `avg()` a `float`;
+    nothing for a JSON path; and the field of `row_type` a column is named
+    after."""
     match entry:
         case (
             ComputedField(value_type=value_type)
@@ -285,10 +286,12 @@ def _annotation(entry: Expression[Any, Any], row_type: Any) -> Any:
             match derivation:
                 case ".min()" | ".max()":
                     return source_type
+                case ".sum()" | ".avg()" if _holds(source_type, Decimal):
+                    return Numeric
                 case ".sum()":
                     return _without_constraints(source_type)
                 case ".avg()":
-                    return Numeric if _holds(source_type, Decimal) else float
+                    return float
                 case _:
                     return None
         case DerivedExpression() | JsonPath():

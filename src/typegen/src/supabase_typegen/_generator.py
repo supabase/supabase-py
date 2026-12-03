@@ -45,6 +45,7 @@ _CATALOG: Final = "pg_catalog"
 
 _TYPE_NAMES: Final = frozenset(
     {
+        "AllowInfNan",
         "Annotated",
         "Any",
         "BaseModel",
@@ -152,7 +153,8 @@ class _PythonType:
     """How the module types a Postgres type."""
 
     annotation: str
-    """The type a present value is read as, `datetime.date` for `date`."""
+    """The type a present value is read as, `datetime.date` for `date`, which
+    the fields of a model are declared as."""
 
     encode: Callable[[str], str] | None = None
     """The expression that turns a value of the type, given as an expression,
@@ -164,9 +166,10 @@ class _PythonType:
     `bytea` read as `Bytea`."""
 
     written: str | None = None
-    """The type an inserted or updated column value takes, when it is wider
-    than `sent`: a date, time or timestamp also takes `"now"`, which PostgreSQL
-    reads as the current time of the server."""
+    """The type an inserted or updated column value takes, when it differs
+    from `sent`: a date, time or timestamp also takes `"now"`, which
+    PostgreSQL reads as the current time of the server, and a `numeric` is
+    validated as its read type."""
 
     decodes: bool = False
     """Whether a value is decoded from its JSON form into another type."""
@@ -177,6 +180,13 @@ class _PythonType:
     fits_query: bool = True
     """Whether a read-only call can send the value as a query parameter,
     which a JSON value or a composite value cannot be."""
+
+    decoder: str | None = None
+    """The class a value is decoded into where the type is passed as a value,
+    to a computed field or a function call, when `annotation` is no class:
+    `Numeric` for a `numeric`. A computed field is typed as it is sent, but
+    one of a list type as it is decoded, since `list` is invariant and
+    `list[Numeric]` is no `type[list[Decimal]]`."""
 
 
 _ANY: Final = _PythonType("Any", is_json=True, fits_query=False)
@@ -206,8 +216,17 @@ def _server_time(annotation: str) -> _PythonType:
 _DATE: Final = _server_time("datetime.date")
 _TIME: Final = _server_time("datetime.time")
 _DATETIME: Final = _server_time("datetime.datetime")
+_NUMERIC_FIELD: Final = "Annotated[decimal.Decimal, AllowInfNan()]"
+"""A `Decimal` that also takes `NaN` and the infinities, which PostgREST sends
+as strings and a plain `Decimal` field rejects."""
+
 _NUMERIC: Final = _PythonType(
-    "Numeric", lambda value: f"str({value})", "decimal.Decimal", decodes=True
+    _NUMERIC_FIELD,
+    lambda value: f"str({value})",
+    "decimal.Decimal",
+    _NUMERIC_FIELD,
+    decodes=True,
+    decoder="Numeric",
 )
 
 _TEXT_TYPES: Final = (
@@ -323,6 +342,7 @@ _IMPORTS: Final[dict[str, str]] = {
     "StrEnum": "enum",
     "Bytea": "postgrest",
     "Numeric": "postgrest",
+    "AllowInfNan": "pydantic",
     "BaseModel": "pydantic",
     "Field": "pydantic",
     "JsonValue": "pydantic",
@@ -644,13 +664,20 @@ class _Module:
         return name
 
     def _annotation(
-        self, python_type: _PythonType, *, sent: bool = False, written: bool = False
+        self,
+        python_type: _PythonType,
+        *,
+        sent: bool = False,
+        written: bool = False,
+        decoded: bool = False,
     ) -> str:
         """The annotation of `python_type`, as it is read, as it is sent with
-        `sent`, or as a column value is inserted or updated with `written`,
-        with the names it refers to imported."""
+        `sent`, as a column value is inserted or updated with `written`, or
+        as the class it is decoded into where it is passed as a value with
+        `decoded`, with the names it refers to imported."""
         annotation = (
-            (written and python_type.written)
+            (decoded and python_type.decoder)
+            or (written and python_type.written)
             or ((sent or written) and python_type.sent)
             or python_type.annotation
         )
@@ -688,6 +715,7 @@ class _Module:
                 decodes=element.decodes,
                 is_json=element.is_json,
                 fits_query=element.fits_query,
+                decoder=None if element.decoder is None else f"list[{element.decoder}]",
             )
         key = (schema, format)
         if key in self._enums:
@@ -1069,8 +1097,7 @@ class _Module:
         ]
         lines += self._column_attributes(table.columns, row, table.members)
         for computed_field in fields:
-            decoded = self._annotation(computed_field.type)
-            # `list` is invariant, so a list keeps the type it is decoded into.
+            decoded = self._annotation(computed_field.type, decoded=True)
             value = (
                 decoded
                 if decoded.startswith("list[")
@@ -1392,7 +1419,7 @@ class _Module:
         if python_type.is_json:
             annotation = "list[object]" if overload.is_set_returning else "object"
             return value(annotation, annotation)
-        annotation = self._annotation(python_type)
+        annotation = self._annotation(python_type, decoded=True)
         if overload.is_set_returning:
             annotation = f"list[{annotation} | None]"
         return value(annotation, annotation)

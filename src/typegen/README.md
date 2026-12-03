@@ -18,11 +18,10 @@ For each table, view and materialized view, for example `books`:
   and relationship.
 
 Enums become `StrEnum`s and composite types become pydantic models. A `bytea`
-column reads as `postgrest.Bytea`. A `numeric` column reads as
-`postgrest.Numeric`, a `Decimal` that also reads `NaN` and the infinities, and
-takes a `Decimal` where it is written or filtered by. A type that PostgREST
-sends as text, such as `tsvector` or `inet`, is a `str`. A `Functions` class has
-one static method per database function, which returns the `FunctionCall` that
+column reads as `postgrest.Bytea`. A `numeric` is a `decimal.Decimal`, which
+also reads and writes `NaN` and the infinities. A type that PostgREST sends as
+text, such as `tsvector` or `inet`, is a `str`. A `Functions` class has one
+static method per database function, which returns the `FunctionCall` that
 `client.rpc()` runs.
 
 Objects outside the `public` schema get the schema as a prefix:
@@ -79,4 +78,3 @@ def recent_books(client: Client) -> None:
   `NULL`.
 - A `numeric` read with more than 15 significant digits keeps only the precision
   of a `float`, since the client parses the response JSON into a `float` first.
-- Typed writes reject a `numeric` that is `NaN` or infinite.

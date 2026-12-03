@@ -16,9 +16,13 @@ class Numeric(Decimal):
     A pydantic field or a `TypeAdapter` of this type decodes a number, and
     the strings `NaN`, `Infinity` and `-Infinity`, which PostgREST sends for
     the special values and a plain `Decimal` field rejects. Dumped to JSON,
-    it is its text, which PostgreSQL reads back exactly. The generator types
-    the `numeric` columns of row models as `Numeric`. A plain `Decimal` is
-    accepted wherever a value is written or filtered by.
+    it is its text, which PostgreSQL reads back exactly.
+
+    It is the class a value is decoded into where a type is passed as a
+    value: the generated computed fields and function calls of type
+    `numeric`, and `sum()` and `avg()` over a `Decimal`. Generated models
+    declare a `numeric` as `Annotated[Decimal, AllowInfNan()]` instead,
+    which reads the same values and takes a plain `Decimal`.
     """
 
     __slots__ = ()

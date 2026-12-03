@@ -23,7 +23,7 @@ from postgrest import (
     ToManyRelation,
     ToOneRelation,
 )
-from pydantic import BaseModel, Field, JsonValue
+from pydantic import AllowInfNan, BaseModel, Field, JsonValue
 from supabase_utils.types import JSON
 
 
@@ -78,8 +78,8 @@ class Address(BaseModel):
 class Geo(BaseModel):
     """The Postgres composite type `geo`, whose attributes can all be `None`."""
 
-    lat: Numeric | None = None
-    lng: Numeric | None = None
+    lat: Annotated[decimal.Decimal, AllowInfNan()] | None = None
+    lng: Annotated[decimal.Decimal, AllowInfNan()] | None = None
     level: HiddenLevel | None = None
 
 
@@ -120,7 +120,7 @@ class ClassRow(BaseModel):
     n_2fa: bool = Field(alias="2fa")
     name_Name: str | None = Field(default=None, alias="Name")
     address: Address | None = None
-    amounts: list[Numeric] | None = None
+    amounts: list[Annotated[decimal.Decimal, AllowInfNan()]] | None = None
     created_at: datetime.datetime = Field(alias="createdAt")
     datetime_: datetime.date | None = Field(default=None, alias="datetime")
     embedding: str | None = None
@@ -163,7 +163,7 @@ class ClassInsert(TypedDict):
     n_2fa: NotRequired[Annotated[bool, Field(alias="2fa")]]
     name_Name: NotRequired[Annotated[str | None, Field(alias="Name")]]
     address: NotRequired[Address | None]
-    amounts: NotRequired[list[decimal.Decimal] | None]
+    amounts: NotRequired[list[Annotated[decimal.Decimal, AllowInfNan()]] | None]
     created_at: Annotated[datetime.datetime | Literal["now"], Field(alias="createdAt")]
     datetime_: NotRequired[
         Annotated[datetime.date | Literal["now"] | None, Field(alias="datetime")]
@@ -202,7 +202,7 @@ class ClassUpdate(TypedDict, total=False):
     n_2fa: Annotated[bool, Field(alias="2fa")]
     name_Name: Annotated[str | None, Field(alias="Name")]
     address: Address | None
-    amounts: list[decimal.Decimal] | None
+    amounts: list[Annotated[decimal.Decimal, AllowInfNan()]] | None
     created_at: Annotated[datetime.datetime | Literal["now"], Field(alias="createdAt")]
     datetime_: Annotated[datetime.date | Literal["now"] | None, Field(alias="datetime")]
     embedding: str | None

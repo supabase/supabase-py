@@ -3,7 +3,7 @@ from decimal import Decimal
 from typing import Annotated, Any
 
 import pytest
-from pydantic import BaseModel, ConfigDict, Field, JsonValue
+from pydantic import AllowInfNan, BaseModel, ConfigDict, Field, JsonValue
 
 from postgrest import (
     Column,
@@ -34,7 +34,7 @@ class ItemRow(BaseModel):
     data: dict[str, JsonValue] | None = None
     stock: Annotated[int, Field(le=10)] | None = None
     cost: Decimal = Decimal(0)
-    amount: Numeric | None = None
+    amount: Annotated[Decimal, AllowInfNan()] | None = None
 
 
 class Items(Table[ItemRow]):
@@ -299,10 +299,12 @@ class TestReads:
             json={"amount.avg()": "NaN", "amount.sum()": "Infinity"},
         )
         average = partial[Items.amount.avg()]
+        total = partial[Items.amount.sum()]
 
         assert isinstance(average, Numeric)
         assert average.is_nan()
-        assert partial[Items.amount.sum()] == Decimal("Infinity")
+        assert isinstance(total, Numeric)
+        assert total.is_infinite()
 
     def test_avg_and_count_decode_as_their_type(self) -> None:
         partial = row(

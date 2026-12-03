@@ -11,7 +11,7 @@ import decimal
 import uuid
 from collections.abc import Mapping
 from enum import StrEnum
-from typing import Literal, Never, NotRequired, TypedDict
+from typing import Annotated, Literal, Never, NotRequired, TypedDict
 
 from postgrest import (
     Bytea,
@@ -24,7 +24,7 @@ from postgrest import (
     ToManyRelation,
     ToOneRelation,
 )
-from pydantic import BaseModel, JsonValue
+from pydantic import AllowInfNan, BaseModel, JsonValue
 from supabase_utils.types import JSON
 
 
@@ -140,7 +140,7 @@ class BooksRow(BaseModel):
     metadata: JsonValue | None = None
     mood: Mood | None = None
     page_counts: list[int] | None = None
-    price: Numeric | None = None
+    price: Annotated[decimal.Decimal, AllowInfNan()] | None = None
     published_on: datetime.date | None = None
     rating: float | None = None
     tags: list[str] | None = None
@@ -162,7 +162,7 @@ class BooksInsert(TypedDict):
     metadata: NotRequired[JsonValue | None]
     mood: NotRequired[Mood | None]
     page_counts: NotRequired[list[int] | None]
-    price: NotRequired[decimal.Decimal | None]
+    price: NotRequired[Annotated[decimal.Decimal, AllowInfNan()] | None]
     published_on: NotRequired[datetime.date | Literal["now"] | None]
     rating: NotRequired[float | None]
     tags: NotRequired[list[str] | None]
@@ -184,7 +184,7 @@ class BooksUpdate(TypedDict, total=False):
     metadata: JsonValue | None
     mood: Mood | None
     page_counts: list[int] | None
-    price: decimal.Decimal | None
+    price: Annotated[decimal.Decimal, AllowInfNan()] | None
     published_on: datetime.date | Literal["now"] | None
     rating: float | None
     tags: list[str] | None
@@ -234,9 +234,9 @@ class BookPricesRow(BaseModel):
     Prices per book, with the standard discount precomputed
     """
 
-    discounted_price: Numeric | None = None
+    discounted_price: Annotated[decimal.Decimal, AllowInfNan()] | None = None
     id: int
-    price: Numeric | None = None
+    price: Annotated[decimal.Decimal, AllowInfNan()] | None = None
     title: str
 
 
@@ -246,7 +246,7 @@ class BookPricesInsert(TypedDict):
     """
 
     id: NotRequired[int]
-    price: NotRequired[decimal.Decimal | None]
+    price: NotRequired[Annotated[decimal.Decimal, AllowInfNan()] | None]
     title: NotRequired[str]
 
 
@@ -256,7 +256,7 @@ class BookPricesUpdate(TypedDict, total=False):
     """
 
     id: int
-    price: decimal.Decimal | None
+    price: Annotated[decimal.Decimal, AllowInfNan()] | None
     title: str
 
 

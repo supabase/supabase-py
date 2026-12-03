@@ -11,7 +11,7 @@ import uuid
 from collections.abc import Callable
 
 from httpx import Client, MockTransport, Request, Response
-from postgrest import Numeric, SyncPostgrestClient
+from postgrest import Projection, SyncPostgrestClient
 from supabase_utils.http.adapters.httpx import HttpxSession
 
 from .goldens.hostile_schema import (
@@ -69,7 +69,7 @@ def test_insert_sends_aliased_columns_under_their_names() -> None:
         "n_2fa": True,
         "statuses": [Status.HAPPY, Status.SAY_HI],
         "address": Address.model_validate(
-            {"class": "first", "geo": Geo(lat=Numeric("1.5"))}
+            {"class": "first", "geo": Geo(lat=decimal.Decimal("1.5"))}
         ),
     }
 
@@ -146,7 +146,6 @@ def test_select_decodes_columns_into_the_row_model() -> None:
     assert row.statuses == [Status.N_2ND]
     assert row.amounts is not None
     assert row.amounts[0] == decimal.Decimal("1.25")
-    assert isinstance(row.amounts[0], Numeric)
     assert row.amounts[1].is_infinite()
     assert row.owner == 16384
     assert row.ip == "192.168.0.1/24"
@@ -162,10 +161,29 @@ def test_a_computed_field_decodes_through_its_type() -> None:
     assert rows == [([decimal.Decimal("2.5"), decimal.Decimal("Infinity")],)]
 
 
+def test_a_projection_declares_a_numeric_as_a_decimal() -> None:
+    class PriceTag(Projection[BookPrices]):
+        id: int
+        price: decimal.Decimal | None
+
+    request, rows = run(
+        lambda client: client.select(PriceTag).execute(), [{"id": 1, "price": 9.5}]
+    )
+
+    assert request.url.params["select"] == "id,price"
+    assert rows == [PriceTag(id=1, price=decimal.Decimal("9.5"))]
+
+
 def test_numeric_values_are_sent_as_their_exact_text() -> None:
     inserted = send(
         lambda client: client.insert(BookPrices)
         .values({"id": 1, "price": decimal.Decimal("12.50")})
+        .execute()
+    )
+    written_nan = send(
+        lambda client: client.update(BookPrices)
+        .values({"price": decimal.Decimal("NaN")})
+        .all()
         .execute()
     )
     filtered = send(
@@ -186,6 +204,7 @@ def test_numeric_values_are_sent_as_their_exact_text() -> None:
     )
 
     assert body(inserted) == {"id": 1, "price": "12.50"}
+    assert body(written_nan) == {"price": "NaN"}
     assert filtered.url.params["max_price"] == "9.90"
     assert filtered.url.params["price"] == "gt.0.10"
     assert body(called) == {"query": "dune", "max_price": "9.90"}

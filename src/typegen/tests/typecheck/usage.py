@@ -19,7 +19,6 @@ from postgrest import (
     CountedResponse,
     DerivedExpression,
     FunctionCall,
-    Numeric,
     PartialRow,
     SyncPostgrestClient,
 )
@@ -71,13 +70,14 @@ assert_type(
 assert_type(client.select(Books).where(Books.id == 1).single().execute(), BooksRow)
 assert_type(client.select(Books).single().execute().cover_image, Bytea | None)
 client.select(Books).where(Books.cover_image == b"\x89PNG")
-assert_type(client.select(Books).single().execute().price, Numeric | None)
+assert_type(client.select(Books).single().execute().price, decimal.Decimal | None)
 client.select(Books).where(Books.price > decimal.Decimal("9.99"))
 client.select(Books).where(Books.price > 9.99)  # error: a numeric takes a Decimal
 assert_type(
     BookPrices.discount.avg(), DerivedExpression[BookPricesRow, decimal.Decimal]
 )
 client.select(BookPrices).where(BookPrices.discount.lt(decimal.Decimal(1)))
+assert_type(client.select(BookPrices.discount).execute()[0][0], decimal.Decimal | None)
 assert_type(client.select(Books).maybe_single().execute(), BooksRow | None)
 assert_type(client.select(Books).count().execute(), CountedResponse[list[BooksRow]])
 assert_type(
