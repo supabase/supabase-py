@@ -271,10 +271,10 @@ class RealtimeChannelOptions:
         ``PostgresChangesSubscribeTimeout`` when the wait ran out.
 
         The client waits for the reply at least ``timeout`` plus 10 seconds,
-        which covers the backoff the server takes before it rejects a join, so
-        the rejection arrives before the client gives up. It has no effect on
-        a channel without ``postgres_changes`` bindings, and needs Realtime
-        v2.143.2 or later.
+        or 25 seconds without a ``timeout``, which covers the backoff the
+        server takes before it rejects a join, so the rejection arrives before
+        the client gives up. It has no effect on a channel without
+        ``postgres_changes`` bindings, and needs Realtime v2.143.2 or later.
 
         Args:
             timeout: Seconds the server waits for the subscription. None
