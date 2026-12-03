@@ -369,7 +369,7 @@ class ChecksOptions(BaseModel):
         alias="model_config",
         exclude_if=lambda value: value is None,
     )
-    str_: float | None = Field(
+    str_: int | float | None = Field(
         default=None,
         alias="str",
         exclude_if=lambda value: value is None,
@@ -401,7 +401,7 @@ class ChecksOptionsDict(TypedDict):
     class_: Annotated[str, Field(alias="class")]
     it_s: NotRequired[Annotated[int, Field(alias="it's")]]
     model_config_: NotRequired[Annotated[bool, Field(alias="model_config")]]
-    str_: NotRequired[Annotated[float, Field(alias="str")]]
+    str_: NotRequired[Annotated[int | float, Field(alias="str")]]
     a_b_a_b: NotRequired[Annotated[str, Field(alias="a-b")]]
     a_b: NotRequired[str]
     dict_: Annotated[ChecksOptionsDictDict | ChecksOptionsDict_, Field(alias="dict")]

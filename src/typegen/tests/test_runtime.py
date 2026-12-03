@@ -443,6 +443,7 @@ def test_json_schema_properties_are_sent_under_their_names() -> None:
         "options": {
             "class_": "first",
             "it_s": 1,
+            "str_": 2**53 + 1,
             "dict_": {"deep": [[{"x": None}]]},
             "mood": "Mapping",
             "maybe": None,
@@ -451,7 +452,7 @@ def test_json_schema_properties_are_sent_under_their_names() -> None:
 
     request = send(lambda client: client.insert(Checks).values(row).execute())
     options = ChecksOptions.model_validate(
-        {"class": "first", "dict": {}, "maybe": {"n": "x"}}
+        {"class": "first", "str": 2**53 + 1, "dict": {}, "maybe": {"n": "x"}}
     )
 
     sent = body(request)
@@ -460,9 +461,11 @@ def test_json_schema_properties_are_sent_under_their_names() -> None:
     assert sent["options"] == {
         "class": "first",
         "it's": 1,
+        "str": 2**53 + 1,
         "dict": {"deep": [[{"x": None}]]},
         "mood": "Mapping",
         "maybe": None,
     }
     assert options.class_ == "first"
+    assert options.str_ == 2**53 + 1
     assert options.maybe is not None

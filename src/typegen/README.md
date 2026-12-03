@@ -44,10 +44,10 @@ A check constraint can narrow a column further:
   model again when its schema does not allow `null`. The model keeps the
   properties the schema does not list, which the `TypedDict` does not take.
   `string`, `integer`, `number`, `boolean`, `array` and `object` become `str`,
-  `int`, `float`, `bool`, `list` and a nested model, and an `enum` of strings a
-  `Literal`. A list of one type and `"null"`, or an `anyOf` or `oneOf` of one
-  schema and `{"type": "null"}`, is that type or `None`. Any other schema, such
-  as a `$ref`, is a `JsonValue`.
+  `int`, `int | float`, `bool`, `list` and a nested model, and an `enum` of
+  strings a `Literal`. A list of one type and `"null"`, or an `anyOf` or `oneOf`
+  of one schema and `{"type": "null"}`, is that type or `None`. Any other
+  schema, such as a `$ref`, is a `JsonValue`.
 
 Objects outside the `public` schema get the schema as a prefix:
 `inventory.books` becomes `InventoryBooks`. A name that clashes with a keyword

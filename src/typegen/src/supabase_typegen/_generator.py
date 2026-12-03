@@ -415,9 +415,11 @@ listing values of one can become an enum."""
 _JSON_SCALARS: Final = {
     "string": "str",
     "integer": "int",
-    "number": "float",
+    "number": "int | float",
     "boolean": "bool",
 }
+"""The types of the JSON Schema scalars, a `number` as `json` decodes it, so
+pydantic does not round an integer above 2**53 into a `float`."""
 
 
 def generate(metadata: GeneratorMetadata) -> str:
