@@ -323,6 +323,7 @@ assert_type(
 )
 sync_client.insert(Books).values({"title": 1})  # error:
 sync_client.insert(Books).values({"name": "x"})  # error:
+sync_client.insert(Books).values()  # error:
 sync_client.insert(Books).execute()  # error:
 sync_client.insert(Books).values({"title": "x"}).single()  # error:
 sync_client.insert(Books).values({"title": "x"}).where(Books.id.eq(1))  # error:
@@ -378,6 +379,7 @@ sync_client.delete(Books).execute()  # error:
 
 assert_type(sync_client.select(BookTitles).execute(), list[BookTitlesRow])
 sync_client.insert(BookTitles).values({"title": "x"})  # error:
+sync_client.insert(BookTitles).values()  # error:
 sync_client.update(BookTitles).values({"title": "x"})  # error:
 sync_client.delete(BookTitles).all()  # error:
 sync_client.delete(BookTitles).where(BookTitles.id.eq(1))  # error:

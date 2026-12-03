@@ -17,10 +17,16 @@ from __future__ import annotations
 from datetime import date
 from typing import NotRequired, TypedDict
 
-from httpx import Client
-from supabase_utils.http.adapters.httpx import HttpxSession
+from httpx import AsyncClient, Client
+from supabase_utils.http.adapters.httpx import AsyncHttpxSession, HttpxSession
 
-from postgrest import Column, NullableColumn, SyncPostgrestClient, Table
+from postgrest import (
+    AsyncPostgrestClient,
+    Column,
+    NullableColumn,
+    SyncPostgrestClient,
+    Table,
+)
 
 
 class TasksRow:
@@ -51,6 +57,9 @@ class Tasks(Table[TasksRow, TasksInsert, TasksUpdate]):
 client = SyncPostgrestClient(
     "https://example.com", http_session=HttpxSession(client=Client())
 )
+async_client = AsyncPostgrestClient(
+    "https://example.com", http_session=AsyncHttpxSession(client=AsyncClient())
+)
 
 client.insert(Tasks).values({"title": "Plan", "priority": 1}).execute()
 client.insert(Tasks).values({"title": "Plan"}, {"title": "Ship"}).execute()
@@ -72,7 +81,7 @@ client.insert(Tasks).values({"title": "A"}, {"title": "B", "priority": "2"})  # 
 client.insert(Tasks).values([{"title": "Plan"}, {"title": "Ship"}])  # error: a list
 # mypy says: Argument 1 to "values" of "TypedInsertBuilder" has incompatible type "list[dict[str, str]]"; expected "TasksInsert"
 # pyright says: "list[dict[str, str]]" is not assignable to "TasksInsert"
-# pyrefly says: Argument `list[dict[str, str]]` is not assignable to parameter `*rows` with type `TasksInsert`
+# pyrefly says: Argument `list[dict[str, str]]` is not assignable to parameter `row` with type `TasksInsert`
 
 client.select(Tasks).where(Tasks.priority == "high")  # error: a str for an int
 # mypy says: is deprecated: the value is not of the type of the expression, so this is no filter; compare with a value of that type, or use is_null() for NULL
@@ -90,14 +99,24 @@ client.select(Tasks).where(Tasks.due_on != None)  # error: NULL  # noqa: E711
 
 client.update(Tasks).values({"priority": 1}).execute()  # error: no where()
 # mypy says: is deprecated: call where() to choose the rows to affect, or all() for every row, before execute()
-# mypy says: Invalid self argument "TypedMutationBuilder[TableExecutor, TasksRow]" to attribute function "execute" with type "Callable[[_CallWhereOrAllFirst], None]"
+# mypy says: Invalid self argument "TypedMutationBuilder[TableExecutor, TasksRow]" to attribute function "execute" with type "Callable[[_CallWhereOrAllFirst], Any]"
 # pyright says: "TypedMutationBuilder[TableExecutor, TasksRow]" is not assignable to "_CallWhereOrAllFirst"
 # pyrefly says: call where() to choose the rows to affect, or all() for every row, before execute()
 # pyrefly says: Argument `TypedMutationBuilder[TableExecutor, TasksRow]` is not assignable to parameter `self` with type `_CallWhereOrAllFirst`
 
 client.delete(Tasks).execute()  # error: no where()
 # mypy says: is deprecated: call where() to choose the rows to affect, or all() for every row, before execute()
-# mypy says: Invalid self argument "TypedMutationBuilder[TableExecutor, TasksRow]" to attribute function "execute" with type "Callable[[_CallWhereOrAllFirst], None]"
+# mypy says: Invalid self argument "TypedMutationBuilder[TableExecutor, TasksRow]" to attribute function "execute" with type "Callable[[_CallWhereOrAllFirst], Any]"
 # pyright says: "TypedMutationBuilder[TableExecutor, TasksRow]" is not assignable to "_CallWhereOrAllFirst"
 # pyrefly says: call where() to choose the rows to affect, or all() for every row, before execute()
 # pyrefly says: Argument `TypedMutationBuilder[TableExecutor, TasksRow]` is not assignable to parameter `self` with type `_CallWhereOrAllFirst`
+
+
+async def main() -> None:
+    await async_client.delete(Tasks).all().execute()
+    await async_client.delete(Tasks).execute()  # error: no where()
+    # mypy says: is deprecated: call where() to choose the rows to affect, or all() for every row, before execute()
+    # mypy says: Invalid self argument "TypedMutationBuilder[AsyncTableExecutor, TasksRow]" to attribute function "execute" with type "Callable[[_CallWhereOrAllFirst], Any]"
+    # pyright says: "TypedMutationBuilder[AsyncTableExecutor, TasksRow]" is not assignable to "_CallWhereOrAllFirst"
+    # pyrefly says: call where() to choose the rows to affect, or all() for every row, before execute()
+    # pyrefly says: Argument `TypedMutationBuilder[AsyncTableExecutor, TasksRow]` is not assignable to parameter `self` with type `_CallWhereOrAllFirst`

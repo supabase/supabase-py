@@ -367,13 +367,12 @@ def _insert_payload(
     JSON object for one row and a list of them otherwise, validated against
     its `insert_type` and dumped by alias when it has one.
 
-    Raises `ValidationError` for a row that does not validate and
-    `TypeError` for a row that is not a mapping of column names to values.
+    Raises `ValidationError` for a row that does not validate, located by
+    the index of the row, and `TypeError` for a row that is not a mapping
+    of column names to values.
     """
     if table.insert_type is None:
         written: Sequence[object] = rows
-    elif len(rows) == 1:
-        written = (_written(_row_adapter(table.insert_type), rows[0]),)
     else:
         adapter = _rows_adapter(table.insert_type)
         written = cast("list[object]", _written(adapter, list(rows)))

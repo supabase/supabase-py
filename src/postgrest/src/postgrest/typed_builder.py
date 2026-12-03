@@ -712,9 +712,13 @@ class TypedMutationBuilder[Executor: (TableExecutor, AsyncTableExecutor), Row]:
         category=None,
     )
     # pyrefly: ignore[invalid-annotation]
-    def execute(self: _CallWhereOrAllFirst) -> None:
+    def execute(self: _CallWhereOrAllFirst) -> Any:
         """A type error that says to call `where()` or `all()` first, which
         return the request that can run.
+
+        Returns:
+            Nothing, since it always raises. The return type is `Any` so that
+            awaiting it on an async client adds no second error.
 
         Raises:
             TypeError: Always, since the rows to affect are not chosen yet.
@@ -750,8 +754,10 @@ class TypedInsertBuilder[Executor: (TableExecutor, AsyncTableExecutor), Row, Ins
     executor: Executor
     """The executor that will run the insert."""
 
-    def values(self, *rows: Insert) -> TypedInsertValuesBuilder[Executor, Row]:
-        """Insert `rows`, one request for all of them:
+    def values(
+        self, row: Insert, /, *rows: Insert
+    ) -> TypedInsertValuesBuilder[Executor, Row]:
+        """Insert `row` and `rows`, one request for all of them:
 
             client.insert(Books).values({"title": "Dune"}).execute()
             client.insert(Books).values({"title": "Dune"}, {"title": "Emma"}).execute()
@@ -769,7 +775,8 @@ class TypedInsertBuilder[Executor: (TableExecutor, AsyncTableExecutor), Row, Ins
         inserted rows instead.
 
         Args:
-            *rows: The rows, of the `Insert` type.
+            row: The first row, of the `Insert` type.
+            *rows: The other rows.
 
         Returns:
             The insert, which can still decide what happens on a conflict.
@@ -777,14 +784,15 @@ class TypedInsertBuilder[Executor: (TableExecutor, AsyncTableExecutor), Row, Ins
         Raises:
             pydantic.ValidationError: For a row that does not validate
                 against the `insert_type`, including one that is not a
-                mapping at all.
+                mapping at all. Each error is located by the index of the
+                row, `(1, "title")` for the title of the second row.
             TypeError: On a table without an `insert_type`, for a row that
                 is not a mapping.
         """
         request = TableRequest(
             table=self.table,
             operation=TableOperation.INSERT,
-            payload=_insert_payload(self.table, rows, "insert"),
+            payload=_insert_payload(self.table, (row, *rows), "insert"),
             shape=ResultShape.NONE,
         )
         return TypedInsertValuesBuilder(request, self.executor, _none)

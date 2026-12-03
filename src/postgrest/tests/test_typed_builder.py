@@ -645,12 +645,10 @@ class TestWrites:
             {"title": "x"}, {"title": "y", "pages": 2}
         ).execute()
         builder.insert(Books).values(*more).execute()
-        builder.insert(Books).values().execute()
 
         assert [request.payload for request in executor.requests] == [
             [{"title": "x"}, {"title": "y", "pages": 2}],
             {"title": "z"},
-            [],
         ]
 
     def test_insert_serializes_a_model_as_pydantic_does(self) -> None:
@@ -706,14 +704,14 @@ class TestWrites:
     @pytest.mark.parametrize(
         ("rows", "location"),
         [
-            (("title",), ()),
-            ((7,), ()),
-            (({"pages": 1},), ("title",)),
-            (({"title": 1},), ("title",)),
-            (({"title": "x", "author": "y"},), ("author",)),
+            (("title",), (0,)),
+            ((7,), (0,)),
+            (({"pages": 1},), (0, "title")),
+            (({"title": 1},), (0, "title")),
+            (({"title": "x", "author": "y"},), (0, "author")),
             (({"title": "x"}, {"title": "y", "pages": "many"}), (1, "pages")),
             (({"title": "x"}, {"titel": "y"}), (1, "title")),
-            (([{"title": "x"}],), ()),
+            (([{"title": "x"}],), (0,)),
         ],
         ids=[
             "text",
