@@ -1,5 +1,6 @@
 from collections.abc import AsyncIterator
 from datetime import date
+from decimal import Decimal
 
 import pytest
 
@@ -18,6 +19,7 @@ from tests.typed_schema import (
     BookTitlesRow,
     Events,
     Places,
+    Prices,
 )
 
 DUNE = BooksRow(
@@ -481,6 +483,46 @@ async def test_writes_take_the_server_time(client: AsyncPostgrestClient) -> None
             .where(Events.id.in_([row.id for row in inserted]))
             .execute()
         )
+
+
+async def test_numeric_values_round_trip_exactly(
+    client: AsyncPostgrestClient,
+) -> None:
+    inserted = (
+        await client.insert(Prices)
+        .values(
+            [
+                {"amount": Decimal("12.50"), "ratio": Decimal("NaN")},
+                {"amount": Decimal("0.10"), "ratio": Decimal("-Infinity")},
+            ]
+        )
+        .returning()
+        .execute()
+    )
+    ids = [row.id for row in inserted]
+    try:
+        first, second = inserted
+        assert first.amount == Decimal("12.50")
+        assert first.ratio is not None
+        assert first.ratio.is_nan()
+        assert second.ratio == Decimal("-Infinity")
+
+        cheap = (
+            await client.select(Prices)
+            .where(Prices.id.in_(ids) & (Prices.amount < Decimal("1.00")))
+            .execute()
+        )
+        average = (
+            await client.select(Prices.amount.avg())
+            .where(Prices.id.in_(ids))
+            .scalars()
+            .single()
+            .execute()
+        )
+        assert [row.id for row in cheap] == [second.id]
+        assert average == Decimal("6.30")
+    finally:
+        await client.delete(Prices).where(Prices.id.in_(ids)).execute()
 
 
 async def test_update_all_in_a_dry_run(client: AsyncPostgrestClient) -> None:
