@@ -9,6 +9,7 @@ from __future__ import annotations
 import datetime
 import decimal
 import uuid
+from collections.abc import Sequence
 from enum import StrEnum
 from typing import TYPE_CHECKING, Annotated, Any, Literal, Never, NotRequired, TypedDict
 
@@ -133,6 +134,7 @@ class ClassRow(BaseModel):
     id: uuid.UUID
     ip: str | None = None
     json_: JsonValue | None = Field(default=None, alias="json")
+    layers: list[JsonValue] | None = None
     model_config_: str | None = Field(default=None, alias="model_config")
     mystery: Any | None = None
     name: str
@@ -177,6 +179,7 @@ class ClassInsert(TypedDict):
     id: NotRequired[uuid.UUID]
     ip: NotRequired[str | None]
     json_: NotRequired[Annotated[JSON | None, Field(alias="json")]]
+    layers: NotRequired[Sequence[JSON] | None]
     model_config_: NotRequired[Annotated[str | None, Field(alias="model_config")]]
     mystery: NotRequired[Any | None]
     name: str
@@ -214,6 +217,7 @@ class ClassUpdate(TypedDict, total=False):
     id: uuid.UUID
     ip: str | None
     json_: Annotated[JSON | None, Field(alias="json")]
+    layers: Sequence[JSON] | None
     model_config_: Annotated[str | None, Field(alias="model_config")]
     mystery: Any | None
     name: str
@@ -522,6 +526,7 @@ class Class(Table[ClassRow, ClassInsert, ClassUpdate]):
     id = Column[ClassRow, uuid.UUID]("id")
     ip = NullableColumn[ClassRow, str]("ip")
     json_ = NullableColumn[ClassRow, JsonValue]("json")
+    layers = NullableColumn[ClassRow, list[JsonValue]]("layers")
     model_config_ = NullableColumn[ClassRow, str]("model_config")
     mystery = NullableColumn[ClassRow, Any]("mystery")
     name = Column[ClassRow, str]("name")
@@ -863,7 +868,7 @@ class Functions_:
     def merge_settings(
         *,
         settings: JSON,
-        layers: list[JSON] | None = None,
+        layers: Sequence[JSON] | None = None,
     ) -> FunctionCall[Never, object]:
         """Calls the `merge_settings` function. An argument left out, or `None`, takes
         its default.

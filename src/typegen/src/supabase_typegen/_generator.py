@@ -63,6 +63,7 @@ _TYPE_NAMES: Final = frozenset(
         "NotRequired",
         "NullableColumn",
         "Numeric",
+        "Sequence",
         "StrEnum",
         "TYPE_CHECKING",
         "Table",
@@ -204,6 +205,15 @@ _JSON_VALUE: Final = _PythonType(
 _STR: Final = _PythonType("str")
 _INT: Final = _PythonType("int")
 _FLOAT: Final = _PythonType("float")
+
+
+def _accepted_list(element: str | None) -> str | None:
+    """The type an array of elements written or passed as `element` takes: a
+    `Sequence` of `JSON`, since `list` is invariant and a `list[JsonValue]`
+    read from a row is no `list[JSON]`, and a `list` otherwise."""
+    if element is None:
+        return None
+    return f"Sequence[{element}]" if element == "JSON" else f"list[{element}]"
 
 
 def _isoformat(value: str) -> str:
@@ -350,6 +360,7 @@ _IMPORTS: Final[dict[str, str]] = {
     "TYPE_CHECKING": "typing",
     "TypedDict": "typing",
     "Mapping": "collections.abc",
+    "Sequence": "collections.abc",
     "StrEnum": "enum",
     "AllowInfNan": "pydantic",
     "BaseModel": "pydantic",
@@ -756,8 +767,8 @@ class _Module:
                 if encode is None
                 else lambda value: f"[{encode('item')} for item in {value}]",
                 None if element.sent is None else f"list[{element.sent}]",
-                None if element.written is None else f"list[{element.written}]",
-                None if element.passed is None else f"list[{element.passed}]",
+                _accepted_list(element.written),
+                _accepted_list(element.passed),
                 decodes=element.decodes,
                 is_json=element.is_json,
                 fits_query=element.fits_query,

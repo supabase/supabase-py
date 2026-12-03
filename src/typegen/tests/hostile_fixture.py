@@ -364,6 +364,7 @@ def hostile_metadata() -> JsonObject:
             ),
             column(CLASS_TABLE, "public", "class", "ip", "inet", nullable=True),
             column(CLASS_TABLE, "public", "class", "json", "jsonb", nullable=True),
+            column(CLASS_TABLE, "public", "class", "layers", "_jsonb", nullable=True),
             column(
                 CLASS_TABLE, "public", "class", "model_config", "text", nullable=True
             ),
