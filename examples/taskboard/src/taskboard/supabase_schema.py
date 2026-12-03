@@ -12,7 +12,10 @@ import uuid
 from enum import StrEnum
 from typing import Annotated, Literal, Never, NotRequired, TypedDict
 
-from postgrest import (
+from pydantic import AllowInfNan, BaseModel, JsonValue
+
+from supabase import (
+    JSON,
     Column,
     ComputedField,
     FunctionCall,
@@ -21,8 +24,6 @@ from postgrest import (
     ToManyRelation,
     ToOneRelation,
 )
-from pydantic import AllowInfNan, BaseModel, JsonValue
-from supabase_utils.types import JSON
 
 
 class MemberRole(StrEnum):
@@ -152,7 +153,7 @@ class ProjectsInsert(TypedDict):
     description: NotRequired[str | None]
     name: str
     owner_id: NotRequired[uuid.UUID]
-    settings: NotRequired[JsonValue]
+    settings: NotRequired[JSON]
     slug: str
     updated_at: NotRequired[datetime.datetime | Literal["now"]]
 
@@ -168,7 +169,7 @@ class ProjectsUpdate(TypedDict, total=False):
     description: str | None
     name: str
     owner_id: uuid.UUID
-    settings: JsonValue
+    settings: JSON
     slug: str
     updated_at: datetime.datetime | Literal["now"]
 
@@ -668,10 +669,10 @@ class Functions:
     @staticmethod
     def graphql_public_graphql(
         *,
-        extensions: JsonValue | None = None,
+        extensions: JSON | None = None,
         operation_name: str | None = None,
         query: str | None = None,
-        variables: JsonValue | None = None,
+        variables: JSON | None = None,
     ) -> FunctionCall[Never, object]:
         """Calls the `graphql_public.graphql` function. An argument left out, or `None`,
         takes its default.
