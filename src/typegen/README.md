@@ -27,6 +27,11 @@ sends as text, such as `tsvector` or `inet`, is a `str`. A `Functions` class has
 one static method per database function, which returns the `FunctionCall` that
 `client.rpc()` runs.
 
+An enum also gets a `Value` alias, `MoodValue` for `Mood`, of the enum or one of
+its values as a string. Inserts, updates, filters and function arguments take
+it, so `{"mood": "happy"}` and `Books.mood == "happy"` type check like
+`Mood.HAPPY`. Rows read the enum.
+
 Objects outside the `public` schema get the schema as a prefix:
 `inventory.books` becomes `InventoryBooks`. A name that clashes with a keyword
 gets a trailing underscore.
@@ -84,5 +89,8 @@ def recent_books(client: Client) -> None:
   is not generated returns `object`.
 - Ranges and `interval` are `str`, and array elements are assumed not to be
   `NULL`.
+- A column selected on its own is typed as its filters take it, so
+  `client.select(Books.mood)` reads a `MoodValue`, though the value is a `Mood`
+  at run time, and a `bytea` column reads `bytes` rather than `Bytea`.
 - A `numeric` read with more than 15 significant digits keeps only the precision
   of a `float`, since the client parses the response JSON into a `float` first.

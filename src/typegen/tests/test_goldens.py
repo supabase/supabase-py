@@ -26,8 +26,11 @@ from supabase_typegen._generator import _BASE_MODEL_ATTRIBUTES
 from .hostile_fixture import (
     argument,
     builtin_reference,
+    column,
     hostile_metadata,
     overload,
+    table,
+    user_type,
 )
 
 TESTS = Path(__file__).parent
@@ -129,6 +132,39 @@ def test_modules_only_annotations_use_are_imported_for_type_checking(
     path.write_text(module)
 
     assert "\nif TYPE_CHECKING:\n    import datetime\n    import uuid\n" in module
+    result = ruff(*LINT, path=path)
+    assert result.returncode == 0, result.stdout + result.stderr
+    runpy.run_path(str(path))
+
+
+def test_enum_value_aliases_are_formatted_and_leave_class_names_as_they_are(
+    tmp_path: Path,
+) -> None:
+    document: dict[str, object] = {
+        **hostile_metadata(),
+        "tables": [table(1, "public", "status_value")],
+        "columns": [
+            column(
+                1, "public", "status_value", "status", "status", type_schema="public"
+            )
+        ],
+        "types": [
+            user_type(2, "public", "status", enums=[f"label {n}" for n in range(12)])
+        ],
+        "rpcFunctions": [],
+    }
+    module = generate(parse_generator_metadata(json.dumps(document)))
+    path = tmp_path / "supabase_schema.py"
+    path.write_text(module)
+
+    assert "\nclass StatusValue(Table[StatusValueRow, " in module
+    assert (
+        '\ntype StatusValue_ = (\n    Status\n    | Literal[\n        "label 0",\n'
+        in module
+    )
+    assert '    status = Column[StatusValueRow, StatusValue_]("status")\n' in module
+    formatted = ruff("format", "--check", "--diff", path=path)
+    assert formatted.returncode == 0, formatted.stdout + formatted.stderr
     result = ruff(*LINT, path=path)
     assert result.returncode == 0, result.stdout + result.stderr
     runpy.run_path(str(path))

@@ -36,6 +36,12 @@ class OtherStatus(StrEnum):
     OFF = "off"
 
 
+type OtherStatusValue = OtherStatus | Literal["on", "off"]
+"""The enum `OtherStatus` or one of its values as a `str`, which inserts, updates,
+filters and function arguments take. Rows read the enum.
+"""
+
+
 class HiddenLevel(StrEnum):
     """The Postgres enum `hidden.level`."""
 
@@ -43,11 +49,23 @@ class HiddenLevel(StrEnum):
     HIGH = "high"
 
 
+type HiddenLevelValue = HiddenLevel | Literal["low", "high"]
+"""The enum `HiddenLevel` or one of its values as a `str`, which inserts, updates,
+filters and function arguments take. Rows read the enum.
+"""
+
+
 class HiddenFlag(StrEnum):
     """The Postgres enum `hidden._flag`."""
 
     UP = "up"
     DOWN = "down"
+
+
+type HiddenFlagValue = HiddenFlag | Literal["up", "down"]
+"""The enum `HiddenFlag` or one of its values as a `str`, which inserts, updates,
+filters and function arguments take. Rows read the enum.
+"""
 
 
 class Status(StrEnum):
@@ -63,6 +81,15 @@ class Status(StrEnum):
     UNNAMED = "-"
     SAY_HI = 'say "hi"'
     BACK_SLASH = "back\\slash"
+
+
+type StatusValue = (
+    Status
+    | Literal["Happy", "happy", "very-happy", "2nd", "-", 'say "hi"', "back\\slash"]
+)
+"""The enum `Status` or one of its values as a `str`, which inserts, updates, filters
+and function arguments take. Rows read the enum.
+"""
 
 
 class Address(BaseModel):
@@ -98,7 +125,7 @@ class OtherItemsInsert(TypedDict):
     """
 
     id: int
-    status: OtherStatus
+    status: OtherStatusValue
 
 
 class OtherItemsUpdate(TypedDict, total=False):
@@ -107,7 +134,7 @@ class OtherItemsUpdate(TypedDict, total=False):
     """
 
     id: int
-    status: OtherStatus
+    status: OtherStatusValue
 
 
 class ClassRow(BaseModel):
@@ -186,7 +213,7 @@ class ClassInsert(TypedDict):
     period: NotRequired[str | None]
     search: NotRequired[str | None]
     starts: NotRequired[datetime.time | Literal["now"] | None]
-    statuses: NotRequired[list[Status] | None]
+    statuses: NotRequired[list[StatusValue] | None]
     str_: NotRequired[Annotated[str | None, Field(alias="str")]]
     table: NotRequired[str | None]
     table_: NotRequired[str | None]
@@ -195,7 +222,7 @@ class ClassInsert(TypedDict):
         Annotated[str | None, Field(alias="victory road")]
     ]
     victory_road: NotRequired[str | None]
-    статус: NotRequired[Status | None]
+    статус: NotRequired[StatusValue | None]
 
 
 class ClassUpdate(TypedDict, total=False):
@@ -224,14 +251,14 @@ class ClassUpdate(TypedDict, total=False):
     period: str | None
     search: str | None
     starts: datetime.time | Literal["now"] | None
-    statuses: list[Status] | None
+    statuses: list[StatusValue] | None
     str_: Annotated[str | None, Field(alias="str")]
     table: str | None
     table_: str | None
     took: str | None
     victory_road_victory_road: Annotated[str | None, Field(alias="victory road")]
     victory_road: str | None
-    статус: Status | None
+    статус: StatusValue | None
 
 
 class DocumentTagsRow(BaseModel):
@@ -401,7 +428,7 @@ class NoneInsert(TypedDict):
     `None` inserts `NULL`.
     """
 
-    flag: HiddenFlag
+    flag: HiddenFlagValue
 
 
 class NoneUpdate(TypedDict, total=False):
@@ -409,7 +436,7 @@ class NoneUpdate(TypedDict, total=False):
     writes `NULL`.
     """
 
-    flag: HiddenFlag
+    flag: HiddenFlagValue
 
 
 class TagsRow(BaseModel):
@@ -501,7 +528,7 @@ class OtherItems(Table[OtherItemsRow, OtherItemsInsert, OtherItemsUpdate]):
     __tablename__ = "items"
     __schema__ = "other"
     id = Column[OtherItemsRow, int]("id")
-    status = Column[OtherItemsRow, OtherStatus]("status")
+    status = Column[OtherItemsRow, OtherStatusValue]("status")
 
 
 class Class(Table[ClassRow, ClassInsert, ClassUpdate]):
@@ -539,7 +566,7 @@ class Class(Table[ClassRow, ClassInsert, ClassUpdate]):
     """
     search = NullableColumn[ClassRow, str]("search")
     starts = NullableColumn[ClassRow, datetime.time]("starts")
-    statuses = NullableColumn[ClassRow, list[Status]]("statuses")
+    statuses = NullableColumn[ClassRow, list[StatusValue]]("statuses")
     str_ = NullableColumn[ClassRow, str]("str")
     table = NullableColumn[ClassRow, str]("table")
     table_ = NullableColumn[ClassRow, str]("table_")
@@ -547,7 +574,7 @@ class Class(Table[ClassRow, ClassInsert, ClassUpdate]):
     took = NullableColumn[ClassRow, str]("took")
     victory_road_victory_road = NullableColumn[ClassRow, str]("victory road")
     victory_road = NullableColumn[ClassRow, str]("victory_road")
-    статус = NullableColumn[ClassRow, Status]("статус")
+    статус = NullableColumn[ClassRow, StatusValue]("статус")
     class_label = ComputedField[ClassRow, str]("class_label")
     scores = ComputedField[ClassRow, list[Numeric]]("scores", list[Numeric])
     __primary_key__ = (id,)
@@ -718,7 +745,7 @@ class None_(Table[NoneRow, NoneInsert, NoneUpdate]):
 
     __tablename__ = "none"
     __schema__ = "public"
-    flag = Column[NoneRow, HiddenFlag]("flag")
+    flag = Column[NoneRow, HiddenFlagValue]("flag")
 
 
 class Tags(Table[TagsRow, TagsInsert, TagsUpdate]):
@@ -927,7 +954,7 @@ class Functions_:
         *,
         payload: bytes,
         place: Address,
-        status: Status,
+        status: StatusValue,
         when: datetime.datetime,
     ) -> FunctionCall[Never, object]:
         """Calls the `search` function."""

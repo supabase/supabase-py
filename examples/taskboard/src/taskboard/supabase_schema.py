@@ -38,6 +38,12 @@ class MemberRole(StrEnum):
     VIEWER = "viewer"
 
 
+type MemberRoleValue = MemberRole | Literal["owner", "editor", "viewer"]
+"""The enum `MemberRole` or one of its values as a `str`, which inserts, updates,
+filters and function arguments take. Rows read the enum.
+"""
+
+
 class TaskStatus(StrEnum):
     """The Postgres enum `task_status`.
 
@@ -50,6 +56,15 @@ class TaskStatus(StrEnum):
     BLOCKED = "blocked"
     IN_REVIEW = "in_review"
     DONE = "done"
+
+
+type TaskStatusValue = (
+    TaskStatus
+    | Literal["backlog", "todo", "in_progress", "blocked", "in_review", "done"]
+)
+"""The enum `TaskStatus` or one of its values as a `str`, which inserts, updates,
+filters and function arguments take. Rows read the enum.
+"""
 
 
 class ProfilesRow(BaseModel):
@@ -109,7 +124,7 @@ class ProjectMembersInsert(TypedDict):
 
     joined_at: NotRequired[datetime.datetime | Literal["now"]]
     project_id: int
-    role: NotRequired[MemberRole]
+    role: NotRequired[MemberRoleValue]
     user_id: uuid.UUID
 
 
@@ -120,7 +135,7 @@ class ProjectMembersUpdate(TypedDict, total=False):
 
     joined_at: datetime.datetime | Literal["now"]
     project_id: int
-    role: MemberRole
+    role: MemberRoleValue
     user_id: uuid.UUID
 
 
@@ -295,7 +310,7 @@ class TasksInsert(TypedDict):
     labels: NotRequired[list[str]]
     priority: NotRequired[int]
     project_id: int
-    status: NotRequired[TaskStatus]
+    status: NotRequired[TaskStatusValue]
     title: str
     updated_at: NotRequired[datetime.datetime | Literal["now"]]
 
@@ -316,7 +331,7 @@ class TasksUpdate(TypedDict, total=False):
     labels: list[str]
     priority: int
     project_id: int
-    status: TaskStatus
+    status: TaskStatusValue
     title: str
     updated_at: datetime.datetime | Literal["now"]
 
@@ -411,7 +426,7 @@ class ProjectMembers(
     __schema__ = "public"
     joined_at = Column[ProjectMembersRow, datetime.datetime]("joined_at")
     project_id = Column[ProjectMembersRow, int]("project_id")
-    role = Column[ProjectMembersRow, MemberRole]("role")
+    role = Column[ProjectMembersRow, MemberRoleValue]("role")
     user_id = Column[ProjectMembersRow, uuid.UUID]("user_id")
     project_overview = ToOneRelation[ProjectMembersRow, ProjectOverviewRow](
         "project_overview",
@@ -558,7 +573,7 @@ class Tasks(Table[TasksRow, TasksInsert, TasksUpdate]):
     """0 is the most urgent, 4 the least."""
     project_id = Column[TasksRow, int]("project_id")
     search = NullableColumn[TasksRow, str]("search")
-    status = Column[TasksRow, TaskStatus]("status")
+    status = Column[TasksRow, TaskStatusValue]("status")
     title = Column[TasksRow, str]("title")
     updated_at = Column[TasksRow, datetime.datetime]("updated_at")
     is_overdue = ComputedField[TasksRow, bool]("is_overdue")
@@ -657,7 +672,7 @@ class StatusCounts:
     """
 
     estimate_hours = NullableColumn[StatusCountsRow, decimal.Decimal]("estimate_hours")
-    status = Column[StatusCountsRow, TaskStatus]("status")
+    status = Column[StatusCountsRow, TaskStatusValue]("status")
     task_count = NullableColumn[StatusCountsRow, int]("task_count")
 
 
@@ -698,7 +713,7 @@ class Functions:
         *,
         project_id: int,
         username: str,
-        role: MemberRole | None = None,
+        role: MemberRoleValue | None = None,
     ) -> FunctionCall[Never, ProjectMembersRow | None]:
         """Calls the `invite_member` function, which returns a row of `project_members`.
         An argument left out, or `None`, takes its default.

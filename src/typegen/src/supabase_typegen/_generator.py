@@ -33,6 +33,7 @@ from ._names import (
 )
 from ._source import (
     INDENT,
+    LINE_LENGTH,
     LINE_TERMINATORS,
     Group,
     docstring,
@@ -166,7 +167,8 @@ class _PythonType:
     sent: str | None = None
     """The type a value is filtered by, and passed and written by unless
     `passed` or `written` is set, when it is wider than `annotation`: `bytes`
-    for a `bytea` read as `Bytea`."""
+    for a `bytea` read as `Bytea`, and `MoodValue`, which also takes the
+    labels as strings, for an enum read as `Mood`."""
 
     written: str | None = None
     """The type an inserted or updated column value takes, when it differs
@@ -527,6 +529,7 @@ class _Module:
         }
         self._class_names: set[str] = set(_TYPE_NAMES)
         self._type_names: dict[tuple[str, str], str] = {}
+        self._enum_value_names: dict[tuple[str, str], str] = {}
         self._imports: set[str] = set()
         self._modules: set[str] = set()
         self.tables = self._described_tables()
@@ -636,6 +639,10 @@ class _Module:
                 (column.name for column in table.columns),
                 reserved=_FIELD_RESERVED,
                 aliased=True,
+            )
+        for key in self.emitted_enums():
+            self._enum_value_names[key] = self._claim_class(
+                f"{_type_base_name(*key)}Value"
             )
 
     def emitted_enums(self) -> list[tuple[str, str]]:
@@ -776,7 +783,9 @@ class _Module:
             )
         key = (schema, format)
         if key in self._enums:
-            return _PythonType(self._type_names[key], decodes=True)
+            return _PythonType(
+                self._type_names[key], sent=self._enum_value_names[key], decodes=True
+            )
         if key in self._composites:
             return _PythonType(
                 self._type_names[key], _model_dump, decodes=True, fits_query=False
@@ -858,12 +867,13 @@ class _Module:
         return "\n".join(lines)
 
     def _enum(self, type_: Type) -> list[str]:
-        name = self._type_names[(type_.schema, type_.name)]
+        key = (type_.schema, type_.name)
+        name = self._type_names[key]
         members = unique_names(type_.enums, identifier=constant_name)
         lines = [
             f"class {name}({self._import('StrEnum')}):",
             *docstring(
-                f"The Postgres enum `{_display_name(type_.schema, type_.name)}`.",
+                f"The Postgres enum `{_display_name(*key)}`.",
                 type_.comment,
                 indent=INDENT,
             ),
@@ -872,7 +882,30 @@ class _Module:
         lines += [
             f"{INDENT}{members[label]} = {string(label)}" for label in type_.enums
         ]
+        alias = self._enum_value_names[key]
+        lines += ["", "", *self._enum_value(name, alias, type_.enums)]
         return lines
+
+    def _enum_value(self, enum: str, alias: str, labels: Sequence[str]) -> list[str]:
+        """The `alias` of `enum` or one of its `labels` as a string, which
+        inserts, updates, filters and function arguments take, broken over
+        lines as a formatter breaks it."""
+        head = f"type {alias} = "
+        literal = Group(
+            f"| {self._import('Literal')}", [string(label) for label in labels], "[]"
+        )
+        union = f"{enum} {literal.inline()}"
+        if len(head + union) <= LINE_LENGTH:
+            lines = [head + union]
+        elif len(INDENT + union) <= LINE_LENGTH:
+            lines = [f"{head}(", INDENT + union, ")"]
+        else:
+            lines = [f"{head}(", INDENT + enum, *literal.lines(INDENT), ")"]
+        return lines + docstring(
+            f"The enum `{enum}` or one of its values as a `str`, which inserts, "
+            "updates, filters and function arguments take. Rows read the enum.",
+            indent="",
+        )
 
     def _composite(self, type_: Type) -> list[str]:
         name = self._type_names[(type_.schema, type_.name)]

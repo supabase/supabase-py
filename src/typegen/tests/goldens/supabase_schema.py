@@ -38,12 +38,24 @@ class InventoryCondition(StrEnum):
     USED = "used"
 
 
+type InventoryConditionValue = InventoryCondition | Literal["new", "used"]
+"""The enum `InventoryCondition` or one of its values as a `str`, which inserts,
+updates, filters and function arguments take. Rows read the enum.
+"""
+
+
 class Mood(StrEnum):
     """The Postgres enum `mood`."""
 
     HAPPY = "happy"
     VERY_HAPPY = "very happy"
     SAD = "sad"
+
+
+type MoodValue = Mood | Literal["happy", "very happy", "sad"]
+"""The enum `Mood` or one of its values as a `str`, which inserts, updates, filters and
+function arguments take. Rows read the enum.
+"""
 
 
 class InventoryBooksRow(BaseModel):
@@ -88,7 +100,7 @@ class InventoryStockInsert(TypedDict):
     """
 
     book_id: int
-    condition: NotRequired[InventoryCondition]
+    condition: NotRequired[InventoryConditionValue]
     copy_id: int
     quantity: NotRequired[int]
 
@@ -99,7 +111,7 @@ class InventoryStockUpdate(TypedDict, total=False):
     """
 
     book_id: int
-    condition: InventoryCondition
+    condition: InventoryConditionValue
     copy_id: int
     quantity: int
 
@@ -163,7 +175,7 @@ class BooksInsert(TypedDict):
     id: NotRequired[int]
     in_print: NotRequired[bool]
     metadata: NotRequired[JSON | None]
-    mood: NotRequired[Mood | None]
+    mood: NotRequired[MoodValue | None]
     page_counts: NotRequired[list[int] | None]
     price: NotRequired[Annotated[decimal.Decimal, AllowInfNan()] | None]
     published_on: NotRequired[datetime.date | Literal["now"] | None]
@@ -185,7 +197,7 @@ class BooksUpdate(TypedDict, total=False):
     id: int
     in_print: bool
     metadata: JSON | None
-    mood: Mood | None
+    mood: MoodValue | None
     page_counts: list[int] | None
     price: Annotated[decimal.Decimal, AllowInfNan()] | None
     published_on: datetime.date | Literal["now"] | None
@@ -404,7 +416,7 @@ class InventoryStock(
     __tablename__ = "stock"
     __schema__ = "inventory"
     book_id = Column[InventoryStockRow, int]("book_id")
-    condition = Column[InventoryStockRow, InventoryCondition]("condition")
+    condition = Column[InventoryStockRow, InventoryConditionValue]("condition")
     copy_id = Column[InventoryStockRow, int]("copy_id")
     id = Column[InventoryStockRow, int]("id")
     quantity = Column[InventoryStockRow, int]("quantity")
@@ -465,7 +477,7 @@ class Books(Table[BooksRow, BooksInsert, BooksUpdate]):
     id = Column[BooksRow, int]("id")
     in_print = Column[BooksRow, bool]("in_print")
     metadata = NullableColumn[BooksRow, JsonValue]("metadata")
-    mood = NullableColumn[BooksRow, Mood]("mood")
+    mood = NullableColumn[BooksRow, MoodValue]("mood")
     page_counts = NullableColumn[BooksRow, list[int]]("page_counts")
     price = NullableColumn[BooksRow, decimal.Decimal]("price")
     published_on = NullableColumn[BooksRow, datetime.date]("published_on")
@@ -473,7 +485,7 @@ class Books(Table[BooksRow, BooksInsert, BooksUpdate]):
     tags = NullableColumn[BooksRow, list[str]]("tags")
     title = Column[BooksRow, str]("title")
     updated_at = NullableColumn[BooksRow, datetime.datetime]("updated_at")
-    mood_or_default = ComputedField[BooksRow, Mood]("mood_or_default", Mood)
+    mood_or_default = ComputedField[BooksRow, MoodValue]("mood_or_default", Mood)
     title_upper = ComputedField[BooksRow, str]("title_upper")
     authors = ToOneRelation[BooksRow, AuthorsRow](
         "authors",
@@ -924,7 +936,7 @@ class Functions:
         *,
         query: str,
         max_price: decimal.Decimal | None = None,
-        mood: Mood | None = None,
+        mood: MoodValue | None = None,
         read_only: bool = False,
     ) -> FunctionCall[BooksRow, list[BooksRow]]:
         """Calls the `search_books` function, which returns rows of `books` to filter by

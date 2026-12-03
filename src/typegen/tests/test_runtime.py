@@ -276,6 +276,49 @@ def test_function_arguments_are_sent_as_json() -> None:
     }
 
 
+def test_enums_are_written_filtered_and_passed_as_their_values() -> None:
+    row: ClassInsert = {
+        "name": "Ada",
+        "created_at": "now",
+        "статус": "2nd",
+        "statuses": ["-", Status.HAPPY],
+    }
+    changes: ClassUpdate = {"статус": "very-happy"}
+
+    inserted = send(lambda client: client.insert(Class).values(row).execute())
+    updated = send(
+        lambda client: client.update(Class)
+        .values(changes)
+        .where((Class.статус == "2nd") | Class.статус.in_(["-", Status.HAPPY]))
+        .execute()
+    )
+    called = send(
+        lambda client: client.rpc(
+            Functions.search_books(query="dune", mood="very happy", read_only=True)
+        ).execute(),
+        [],
+    )
+
+    assert body(inserted) == {
+        "name": "Ada",
+        "createdAt": "now",
+        "статус": "2nd",
+        "statuses": ["-", "happy"],
+    }
+    assert body(updated) == {"статус": "very-happy"}
+    assert updated.url.params["or"] == "(статус.eq.2nd,статус.in.(-,happy))"
+    assert called.url.params["mood"] == "very happy"
+
+
+def test_a_selected_enum_column_reads_as_the_enum() -> None:
+    _, rows = run(
+        lambda client: client.select(Books.mood, Books.mood_or_default).execute(),
+        [{"mood": "very happy", "mood_or_default": "sad"}],
+    )
+
+    assert repr(rows) == "[(<Mood.VERY_HAPPY: 'very happy'>, <Mood.SAD: 'sad'>)]"
+
+
 def test_optional_arguments_left_out_are_not_sent() -> None:
     request = send(
         lambda client: client.rpc(

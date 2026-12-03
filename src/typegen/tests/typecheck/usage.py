@@ -45,6 +45,7 @@ from tests.goldens.supabase_schema import (
     InventoryStock,
     InventoryStockRow,
     Mood,
+    MoodValue,
 )
 
 client = SyncPostgrestClient(
@@ -84,8 +85,14 @@ assert_type(client.select(Books).count().execute(), CountedResponse[list[BooksRo
 assert_type(
     client.select(Books).where(Books.in_print.is_true()).count().head().execute(), int
 )
+assert_type(client.select(Books).single().execute().mood, Mood | None)
+client.select(Books).where(
+    (Books.mood == "very happy") | Books.mood.in_(["sad", Mood.HAPPY])
+)
+label = str(Mood.SAD)
+client.select(Books).where(Books.mood == label)  # error: any str
 client.select(Books).where(Books.id.eq("one"))  # error: an int column
-client.select(Books).where(Books.mood.eq("happy"))  # error: a Mood column
+client.select(Books).where(Books.mood.eq("glad"))  # error: no such Mood
 client.select(Books).where(Authors.id.eq(1))  # error: a column of another table
 client.select(Books).where(Books.title.is_null())  # error: title is NOT NULL
 
@@ -97,7 +104,7 @@ title, title_upper, mood, author = client.select(
 ).execute()[0]
 assert_type(title, str)
 assert_type(title_upper, str | None)
-assert_type(mood, Mood | None)
+assert_type(mood, MoodValue | None)
 assert_type(author, PartialRow[AuthorsRow] | None)
 assert_type(None if author is None else author[Authors.name], str | None)
 ((recent,),) = client.select(Authors.recent_books.select()).execute()
@@ -111,6 +118,8 @@ assert_type(
 client.select(Books.title, Authors.name)  # error: columns of two tables
 
 new_book: BooksInsert = {"title": "Dune", "author_id": 1, "mood": Mood.VERY_HAPPY}
+client.insert(Books).values({"title": "Dune", "author_id": 1, "mood": "sad"})
+client.update(Books).values({"mood": "glad"})  # error: no such Mood
 assert_type(client.insert(Books).values(new_book).execute(), None)
 assert_type(client.insert(Books).values(new_book).returning().execute(), list[BooksRow])
 assert_type(
@@ -139,6 +148,7 @@ client.update(Books).values({"pages": 1})  # error: no such column
 stock = client.insert(InventoryStock)
 assert_type(client.select(InventoryStock).execute(), list[InventoryStockRow])
 stock.values({"book_id": 1, "copy_id": 1, "condition": InventoryCondition.USED})
+stock.values({"book_id": 1, "copy_id": 1, "condition": "new"})
 stock.values({"book_id": 1, "copy_id": 1, "id": 2})  # error: id is always generated
 
 assert_type(client.select(AuthorStats).execute(), list[AuthorStatsRow])
@@ -185,6 +195,8 @@ assert_type(
 Functions.search_books()  # error: query is required
 Functions.search_books(query=1)  # error: query is text
 Functions.search_books(query="dune", max_price=decimal.Decimal("9.99"))
+Functions.search_books(query="dune", mood="very happy")
+Functions.search_books(query="dune", mood="glad")  # error: no such Mood
 Functions.books_of(author_name="x")  # error: the other overload has its own method
 Functions.touch_book(book_id=1, read_only=True)  # error: volatile, no read_only
 client.rpc(Functions.count_books()).where(Books.id.eq(1))  # error: a value
