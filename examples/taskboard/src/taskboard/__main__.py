@@ -27,9 +27,8 @@ from supabase_auth import SignInWithPassword, SignUpWithPassword
 from .admin import report
 from .board import Board, NewTask
 from .live import TaskChange, task_changes
-from .models import Notifications, ProjectSettings
 from .settings import Settings
-from .supabase_schema import MemberRole, TasksRow, TaskStatus
+from .supabase_schema import MemberRole, ProjectsColor, TasksRow, TaskStatus
 
 if TYPE_CHECKING:
     import uuid
@@ -90,12 +89,12 @@ async def demo(settings: Settings, *, keep: bool) -> None:
             "Website relaunch",
             f"website-{suffix}",
             description="Everything for the new marketing site.",
-            color="purple",
-            settings=ProjectSettings(
-                wip_limit=3,
-                default_labels=["web"],
-                notifications=Notifications(email=True, digest="weekly"),
-            ),
+            color=ProjectsColor.PURPLE,
+            settings={
+                "wip_limit": 3,
+                "default_labels": ["web"],
+                "notifications": {"email": True, "digest": "weekly"},
+            },
         )
         print(f"Alice created {project.slug} (#{project.id})")
         await alice_board.invite(project.id, "bob", MemberRole.EDITOR)

@@ -45,6 +45,10 @@ from tests.goldens.supabase_schema import (
     InventoryStock,
     InventoryStockRow,
     Mood,
+    Profiles,
+    ProfilesSettings,
+    ProfilesSettingsNotifications,
+    ProfilesStatus,
 )
 
 client = SyncPostgrestClient(
@@ -140,6 +144,34 @@ stock = client.insert(InventoryStock)
 assert_type(client.select(InventoryStock).execute(), list[InventoryStockRow])
 stock.values({"book_id": 1, "copy_id": 1, "condition": InventoryCondition.USED})
 stock.values({"book_id": 1, "copy_id": 1, "id": 2})  # error: id is always generated
+
+profile = client.select(Profiles).single().execute()
+assert_type(profile.status, ProfilesStatus)
+assert_type(profile.settings, ProfilesSettings | None)
+assert_type(
+    None if profile.settings is None else profile.settings.notifications,
+    ProfilesSettingsNotifications | None,
+)
+assert_type(client.select(Profiles.settings).execute()[0][0], ProfilesSettings | None)
+client.select(Profiles).where(Profiles.status == ProfilesStatus.ON_HOLD)
+client.select(Profiles).where(Profiles.status.eq("on hold"))  # error: an enum
+client.insert(Profiles).values(
+    {
+        "status": ProfilesStatus.ACTIVE,
+        "settings": {
+            "theme": "dark",
+            "notifications": {"email": True, "digest": None},
+            "shortcuts": [{"key": "k", "action": "open"}],
+        },
+    }
+)
+client.update(Profiles).values({"settings": profile.settings})
+client.update(Profiles).values({"status": "active"})  # error: a ProfilesStatus
+client.update(Profiles).values({"settings": {"font_size": 1}})  # error: no theme
+client.update(Profiles).values({"settings": {"theme": 1}})  # error: theme is str
+client.update(Profiles).values(
+    {"settings": {"theme": "dark", "color": "red"}}  # error: no such property
+)
 
 assert_type(client.select(AuthorStats).execute(), list[AuthorStatsRow])
 client.insert(AuthorStats).values({"author_id": 1})  # error: not insertable

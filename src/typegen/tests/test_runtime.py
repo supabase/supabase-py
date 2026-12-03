@@ -17,6 +17,11 @@ from supabase_utils.http.adapters.httpx import HttpxSession
 
 from .goldens.hostile_schema import (
     Address,
+    Checks,
+    ChecksInsert,
+    ChecksKind_,
+    ChecksLevel,
+    ChecksOptions,
     Class,
     ClassInsert,
     ClassRow,
@@ -31,6 +36,13 @@ from .goldens.supabase_schema import (
     BooksRow,
     Functions,
     Mood,
+    Profiles,
+    ProfilesInsert,
+    ProfilesRow,
+    ProfilesSettings,
+    ProfilesSettingsShortcutsItem,
+    ProfilesStatus,
+    ProfilesUpdate,
 )
 
 if TYPE_CHECKING:
@@ -341,3 +353,96 @@ def test_a_row_argument_sends_bytea_in_the_hex_form() -> None:
     sent = body(request)
     assert isinstance(sent, dict)
     assert sent["book"]["cover_image"] == "\\xff00"
+
+
+PROFILE = {
+    "id": 1,
+    "status": "on hold",
+    "settings": {
+        "theme": "dark",
+        "notifications": {"email": True},
+        "shortcuts": [{"key": "k", "action": "open"}],
+        "beta": {"enabled": True},
+    },
+}
+
+
+def test_select_decodes_check_constraints_into_their_types() -> None:
+    _, rows = run(lambda client: client.select(Profiles).execute(), [PROFILE])
+
+    row = ProfilesRow.model_validate(PROFILE)
+    assert rows == [row]
+    assert row.status is ProfilesStatus.ON_HOLD
+    assert row.settings is not None
+    assert row.settings.theme == "dark"
+    assert row.settings.font_size is None
+    assert row.settings.notifications is not None
+    assert row.settings.notifications.email
+    assert row.settings.shortcuts == [
+        ProfilesSettingsShortcutsItem(key="k", action="open")
+    ]
+    assert row.settings.model_extra == {"beta": {"enabled": True}}
+
+
+def test_a_selected_json_schema_column_decodes_into_its_model() -> None:
+    _, rows = run(
+        lambda client: client.select(Profiles.settings).execute(),
+        [{"settings": PROFILE["settings"]}],
+    )
+
+    assert rows == [(ProfilesSettings.model_validate(PROFILE["settings"]),)]
+
+
+def test_json_schema_objects_are_written_as_given() -> None:
+    row: ProfilesInsert = {
+        "status": ProfilesStatus.SUSPENDED,
+        "settings": {"theme": "light", "shortcuts": [{"key": "s", "action": "save"}]},
+    }
+    read = ProfilesRow.model_validate(PROFILE).settings
+    changes: ProfilesUpdate = {"settings": read}
+
+    inserted = send(lambda client: client.insert(Profiles).values(row).execute())
+    updated = send(
+        lambda client: client.update(Profiles).values(changes).all().execute()
+    )
+
+    assert body(inserted) == {
+        "status": "suspended",
+        "settings": {"theme": "light", "shortcuts": [{"key": "s", "action": "save"}]},
+    }
+    assert body(updated) == {"settings": PROFILE["settings"]}
+
+
+def test_json_schema_properties_are_sent_under_their_names() -> None:
+    row: ChecksInsert = {
+        "kind": ChecksKind_.ONLY,
+        "level": ChecksLevel.SAY_HI,
+        "nickname": "n",
+        "size": "s",
+        "strict": None,
+        "options": {
+            "class_": "first",
+            "it_s": 1,
+            "dict_": {"deep": [[{"x": None}]]},
+            "mood": "Mapping",
+            "maybe": None,
+        },
+    }
+
+    request = send(lambda client: client.insert(Checks).values(row).execute())
+    options = ChecksOptions.model_validate(
+        {"class": "first", "dict": {}, "maybe": {"n": "x"}}
+    )
+
+    sent = body(request)
+    assert isinstance(sent, dict)
+    assert sent["level"] == 'say "hi"'
+    assert sent["options"] == {
+        "class": "first",
+        "it's": 1,
+        "dict": {"deep": [[{"x": None}]]},
+        "mood": "Mapping",
+        "maybe": None,
+    }
+    assert options.class_ == "first"
+    assert options.maybe is not None

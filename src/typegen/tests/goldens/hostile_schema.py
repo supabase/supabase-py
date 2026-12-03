@@ -13,7 +13,7 @@ from collections.abc import Sequence
 from enum import StrEnum
 from typing import Annotated, Any, Literal, Never, NotRequired, TypedDict
 
-from pydantic import AllowInfNan, BaseModel, Field, JsonValue
+from pydantic import AllowInfNan, BaseModel, ConfigDict, Field, JsonValue
 
 from supabase import (
     JSON,
@@ -65,6 +65,30 @@ class Status(StrEnum):
     BACK_SLASH = "back\\slash"
 
 
+class ChecksKind(StrEnum):
+    """The values the check constraint of `checks.Kind` allows."""
+
+    X = "x"
+    Y = "y"
+
+
+class ChecksKind_(StrEnum):
+    """The values the check constraint of `checks.kind` allows."""
+
+    ONLY = "only"
+
+
+class ChecksLevel(StrEnum):
+    """The values the check constraint of `checks.level` allows."""
+
+    LOW = "low"
+    IT_S = "it's"
+    SAY_HI = 'say "hi"'
+    UNNAMED = ""
+    A_B_a_b = "a b"
+    A_B_a_b_ = "a-b"
+
+
 class Address(BaseModel):
     """The Postgres composite type `address`, whose attributes can all be `None`.
 
@@ -83,6 +107,266 @@ class Geo(BaseModel):
     lat: Annotated[decimal.Decimal, AllowInfNan()] | None = None
     lng: Annotated[decimal.Decimal, AllowInfNan()] | None = None
     level: HiddenLevel | None = None
+
+
+class ChecksDoc(BaseModel):
+    """The JSON object of `checks.Doc`, as its JSON Schema describes it."""
+
+    model_config = ConfigDict(extra="allow")
+
+    title: str | None = None
+
+
+class ChecksDocDict(TypedDict):
+    """The JSON object of `checks.Doc` as a `dict`, which a write takes in place of
+    `ChecksDoc`.
+    """
+
+    title: NotRequired[str]
+
+
+class ChecksOrganizationMemberNotificationPreferencesNotificationChannelsItem(
+    BaseModel
+):
+    """The JSON object of
+    `checks.organization_member_notification_preferences.notification_channels[]`, as
+    its JSON Schema describes it.
+    """
+
+    model_config = ConfigDict(extra="allow")
+
+    delivery_schedule: str | None = None
+
+
+class ChecksOrganizationMemberNotificationPreferencesNotificationChannelsItemDict(
+    TypedDict
+):
+    """The JSON object of
+    `checks.organization_member_notification_preferences.notification_channels[]` as
+    a `dict`, which a write takes in place of
+    `ChecksOrganizationMemberNotificationPreferencesNotificationChannelsItem`.
+    """
+
+    delivery_schedule: NotRequired[str]
+
+
+class ChecksOrganizationMemberNotificationPreferencesEscalationPolicy(BaseModel):
+    """The JSON object of
+    `checks.organization_member_notification_preferences.escalation_policy`, as its
+    JSON Schema describes it.
+    """
+
+    model_config = ConfigDict(extra="allow")
+
+    after: int | None = None
+
+
+class ChecksOrganizationMemberNotificationPreferencesEscalationPolicyDict(TypedDict):
+    """The JSON object of
+    `checks.organization_member_notification_preferences.escalation_policy` as a
+    `dict`, which a write takes in place of
+    `ChecksOrganizationMemberNotificationPreferencesEscalationPolicy`.
+    """
+
+    after: NotRequired[int]
+
+
+class ChecksOrganizationMemberNotificationPreferencesFallbackNotificationChannelsItem(
+    BaseModel
+):
+    """The JSON object of
+    `checks.organization_member_notification_preferences.fallback_notification_channels[]`,
+    as its JSON Schema describes it.
+    """
+
+    model_config = ConfigDict(extra="allow")
+
+    delivery_schedule: str | None = None
+
+
+class ChecksOrganizationMemberNotificationPreferencesFallbackNotificationChannelsItemDict(
+    TypedDict
+):
+    """The JSON object of
+    `checks.organization_member_notification_preferences.fallback_notification_channels[]`
+    as a `dict`, which a write takes in place of
+    `ChecksOrganizationMemberNotificationPreferencesFallbackNotificationChannelsItem`.
+    """
+
+    delivery_schedule: NotRequired[str]
+
+
+class ChecksOrganizationMemberNotificationPreferencesÉscalationPolicy(BaseModel):
+    """The JSON object of
+    `checks.organization_member_notification_preferences.éscalation "policy"`, as its
+    JSON Schema describes it.
+    """
+
+    model_config = ConfigDict(extra="allow")
+
+    after: int | None = None
+
+
+class ChecksOrganizationMemberNotificationPreferencesÉscalationPolicyDict(TypedDict):
+    """The JSON object of
+    `checks.organization_member_notification_preferences.éscalation "policy"` as a
+    `dict`, which a write takes in place of
+    `ChecksOrganizationMemberNotificationPreferencesÉscalationPolicy`.
+    """
+
+    after: NotRequired[int]
+
+
+class ChecksOrganizationMemberNotificationPreferences(BaseModel):
+    """The JSON object of `checks.organization_member_notification_preferences`, as its
+    JSON Schema describes it.
+    """
+
+    model_config = ConfigDict(extra="allow")
+
+    notification_channels: (
+        list[ChecksOrganizationMemberNotificationPreferencesNotificationChannelsItem]
+        | None
+    ) = None
+    escalation_policy: ChecksOrganizationMemberNotificationPreferencesEscalationPolicy
+    fallback_notification_channels: (
+        list[
+            ChecksOrganizationMemberNotificationPreferencesFallbackNotificationChannelsItem
+        ]
+        | None
+    ) = None
+    éscalation_policy: (
+        ChecksOrganizationMemberNotificationPreferencesÉscalationPolicy | None
+    ) = Field(default=None, alias='éscalation "policy"')
+
+
+class ChecksOrganizationMemberNotificationPreferencesDict(TypedDict):
+    """The JSON object of `checks.organization_member_notification_preferences` as a
+    `dict`, which a write takes in place of
+    `ChecksOrganizationMemberNotificationPreferences`.
+    """
+
+    notification_channels: NotRequired[
+        Sequence[
+            ChecksOrganizationMemberNotificationPreferencesNotificationChannelsItemDict
+            | ChecksOrganizationMemberNotificationPreferencesNotificationChannelsItem
+        ]
+    ]
+    escalation_policy: (
+        ChecksOrganizationMemberNotificationPreferencesEscalationPolicyDict
+        | ChecksOrganizationMemberNotificationPreferencesEscalationPolicy
+    )
+    fallback_notification_channels: NotRequired[
+        Sequence[
+            ChecksOrganizationMemberNotificationPreferencesFallbackNotificationChannelsItemDict
+            | ChecksOrganizationMemberNotificationPreferencesFallbackNotificationChannelsItem
+        ]
+        | None
+    ]
+    éscalation_policy: NotRequired[
+        Annotated[
+            ChecksOrganizationMemberNotificationPreferencesÉscalationPolicyDict
+            | ChecksOrganizationMemberNotificationPreferencesÉscalationPolicy,
+            Field(alias='éscalation "policy"'),
+        ]
+    ]
+
+
+class ChecksOptionsDictDeepItemItem(BaseModel):
+    """The JSON object of `checks.options.dict.deep[][]`, as its JSON Schema describes
+    it.
+    """
+
+    model_config = ConfigDict(extra="allow")
+
+    x: JsonValue
+
+
+class ChecksOptionsDictDeepItemItemDict(TypedDict):
+    """The JSON object of `checks.options.dict.deep[][]` as a `dict`, which a write
+    takes in place of `ChecksOptionsDictDeepItemItem`.
+    """
+
+    x: JSON
+
+
+class ChecksOptionsDict_(BaseModel):
+    """The JSON object of `checks.options.dict`, as its JSON Schema describes it."""
+
+    model_config = ConfigDict(extra="allow")
+
+    deep: list[list[ChecksOptionsDictDeepItemItem]] | None = None
+
+
+class ChecksOptionsDictDict(TypedDict):
+    """The JSON object of `checks.options.dict` as a `dict`, which a write takes in
+    place of `ChecksOptionsDict_`.
+    """
+
+    deep: NotRequired[
+        Sequence[
+            Sequence[ChecksOptionsDictDeepItemItemDict | ChecksOptionsDictDeepItemItem]
+        ]
+    ]
+
+
+class ChecksOptionsMaybe(BaseModel):
+    """The JSON object of `checks.options.maybe`, as its JSON Schema describes it."""
+
+    model_config = ConfigDict(extra="allow")
+
+    n: str | None = None
+
+
+class ChecksOptionsMaybeDict(TypedDict):
+    """The JSON object of `checks.options.maybe` as a `dict`, which a write takes in
+    place of `ChecksOptionsMaybe`.
+    """
+
+    n: NotRequired[str]
+
+
+class ChecksOptions(BaseModel):
+    """The JSON object of `checks.options`, as its JSON Schema describes it.
+
+    Says \"\"\"hi\"\"\" with a \\ backslash,
+    a tab, a trailing quote "
+        and an indented line
+    after a line separator
+    """
+
+    model_config = ConfigDict(extra="allow")
+
+    class_: str = Field(alias="class")
+    """Ends in \"\"\""""
+    it_s: int | None = Field(default=None, alias="it's")
+    model_config_: bool | None = Field(default=None, alias="model_config")
+    str_: float | None = Field(default=None, alias="str")
+    a_b_a_b: str | None = Field(default=None, alias="a-b")
+    a_b: str | None = None
+    dict_: ChecksOptionsDict_ = Field(alias="dict")
+    mood: Literal['say "hi"', "Mapping"] | None = None
+    matrix: list[list[int] | None] | None = None
+    loose: list[JsonValue] | None = None
+    maybe: ChecksOptionsMaybe | None
+
+
+class ChecksOptionsDict(TypedDict):
+    """The JSON object of `checks.options` as a `dict`, which a write takes in place of
+    `ChecksOptions`.
+    """
+
+    class_: Annotated[str, Field(alias="class")]
+    it_s: NotRequired[Annotated[int, Field(alias="it's")]]
+    model_config_: NotRequired[Annotated[bool, Field(alias="model_config")]]
+    str_: NotRequired[Annotated[float, Field(alias="str")]]
+    a_b_a_b: NotRequired[Annotated[str, Field(alias="a-b")]]
+    a_b: NotRequired[str]
+    dict_: Annotated[ChecksOptionsDictDict | ChecksOptionsDict_, Field(alias="dict")]
+    mood: NotRequired[Literal['say "hi"', "Mapping"] | None]
+    matrix: NotRequired[list[list[int] | None]]
+    loose: NotRequired[Sequence[JSON]]
+    maybe: ChecksOptionsMaybeDict | ChecksOptionsMaybe | None
 
 
 class OtherItemsRow(BaseModel):
@@ -232,6 +516,62 @@ class ClassUpdate(TypedDict, total=False):
     victory_road_victory_road: Annotated[str | None, Field(alias="victory road")]
     victory_road: str | None
     статус: Status | None
+
+
+class ChecksRow(BaseModel):
+    """A row of the `checks` table, as `select()` reads it."""
+
+    kind_Kind: ChecksKind | None = Field(default=None, alias="Kind")
+    doc: ChecksDoc | None = Field(default=None, alias="Doc")
+    kind: ChecksKind_
+    level: ChecksLevel
+    nickname: str
+    organization_member_notification_preferences: (
+        ChecksOrganizationMemberNotificationPreferences | None
+    ) = None
+    options: ChecksOptions
+    size: str
+    strict: JsonValue
+
+
+class ChecksInsert(TypedDict):
+    """A row to insert into `checks`. A column left out gets its database default, and
+    `None` inserts `NULL`.
+    """
+
+    kind_Kind: NotRequired[Annotated[ChecksKind | None, Field(alias="Kind")]]
+    doc: NotRequired[Annotated[ChecksDocDict | ChecksDoc | None, Field(alias="Doc")]]
+    kind: ChecksKind_
+    level: ChecksLevel
+    nickname: str
+    organization_member_notification_preferences: NotRequired[
+        ChecksOrganizationMemberNotificationPreferencesDict
+        | ChecksOrganizationMemberNotificationPreferences
+        | None
+    ]
+    options: ChecksOptionsDict | ChecksOptions
+    size: str
+    strict: JSON
+
+
+class ChecksUpdate(TypedDict, total=False):
+    """The columns to update of `checks`. A column left out keeps its value, and `None`
+    writes `NULL`.
+    """
+
+    kind_Kind: Annotated[ChecksKind | None, Field(alias="Kind")]
+    doc: Annotated[ChecksDocDict | ChecksDoc | None, Field(alias="Doc")]
+    kind: ChecksKind_
+    level: ChecksLevel
+    nickname: str
+    organization_member_notification_preferences: (
+        ChecksOrganizationMemberNotificationPreferencesDict
+        | ChecksOrganizationMemberNotificationPreferences
+        | None
+    )
+    options: ChecksOptionsDict | ChecksOptions
+    size: str
+    strict: JSON
 
 
 class DocumentTagsRow(BaseModel):
@@ -552,6 +892,27 @@ class Class(Table[ClassRow, ClassInsert, ClassUpdate]):
     scores = ComputedField[ClassRow, list[Numeric]]("scores", list[Numeric])
     __primary_key__ = (id,)
     __computed_fields__ = (class_label, scores)
+
+
+class Checks(Table[ChecksRow, ChecksInsert, ChecksUpdate]):
+    """The `checks` table, which `client.select(Checks)` reads, with its columns and
+    relations.
+    """
+
+    __tablename__ = "checks"
+    __schema__ = "public"
+    kind_Kind = NullableColumn[ChecksRow, ChecksKind]("Kind")
+    doc = NullableColumn[ChecksRow, ChecksDoc]("Doc")
+    kind = Column[ChecksRow, ChecksKind_]("kind")
+    level = Column[ChecksRow, ChecksLevel]("level")
+    nickname = Column[ChecksRow, str]("nickname")
+    organization_member_notification_preferences = NullableColumn[
+        ChecksRow,
+        ChecksOrganizationMemberNotificationPreferences,
+    ]("organization_member_notification_preferences")
+    options = Column[ChecksRow, ChecksOptions]("options")
+    size = Column[ChecksRow, str]("size")
+    strict = Column[ChecksRow, JsonValue]("strict")
 
 
 class DocumentTags(Table[DocumentTagsRow, DocumentTagsInsert, DocumentTagsUpdate]):

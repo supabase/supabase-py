@@ -17,14 +17,7 @@ from dataclasses import dataclass
 from pathlib import PurePosixPath
 from typing import TYPE_CHECKING
 
-from .models import (
-    Digest,
-    Member,
-    ProjectColor,
-    ProjectSettings,
-    TaskCard,
-    TaskDetail,
-)
+from .models import Digest, Member, TaskCard, TaskDetail
 from .supabase_schema import (
     Functions,
     MemberRole,
@@ -35,8 +28,10 @@ from .supabase_schema import (
     ProjectOverview,
     ProjectOverviewRow,
     Projects,
+    ProjectsColor,
     ProjectsInsert,
     ProjectsRow,
+    ProjectsSettings,
     StatusCountsRow,
     TaskAttachments,
     TaskAttachmentsRow,
@@ -51,6 +46,8 @@ from .supabase_schema import (
 
 if TYPE_CHECKING:
     from supabase import AsyncClient
+
+    from .supabase_schema import ProjectsSettingsDict
 
 ATTACHMENTS_BUCKET = "task-attachments"
 
@@ -99,15 +96,15 @@ class Board:
         slug: str,
         *,
         description: str | None = None,
-        color: ProjectColor = "blue",
-        settings: ProjectSettings | None = None,
+        color: ProjectsColor = ProjectsColor.BLUE,
+        settings: ProjectsSettingsDict | ProjectsSettings | None = None,
     ) -> ProjectsRow:
         """Create a project the user owns. A trigger adds them as its owner."""
         row: ProjectsInsert = {"name": name, "slug": slug, "color": color}
         if description is not None:
             row["description"] = description
         if settings is not None:
-            row["settings"] = settings.model_dump(mode="json", exclude_none=True)
+            row["settings"] = settings
         return (
             await self._client.insert(Projects)
             .values(row)
@@ -116,15 +113,14 @@ class Board:
             .execute()
         )
 
-    async def project_settings(self, project_id: int) -> ProjectSettings:
-        settings = await (
+    async def project_settings(self, project_id: int) -> ProjectsSettings:
+        return await (
             self._client.select(Projects.settings)
             .where(Projects.id == project_id)
             .scalars()
             .single()
             .execute()
         )
-        return ProjectSettings.model_validate(settings)
 
     async def projects(
         self, *, include_archived: bool = False

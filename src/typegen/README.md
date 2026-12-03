@@ -27,6 +27,26 @@ sends as text, such as `tsvector` or `inet`, is a `str`. A `Functions` class has
 one static method per database function, which returns the `FunctionCall` that
 `client.rpc()` runs.
 
+A check constraint can narrow a column further:
+
+- A `text` or `varchar` column limited to a list of values,
+  `CHECK (status IN ('active', 'on hold'))`, becomes a `StrEnum` named after the
+  table and column, `ProfilesStatus`.
+- A `json` or `jsonb` column matched against a JSON Schema with
+  [pg_jsonschema](https://github.com/supabase/pg_jsonschema),
+  `CHECK (jsonb_matches_schema('{"type": "object", …}', settings))`, reads as a
+  pydantic model of the schema when it describes an object with `properties`,
+  `ProfilesSettings`. A nested object gets a model named after its property,
+  `ProfilesSettingsNotifications`, or after `Item` in an array. A write takes
+  the model, or its `TypedDict`, `ProfilesSettingsDict`, so a `dict` literal
+  works: `{"settings": {"theme": "dark"}}`. A property the object leaves out
+  reads as `None` unless it is `required`, and the model keeps the properties
+  the schema does not list. `string`, `integer`, `number`, `boolean`, `array`
+  and `object` become `str`, `int`, `float`, `bool`, `list` and a nested model,
+  and an `enum` of strings a `Literal`. A list of one type and `"null"`, or an
+  `anyOf` or `oneOf` of one schema and `{"type": "null"}`, is that type or
+  `None`. Any other schema, such as a `$ref`, is a `JsonValue`.
+
 Objects outside the `public` schema get the schema as a prefix:
 `inventory.books` becomes `InventoryBooks`. A name that clashes with a keyword
 gets a trailing underscore.
@@ -87,3 +107,12 @@ def recent_books(client: Client) -> None:
   `NULL`.
 - A `numeric` read with more than 15 significant digits keeps only the precision
   of a `float`, since the client parses the response JSON into a `float` first.
+- Only the oldest check constraint on a column alone is read, and only in the
+  forms Postgres prints `IN (…)` and comparisons joined by `OR` as. A `citext`
+  or `char(n)` column gets no enum, since it does not compare values exactly.
+- A view column or a function result column keeps the type of its column, `str`
+  or `JsonValue`, since it has no check constraint of its own. So does a
+  `NOT NULL` column whose JSON Schema allows `null`.
+- On a column with a JSON Schema, the JSON filters `json_text()`,
+  `json_object()`, `contains()` and `contained_by()` are type errors, though
+  they send the right filter.

@@ -168,6 +168,92 @@ class Group:
         return [first, *body, last]
 
 
+def annotation_lines(
+    prefix: str, annotation: str, indent: str, trailer: str = ""
+) -> list[str]:
+    """`prefix`, `annotation` and `trailer` at `indent`, with `annotation`
+    split as a formatter splits it when they do not fit on a line: in the
+    brackets of its subscript, or, for a union, in parentheses."""
+    line = f"{indent}{prefix}{annotation}{trailer}"
+    operands = _top_level(annotation, " | ")
+    if len(line) <= LINE_LENGTH or operands is None or len(operands) == 1:
+        return _expression_lines(prefix, annotation, indent, trailer)
+    inner = _expression_lines("", annotation, indent + INDENT, "")
+    return [f"{indent}{prefix}(", *inner, f"{indent}){trailer}"]
+
+
+def _expression_lines(
+    prefix: str, expression: str, indent: str, trailer: str
+) -> list[str]:
+    """`expression` inside brackets, split when it does not fit: a union
+    with an operand per line, each but the first after `|`, and a subscript
+    with its items on lines of their own, each followed by a comma when
+    there are several."""
+    line = f"{indent}{prefix}{expression}{trailer}"
+    if len(line) <= LINE_LENGTH:
+        return [line]
+    operands = _top_level(expression, " | ") or [expression]
+    if len(operands) > 1:
+        last = len(operands) - 1
+        return [
+            split
+            for index, operand in enumerate(operands)
+            for split in _expression_lines(
+                "| " if index else prefix,
+                operand,
+                indent,
+                trailer if index == last else "",
+            )
+        ]
+    head, opening, rest = expression.partition("[")
+    subscript = rest.removesuffix("]")
+    items = _top_level(subscript, ", ") if opening and subscript != rest else None
+    if items is None or not head.replace(".", "").isidentifier():
+        return [line]
+    separator = "," if len(items) > 1 else ""
+    body = [
+        split
+        for item in items
+        for split in _expression_lines("", item, indent + INDENT, separator)
+    ]
+    return [f"{indent}{prefix}{head}[", *body, f"{indent}]{trailer}"]
+
+
+def _top_level(expression: str, separator: str) -> list[str] | None:
+    """The parts of `expression` between the occurrences of `separator`
+    outside its brackets and string literals, or `None` when its brackets do
+    not pair up."""
+    parts: list[str] = []
+    depth = 0
+    quote: str | None = None
+    start = position = 0
+    while position < len(expression):
+        character = expression[position]
+        if quote is not None:
+            if character == "\\":
+                position += 1
+            elif character == quote:
+                quote = None
+        elif character in "\"'":
+            quote = character
+        elif character in "([{":
+            depth += 1
+        elif character in ")]}":
+            depth -= 1
+            if depth < 0:
+                return None
+        elif depth == 0 and expression.startswith(separator, position):
+            parts.append(expression[start:position])
+            position += len(separator)
+            start = position
+            continue
+        position += 1
+    if depth != 0:
+        return None
+    parts.append(expression[start:])
+    return parts
+
+
 def from_import(module: str, names: Sequence[str], indent: str = "") -> list[str]:
     """`from module import names` at `indent`, in parentheses when it does not
     fit."""

@@ -12,8 +12,14 @@ from supabase import PostgrestAPIError, StorageApiError
 
 from taskboard.board import NewTask
 from taskboard.live import TaskChange, task_changes
-from taskboard.models import Notifications, ProjectSettings
-from taskboard.supabase_schema import MemberRole, Projects, Tasks, TaskStatus
+from taskboard.supabase_schema import (
+    MemberRole,
+    Projects,
+    ProjectsSettings,
+    ProjectsSettingsNotifications,
+    Tasks,
+    TaskStatus,
+)
 
 if TYPE_CHECKING:
     from taskboard.supabase_schema import ProjectsRow, TasksInsert
@@ -30,7 +36,7 @@ async def test_the_owner_is_a_member(alice: User, project: ProjectsRow) -> None:
         (alice.username, MemberRole.OWNER)
     ]
     assert project.owner_id == alice.board.user_id
-    assert project.settings == {}
+    assert project.settings == ProjectsSettings()
 
 
 async def test_a_stranger_sees_nothing(
@@ -244,8 +250,9 @@ async def test_search_and_filters(alice: User, bob: User, project: ProjectsRow) 
 async def test_project_settings_follow_their_schema(
     alice: User, project: ProjectsRow
 ) -> None:
-    settings = ProjectSettings(
-        wip_limit=2, notifications=Notifications(email=False, digest="daily")
+    settings = ProjectsSettings(
+        wip_limit=2,
+        notifications=ProjectsSettingsNotifications(email=False, digest="daily"),
     )
     created = await alice.board.create_project(
         "Configured", f"{project.slug}-cfg", settings=settings

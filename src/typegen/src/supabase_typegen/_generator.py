@@ -9,6 +9,16 @@ from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, field
 from typing import Final
 
+from ._check_constraints import (
+    JsonSchemaAny,
+    JsonSchemaArray,
+    JsonSchemaEnum,
+    JsonSchemaObject,
+    JsonSchemaScalar,
+    JsonSchemaType,
+    check_constraint_json_schema,
+    check_constraint_values,
+)
 from ._metadata import (
     Column,
     Function,
@@ -33,8 +43,10 @@ from ._names import (
 )
 from ._source import (
     INDENT,
+    LINE_LENGTH,
     LINE_TERMINATORS,
     Group,
+    annotation_lines,
     docstring,
     evaluated_names,
     from_import,
@@ -53,6 +65,7 @@ _TYPE_NAMES: Final = frozenset(
         "Bytea",
         "Column",
         "ComputedField",
+        "ConfigDict",
         "Field",
         "FunctionCall",
         "JSON",
@@ -364,6 +377,7 @@ _IMPORTS: Final[dict[str, str]] = {
     "StrEnum": "enum",
     "AllowInfNan": "pydantic",
     "BaseModel": "pydantic",
+    "ConfigDict": "pydantic",
     "Field": "pydantic",
     "JsonValue": "pydantic",
     "Literal": "typing",
@@ -390,6 +404,20 @@ _FIRST_PARTY: Final = frozenset({"supabase"})
 `supabase` directory has the name of the package."""
 
 _ANNOTATION_TOKEN: Final = re.compile(r"[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_]\w*)?")
+_STRING_LITERAL: Final = re.compile(r'"(?:[^"\\]|\\.)*"' + r"|'(?:[^'\\]|\\.)*'")
+"""A string literal in an annotation, such as a value of a `Literal`, whose
+words are no names to import."""
+
+_EXACT_TEXT_FORMATS: Final = frozenset({"text", "varchar"})
+"""The text types whose values compare exactly, so that a check constraint
+listing values of one can become an enum."""
+
+_JSON_SCALARS: Final = {
+    "string": "str",
+    "integer": "int",
+    "number": "float",
+    "boolean": "bool",
+}
 
 
 def generate(metadata: GeneratorMetadata) -> str:
@@ -506,6 +534,19 @@ class _Method:
     name: str
 
 
+@dataclass(frozen=True)
+class _JsonObjectNames:
+    """The classes of an object of the JSON Schema of a column."""
+
+    model: str
+    """The pydantic model it is read as."""
+    typed_dict: str
+    """The `TypedDict` it is also written as."""
+    location: str
+    """The column, or the property of an enclosing object, it describes, as
+    documentation refers to it: `profiles.settings.shortcuts[]`."""
+
+
 class _Module:
     def __init__(self, metadata: GeneratorMetadata) -> None:
         self._metadata = metadata
@@ -539,6 +580,33 @@ class _Module:
             and (relationship.referenced_schema, relationship.referenced_relation)
             in self.tables_by_key
         ]
+        self._checked_values: dict[tuple[int, str], list[str]] = {}
+        self._json_schemas: dict[tuple[int, str], JsonSchemaObject] = {}
+        for table in self.tables:
+            for column in table.columns:
+                self._read_check(column)
+        self._check_enum_names: dict[tuple[int, str], str] = {}
+        self._json_names: dict[JsonSchemaObject, _JsonObjectNames] = {}
+
+    def _read_check(self, column: Column) -> None:
+        """Records the values the check constraint of the text column
+        `column` limits it to, or the JSON Schema it matches the `json` or
+        `jsonb` column against.
+
+        A `NOT NULL` column whose schema allows `null` keeps its plain JSON
+        type, since its value can then be the JSON `null`.
+        """
+        if column.check is None or column.type_schema != _CATALOG:
+            return
+        key = (column.table_id, column.name)
+        if column.format in _EXACT_TEXT_FORMATS:
+            values = check_constraint_values(column.check, column.name)
+            if values is not None:
+                self._checked_values[key] = values
+        elif column.format in {"json", "jsonb"}:
+            schema = check_constraint_json_schema(column.check, column.name)
+            if schema is not None and (column.is_nullable or not schema.is_nullable):
+                self._json_schemas[key] = schema
 
     def _all_relations(self) -> Iterable[Relation]:
         metadata = self._metadata
@@ -622,8 +690,16 @@ class _Module:
     def _claim_names(self) -> None:
         for key in self.emitted_enums():
             self._type_names[key] = self._claim_class(_type_base_name(*key))
+        for table_id, column in self._checked_values:
+            base = self._column_base_name(table_id, column)
+            self._check_enum_names[(table_id, column)] = self._claim_class(base)
         for key in self.emitted_composites():
             self._type_names[key] = self._claim_class(_type_base_name(*key))
+        for (table_id, column), schema in self._json_schemas.items():
+            location = f"{self.tables_by_id[table_id].display_name}.{column}"
+            self._claim_json_object(
+                schema, self._column_base_name(table_id, column), location
+            )
         for table in self.tables:
             base = _type_base_name(*table.key)
             table.row = self._claim_class(f"{base}Row")
@@ -637,6 +713,30 @@ class _Module:
                 reserved=_FIELD_RESERVED,
                 aliased=True,
             )
+
+    def _column_base_name(self, table_id: int, column: str) -> str:
+        """The base of the class names of the values of a column, the table
+        and column names together: `ProfilesStatus`."""
+        table = self.tables_by_id[table_id]
+        return _type_base_name(table.relation.schema, f"{table.relation.name}_{column}")
+
+    def _claim_json_object(
+        self, schema: JsonSchemaObject, base: str, location: str
+    ) -> None:
+        """Claims the class names of `schema` and of the objects nested in
+        it, which are named after their property, or `Item` for the elements
+        of an array."""
+        self._json_names[schema] = _JsonObjectNames(
+            self._claim_class(base), self._claim_class(f"{base}Dict"), location
+        )
+        for property in schema.properties:
+            nested, depth = _array_items(property.type)
+            if isinstance(nested, JsonSchemaObject):
+                self._claim_json_object(
+                    nested,
+                    f"{base}{pascal_case(property.name)}{'Item' * depth}",
+                    f"{location}.{property.name}{'[]' * depth}",
+                )
 
     def emitted_enums(self) -> list[tuple[str, str]]:
         """The enums of the generated schemas, and the enums of other schemas
@@ -730,14 +830,17 @@ class _Module:
         `written`, as a function argument with `passed`, or as the class it is
         decoded into where it is passed as a value with `decoded`, with the
         names it refers to imported."""
-        annotation = (
+        return self._imported(
             (decoded and python_type.decoder)
             or (written and python_type.written)
             or (passed and python_type.passed)
             or ((sent or written or passed) and python_type.sent)
             or python_type.annotation
         )
-        for token in _ANNOTATION_TOKEN.findall(annotation):
+
+    def _imported(self, annotation: str) -> str:
+        """`annotation`, with the names it refers to imported."""
+        for token in _ANNOTATION_TOKEN.findall(_STRING_LITERAL.sub("", annotation)):
             module, _, _ = token.partition(".")
             if module in {"datetime", "decimal", "uuid"}:
                 self._modules.add(module)
@@ -786,6 +889,17 @@ class _Module:
         return _EXTENSION_TYPES.get(format, _ANY)
 
     def _column_type(self, column: Column) -> _PythonType:
+        key = (column.table_id, column.name)
+        if key in self._check_enum_names:
+            return _PythonType(self._check_enum_names[key], decodes=True)
+        if key in self._json_schemas:
+            names = self._json_names[self._json_schemas[key]]
+            return _PythonType(
+                names.model,
+                written=f"{names.typed_dict} | {names.model}",
+                decodes=True,
+                fits_query=False,
+            )
         is_array = column.data_type == "ARRAY"
         return self._python_type(column.format, column.type_schema, is_array=is_array)
 
@@ -803,9 +917,12 @@ class _Module:
     def render(self) -> str:
         self._claim_names()
         sections = [self._enum(self._enums[key]) for key in self.emitted_enums()]
+        sections += [self._check_enum(key) for key in self._checked_values]
         sections += [
             self._composite(self._composites[key]) for key in self.emitted_composites()
         ]
+        for schema in self._json_schemas.values():
+            sections += self._json_object(schema)
         for table in self.tables:
             sections.append(self._row_model(table))
             if table.insert is not None:
@@ -858,20 +975,37 @@ class _Module:
         return "\n".join(lines)
 
     def _enum(self, type_: Type) -> list[str]:
-        name = self._type_names[(type_.schema, type_.name)]
-        members = unique_names(type_.enums, identifier=constant_name)
+        return self._str_enum(
+            self._type_names[(type_.schema, type_.name)],
+            type_.enums,
+            f"The Postgres enum `{_display_name(type_.schema, type_.name)}`.",
+            type_.comment,
+        )
+
+    def _check_enum(self, key: tuple[int, str]) -> list[str]:
+        table_id, column = key
+        location = f"{self.tables_by_id[table_id].display_name}.{column}"
+        return self._str_enum(
+            self._check_enum_names[key],
+            self._checked_values[key],
+            "The values the check constraint of "
+            f"`{LINE_TERMINATORS.sub(' ', location)}` allows.",
+        )
+
+    def _str_enum(
+        self,
+        name: str,
+        labels: Sequence[str],
+        summary: str,
+        comment: str | None = None,
+    ) -> list[str]:
+        members = unique_names(labels, identifier=constant_name)
         lines = [
-            f"class {name}({self._import('StrEnum')}):",
-            *docstring(
-                f"The Postgres enum `{_display_name(type_.schema, type_.name)}`.",
-                type_.comment,
-                indent=INDENT,
-            ),
+            *Group(f"class {name}", [self._import("StrEnum")]).lines("", ":"),
+            *docstring(summary, comment, indent=INDENT),
             "",
         ]
-        lines += [
-            f"{INDENT}{members[label]} = {string(label)}" for label in type_.enums
-        ]
+        lines += [f"{INDENT}{members[label]} = {string(label)}" for label in labels]
         return lines
 
     def _composite(self, type_: Type) -> list[str]:
@@ -905,13 +1039,35 @@ class _Module:
         annotation = self._annotation(python_type)
         if nullable:
             annotation = f"{annotation} | None"
-        if name == column:
-            default = " = None" if nullable else ""
-            return [f"{INDENT}{name}: {annotation}{default}"]
-        arguments = ["default=None"] if nullable else []
-        arguments.append(f"alias={string(column)}")
+        return self._field(name, column, annotation, optional=nullable)
+
+    def _field(
+        self, name: str, key: str, annotation: str, *, optional: bool
+    ) -> list[str]:
+        """The field `name` of a model, read from `key`, which is `None` when
+        `optional` and `key` is missing."""
+        if name == key:
+            default = " = None" if optional else ""
+            return annotation_lines(f"{name}: ", annotation, INDENT, default)
+        arguments = ["default=None"] if optional else []
+        arguments.append(f"alias={string(key)}")
         field = Group(f"{name}: {annotation} = {self._import('Field')}", arguments)
-        return field.lines(INDENT)
+        if len(f"{INDENT}{field.head}(") <= LINE_LENGTH:
+            return field.lines(INDENT)
+        call = Group(self._import("Field"), arguments).inline()
+        return annotation_lines(f"{name}: ", annotation, INDENT, f" = {call}")
+
+    def _typed_dict_field(
+        self, name: str, key: str, annotation: str, *, required: bool
+    ) -> list[str]:
+        """The key `name` of a `TypedDict`, sent as `key`, which can be left
+        out unless `required`."""
+        if name != key:
+            field = f"{self._import('Field')}(alias={string(key)})"
+            annotation = f"{self._import('Annotated')}[{annotation}, {field}]"
+        if not required:
+            annotation = f"{self._import('NotRequired')}[{annotation}]"
+        return annotation_lines(f"{name}: ", annotation, INDENT)
 
     def _row_model(self, table: _Table) -> list[str]:
         kind = "view" if table.is_view else "table"
@@ -953,21 +1109,101 @@ class _Module:
         if writable:
             lines.append("")
         for column in writable:
-            key = table.members[column.name]
             annotation = self._annotation(self._column_type(column), written=True)
             if column.is_nullable:
                 annotation = f"{annotation} | None"
-            if key != column.name:
-                field = f"{self._import('Field')}(alias={string(column.name)})"
-                annotation = f"{self._import('Annotated')}[{annotation}, {field}]"
-            if is_insert and not _is_required(column, is_view=table.is_view):
-                not_required = self._import("NotRequired")
-                lines += Group(f"{key}: {not_required}", [annotation], "[]").lines(
-                    INDENT
-                )
-            else:
-                lines.append(f"{INDENT}{key}: {annotation}")
+            lines += self._typed_dict_field(
+                table.members[column.name],
+                column.name,
+                annotation,
+                required=not is_insert or _is_required(column, is_view=table.is_view),
+            )
         return lines
+
+    def _json_object(self, schema: JsonSchemaObject) -> list[list[str]]:
+        """The model and the `TypedDict` of the JSON Schema object `schema`,
+        after those of the objects nested in it, which they refer to."""
+        sections: list[list[str]] = []
+        for property in schema.properties:
+            nested, _ = _array_items(property.type)
+            if isinstance(nested, JsonSchemaObject):
+                sections += self._json_object(nested)
+        names = self._json_names[schema]
+        location = LINE_TERMINATORS.sub(" ", names.location)
+        members = unique_names(
+            (property.name for property in schema.properties),
+            reserved=_FIELD_RESERVED,
+            aliased=True,
+        )
+        model = [
+            *Group(f"class {names.model}", [self._import("BaseModel")]).lines("", ":"),
+            *docstring(
+                f"The JSON object of `{location}`, as its JSON Schema describes it.",
+                schema.description,
+                indent=INDENT,
+            ),
+            "",
+        ]
+        config = self._import("ConfigDict")
+        model += [f'{INDENT}model_config = {config}(extra="allow")', ""]
+        typed_dict = [
+            *Group(f"class {names.typed_dict}", [self._import("TypedDict")]).lines(
+                "", ":"
+            ),
+            *docstring(
+                f"The JSON object of `{location}` as a `dict`, which a write "
+                f"takes in place of `{names.model}`.",
+                indent=INDENT,
+            ),
+            "",
+        ]
+        for property in schema.properties:
+            name = members[property.name]
+            is_nullable = property.type.is_nullable and not isinstance(
+                property.type, JsonSchemaAny
+            )
+            read = self._imported(self._json_annotation(property.type))
+            if is_nullable or not property.is_required:
+                read = f"{read} | None"
+            model += self._field(
+                name, property.name, read, optional=not property.is_required
+            )
+            model += docstring(property.type.description, indent=INDENT)
+            written = self._imported(self._json_annotation(property.type, written=True))
+            if is_nullable:
+                written = f"{written} | None"
+            typed_dict += self._typed_dict_field(
+                name, property.name, written, required=property.is_required
+            )
+        return [*sections, model, typed_dict]
+
+    def _json_annotation(self, type_: JsonSchemaType, *, written: bool = False) -> str:
+        """The annotation of a value of `type_`, as it is read, or as it is
+        written with `written`, without `None` for a nullable `type_`. It
+        imports nothing, so a caller can compare the two."""
+        match type_:
+            case JsonSchemaObject():
+                names = self._json_names[type_]
+                return f"{names.typed_dict} | {names.model}" if written else names.model
+            case JsonSchemaArray(items=items):
+                element = self._json_element(items, written=written)
+                if written and element != self._json_element(items, written=False):
+                    return f"Sequence[{element}]"
+                return f"list[{element}]"
+            case JsonSchemaScalar(kind=kind):
+                return _JSON_SCALARS[kind]
+            case JsonSchemaEnum(values=values):
+                return f"Literal[{', '.join(string(value) for value in values)}]"
+            case JsonSchemaAny():
+                return "JSON" if written else "JsonValue"
+
+    def _json_element(self, type_: JsonSchemaType, *, written: bool) -> str:
+        """The annotation of an array element of `type_`, as it is read, or
+        as it is written with `written`."""
+        annotation = self._json_annotation(type_, written=written)
+        if type_.is_nullable and not isinstance(type_, JsonSchemaAny):
+            return f"{annotation} | None"
+        return annotation
 
     def _computed_members(
         self,
@@ -1208,10 +1444,14 @@ class _Module:
                 python_type = self._reference_type(column)
                 comment = None
             kind = self._import("NullableColumn" if column.is_nullable else "Column")
-            lines += Group(
-                f"{members[column.name]} = {kind}[{row}, {self._annotation(python_type, sent=True)}]",
-                [string(column.name)],
-            ).lines(INDENT)
+            annotation = self._annotation(python_type, sent=True)
+            subscript = Group(
+                f"{members[column.name]} = {kind}", [row, annotation], "[]"
+            )
+            if len(f"{INDENT}{subscript.inline()}(") <= LINE_LENGTH:
+                lines += Group(subscript.inline(), [string(column.name)]).lines(INDENT)
+            else:
+                lines += subscript.lines(INDENT, f"({string(column.name)})")
             lines += docstring(comment, indent=INDENT)
         return lines
 
@@ -1517,6 +1757,16 @@ def _unsupported_reason(overload: RpcOverload) -> str | None:
         "PostgREST only passes an unnamed parameter that is the sole one and of "
         "type json or jsonb; call it through `client.rpc` with its name instead"
     )
+
+
+def _array_items(type_: JsonSchemaType) -> tuple[JsonSchemaType, int]:
+    """The type of the elements of the array `type_`, of arrays nested in it
+    down to one that is not an array, and how deep it is nested: `type_`
+    itself and `0` when it is no array."""
+    depth = 0
+    while isinstance(type_, JsonSchemaArray):
+        type_, depth = type_.items, depth + 1
+    return type_, depth
 
 
 def _signature(overload: RpcOverload) -> str:

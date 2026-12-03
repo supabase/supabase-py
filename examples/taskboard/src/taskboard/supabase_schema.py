@@ -10,12 +10,11 @@ import datetime
 import decimal
 import uuid
 from enum import StrEnum
-from typing import Annotated, Literal, Never, NotRequired, TypedDict
+from typing import TYPE_CHECKING, Annotated, Literal, Never, NotRequired, TypedDict
 
-from pydantic import AllowInfNan, BaseModel, JsonValue
+from pydantic import AllowInfNan, BaseModel, ConfigDict
 
 from supabase import (
-    JSON,
     Column,
     ComputedField,
     FunctionCall,
@@ -24,6 +23,9 @@ from supabase import (
     ToManyRelation,
     ToOneRelation,
 )
+
+if TYPE_CHECKING:
+    from supabase import JSON
 
 
 class MemberRole(StrEnum):
@@ -50,6 +52,62 @@ class TaskStatus(StrEnum):
     BLOCKED = "blocked"
     IN_REVIEW = "in_review"
     DONE = "done"
+
+
+class ProjectsColor(StrEnum):
+    """The values the check constraint of `projects.color` allows."""
+
+    BLUE = "blue"
+    GREEN = "green"
+    ORANGE = "orange"
+    PURPLE = "purple"
+    RED = "red"
+
+
+class ProjectsSettingsNotifications(BaseModel):
+    """The JSON object of `projects.settings.notifications`, as its JSON Schema
+    describes it.
+    """
+
+    model_config = ConfigDict(extra="allow")
+
+    email: bool
+    digest: Literal["daily", "weekly"] | None = None
+
+
+class ProjectsSettingsNotificationsDict(TypedDict):
+    """The JSON object of `projects.settings.notifications` as a `dict`, which a write
+    takes in place of `ProjectsSettingsNotifications`.
+    """
+
+    email: bool
+    digest: NotRequired[Literal["daily", "weekly"] | None]
+
+
+class ProjectsSettings(BaseModel):
+    """The JSON object of `projects.settings`, as its JSON Schema describes it.
+
+    Board settings of a project.
+    """
+
+    model_config = ConfigDict(extra="allow")
+
+    wip_limit: int | None = None
+    """How many tasks may be in progress at once."""
+    default_labels: list[str] | None = None
+    notifications: ProjectsSettingsNotifications | None = None
+
+
+class ProjectsSettingsDict(TypedDict):
+    """The JSON object of `projects.settings` as a `dict`, which a write takes in place
+    of `ProjectsSettings`.
+    """
+
+    wip_limit: NotRequired[int]
+    default_labels: NotRequired[list[str]]
+    notifications: NotRequired[
+        ProjectsSettingsNotificationsDict | ProjectsSettingsNotifications
+    ]
 
 
 class ProfilesRow(BaseModel):
@@ -131,13 +189,13 @@ class ProjectsRow(BaseModel):
     """
 
     archived_at: datetime.datetime | None = None
-    color: str
+    color: ProjectsColor
     created_at: datetime.datetime
     description: str | None = None
     id: int
     name: str
     owner_id: uuid.UUID
-    settings: JsonValue
+    settings: ProjectsSettings
     slug: str
     updated_at: datetime.datetime
 
@@ -148,12 +206,12 @@ class ProjectsInsert(TypedDict):
     """
 
     archived_at: NotRequired[datetime.datetime | Literal["now"] | None]
-    color: NotRequired[str]
+    color: NotRequired[ProjectsColor]
     created_at: NotRequired[datetime.datetime | Literal["now"]]
     description: NotRequired[str | None]
     name: str
     owner_id: NotRequired[uuid.UUID]
-    settings: NotRequired[JSON]
+    settings: NotRequired[ProjectsSettingsDict | ProjectsSettings]
     slug: str
     updated_at: NotRequired[datetime.datetime | Literal["now"]]
 
@@ -164,12 +222,12 @@ class ProjectsUpdate(TypedDict, total=False):
     """
 
     archived_at: datetime.datetime | Literal["now"] | None
-    color: str
+    color: ProjectsColor
     created_at: datetime.datetime | Literal["now"]
     description: str | None
     name: str
     owner_id: uuid.UUID
-    settings: JSON
+    settings: ProjectsSettingsDict | ProjectsSettings
     slug: str
     updated_at: datetime.datetime | Literal["now"]
 
@@ -440,13 +498,13 @@ class Projects(Table[ProjectsRow, ProjectsInsert, ProjectsUpdate]):
     __tablename__ = "projects"
     __schema__ = "public"
     archived_at = NullableColumn[ProjectsRow, datetime.datetime]("archived_at")
-    color = Column[ProjectsRow, str]("color")
+    color = Column[ProjectsRow, ProjectsColor]("color")
     created_at = Column[ProjectsRow, datetime.datetime]("created_at")
     description = NullableColumn[ProjectsRow, str]("description")
     id = Column[ProjectsRow, int]("id")
     name = Column[ProjectsRow, str]("name")
     owner_id = Column[ProjectsRow, uuid.UUID]("owner_id")
-    settings = Column[ProjectsRow, JsonValue]("settings")
+    settings = Column[ProjectsRow, ProjectsSettings]("settings")
     slug = Column[ProjectsRow, str]("slug")
     updated_at = Column[ProjectsRow, datetime.datetime]("updated_at")
     project_members = ToManyRelation[ProjectsRow, ProjectMembersRow](
