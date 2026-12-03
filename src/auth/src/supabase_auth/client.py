@@ -361,7 +361,7 @@ class SupabaseAuthHttpClient[
     ) -> HttpMethod[Response]:
         response = yield EmptyRequest(
             method="DELETE",
-            path=["user", "identities", identity.identity_id],
+            path=["user", "identities", str(identity.identity_id)],
             headers=session.encode_access_token(),
         )
         if not response.is_success:

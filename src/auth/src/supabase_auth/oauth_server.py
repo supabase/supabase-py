@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Annotated, Literal
+from typing import TYPE_CHECKING, Annotated, Literal
 
 from pydantic import Discriminator, Tag, TypeAdapter
 from supabase_utils.http.headers import Headers
@@ -28,6 +28,9 @@ from .types import (
     OAuthRedirect,
     Session,
 )
+
+if TYPE_CHECKING:
+    from uuid import UUID
 
 
 def _authorization_details_kind(value: object) -> str:
@@ -96,11 +99,13 @@ class SupabaseAuthOAuthServerHttpClient[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
         return _validate_adapter(response, _GrantListParser)
 
     @handle_http_io
-    def _revoke_grant(self, session: Session, client_id: str) -> HttpMethod[None]:
+    def _revoke_grant(
+        self, session: Session, client_id: UUID | str
+    ) -> HttpMethod[None]:
         response = yield EmptyRequest(
             method="DELETE",
             path=["user", "oauth", "grants"],
-            query=URLQuery.from_mapping({"client_id": client_id}),
+            query=URLQuery.from_mapping({"client_id": str(client_id)}),
             headers=session.encode_access_token(),
         )
         if not response.is_success:
@@ -197,7 +202,7 @@ class AsyncSupabaseAuthOAuthServerClient(
         session = await self.session_manager.get_session_or_raise()
         return await self._list_grants(session)
 
-    async def revoke_grant(self, client_id: str) -> None:
+    async def revoke_grant(self, client_id: UUID | str) -> None:
         """
         Revokes the consent of the signed-in user to an OAuth client, and
         ends the sessions the client holds for them.
@@ -300,7 +305,7 @@ class SyncSupabaseAuthOAuthServerClient(SupabaseAuthOAuthServerHttpClient[SyncHt
         session = self.session_manager.get_session_or_raise()
         return self._list_grants(session)
 
-    def revoke_grant(self, client_id: str) -> None:
+    def revoke_grant(self, client_id: UUID | str) -> None:
         """
         Revokes the consent of the signed-in user to an OAuth client, and
         ends the sessions the client holds for them.

@@ -382,16 +382,17 @@ def is_valid_uuid(value: str) -> bool:
         return False
 
 
-def validate_uuid(id: str | None) -> None:
+def validate_uuid(id: uuid.UUID | str | None) -> None:
     if id is None:
         raise ValueError("Invalid id, id is None")
-    if not is_valid_uuid(id):
+    if not is_valid_uuid(str(id)):
         raise ValueError(f"Invalid id, '{id}' is not a valid uuid")
 
 
-def _validate_path_segment(value: str, name: str) -> None:
-    if value in ("", ".", "..") or "/" in value:
-        raise ValueError(f"Invalid {name}, '{value}' is not a single path segment")
+def _validate_path_segment(value: uuid.UUID | str, name: str) -> None:
+    segment = str(value)
+    if segment in ("", ".", "..") or "/" in segment:
+        raise ValueError(f"Invalid {name}, '{segment}' is not a single path segment")
 
 
 def _redirect_to_as_query(redirect_to: str | None) -> URLQuery:

@@ -1,5 +1,6 @@
 import json
 from datetime import UTC, datetime
+from uuid import UUID
 
 import pytest
 from httpx import Client, MockTransport, Request, Response
@@ -15,10 +16,11 @@ from supabase_auth.errors import AuthApiError, AuthSessionMissingError
 from supabase_auth.types import Session
 
 AUTHORIZATION_ID = "auth-id_123"
-CLIENT_ID = "9a1d7a4e-4bfc-4c43-a1c4-6c8d1f2b3e44"
+CLIENT_ID = UUID("9a1d7a4e-4bfc-4c43-a1c4-6c8d1f2b3e44")
+USER_ID = UUID("ed6372d2-7107-425a-aecf-e5122c28cd9a")
 
 CLIENT: dict[str, JSON] = {
-    "id": CLIENT_ID,
+    "id": str(CLIENT_ID),
     "name": "Example App",
     "uri": "https://example.com",
     "logo_uri": "https://example.com/logo.png",
@@ -30,7 +32,7 @@ SESSION: dict[str, JSON] = {
     "expires_in": 3600,
     "token_type": "bearer",
     "user": {
-        "id": "ed6372d2-7107-425a-aecf-e5122c28cd9a",
+        "id": str(USER_ID),
         "aud": "authenticated",
         "app_metadata": {},
         "user_metadata": {},
@@ -66,7 +68,7 @@ def test_get_authorization_details_returns_the_pending_request() -> None:
                 "authorization_id": AUTHORIZATION_ID,
                 "redirect_uri": "https://example.com/callback",
                 "client": CLIENT,
-                "user": {"id": "user-id", "email": "user@example.com"},
+                "user": {"id": str(USER_ID), "email": "user@example.com"},
                 "scope": "openid email",
             },
         )
@@ -84,6 +86,7 @@ def test_get_authorization_details_returns_the_pending_request() -> None:
     assert details.client.id == CLIENT_ID
     assert details.client.name == "Example App"
     assert details.client.logo_uri == "https://example.com/logo.png"
+    assert details.user.id == USER_ID
     assert details.user.email == "user@example.com"
     assert details.scope == "openid email"
 
@@ -155,7 +158,7 @@ def test_revoke_grant_sends_the_client_id() -> None:
     [request] = requests
     assert request.method == "DELETE"
     assert request.url.path == "/auth/v1/user/oauth/grants"
-    assert request.url.params["client_id"] == CLIENT_ID
+    assert request.url.params["client_id"] == str(CLIENT_ID)
     assert request.headers["authorization"] == "Bearer access-token"
 
 

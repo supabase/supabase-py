@@ -1,4 +1,5 @@
 from typing import Any
+from uuid import UUID
 
 import pytest
 from httpx import AsyncClient, MockTransport, Request, Response
@@ -6,8 +7,9 @@ from supabase_utils.http.adapters.httpx import AsyncHttpxSession
 
 from supabase_auth import AsyncSupabaseAuthAdmin
 
+CLIENT_ID = UUID("5473f521-21e6-443f-9edf-f4668832d87f")
 CLIENT: dict[str, Any] = {
-    "client_id": "5473f521-21e6-443f-9edf-f4668832d87f",
+    "client_id": str(CLIENT_ID),
     "client_name": "Example app",
     "client_type": "confidential",
     "token_endpoint_auth_method": "client_secret_basic",
@@ -62,7 +64,7 @@ async def test_list_oauth_clients_preserves_registered_clients() -> None:
         "/auth/v1/admin/oauth/clients"
     ]
     assert len(response.clients) == 1
-    assert response.clients[0].client_id == CLIENT["client_id"]
+    assert response.clients[0].client_id == CLIENT_ID
     assert response.clients[0].client_name == CLIENT["client_name"]
 
 
@@ -80,13 +82,11 @@ async def test_list_oauth_clients_accepts_a_client_without_a_name() -> None:
 async def test_get_oauth_client_accepts_a_client_without_a_name() -> None:
     requests: list[Request] = []
 
-    response = await admin_client(NAMELESS_CLIENT, requests).oauth.get_client(
-        CLIENT["client_id"]
-    )
+    response = await admin_client(NAMELESS_CLIENT, requests).oauth.get_client(CLIENT_ID)
 
     assert [request.url.path for request in requests] == [
-        f"/auth/v1/admin/oauth/clients/{CLIENT['client_id']}"
+        f"/auth/v1/admin/oauth/clients/{CLIENT_ID}"
     ]
     assert response.client is not None
-    assert response.client.client_id == CLIENT["client_id"]
+    assert response.client.client_id == CLIENT_ID
     assert response.client.client_name is None

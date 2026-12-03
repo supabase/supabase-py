@@ -6,6 +6,7 @@ from datetime import datetime
 from enum import StrEnum
 from time import time
 from typing import TYPE_CHECKING, Literal, Self
+from uuid import UUID
 
 from pydantic import (
     BaseModel,
@@ -215,8 +216,8 @@ class Session(BaseModel):
 
 class UserIdentity(BaseModel):
     id: str
-    identity_id: str
-    user_id: str
+    identity_id: UUID
+    user_id: UUID
     identity_data: dict[str, JSON]
     provider: str
     created_at: datetime
@@ -229,7 +230,7 @@ class Factor(BaseModel):
     A MFA factor.
     """
 
-    id: str
+    id: UUID
     """
     ID of the factor.
     """
@@ -255,7 +256,7 @@ class Factor(BaseModel):
 
 
 class User(BaseModel):
-    id: str
+    id: UUID
     user_metadata: Mapping[str, JSON]
     app_metadata: Mapping[str, JSON]
     aud: str
@@ -314,7 +315,7 @@ class AdminUserAttributes(UserAttributes):
 
     Supports bcrypt and argon2 password hashes.
     """
-    id: str | None = None
+    id: UUID | str | None = None
     """
     The `id` for the user.
 
@@ -619,7 +620,7 @@ class Resend:
 
 
 class SignInWithSSOProvider(WithCaptchaToken):
-    provider_id: str
+    provider_id: UUID | str
     redirect_to: str | None = None
     skip_http_redirect: bool = True
 
@@ -650,7 +651,7 @@ class SignInWithSSO:
 
     @staticmethod
     def provider_id(
-        provider_id: str,
+        provider_id: UUID | str,
         redirect_to: str | None = None,
         skip_http_redirect: bool = True,
         captcha_token: str | None = None,
@@ -923,7 +924,7 @@ class AuthMFAEnrollResponseTotp(BaseModel):
 
 
 class AuthMFAEnrollResponse(BaseModel):
-    id: str
+    id: UUID
     """
     ID of the factor that was just enrolled (in an unverified state).
     """
@@ -953,14 +954,14 @@ class AuthMFAEnrollResponse(BaseModel):
 
 
 class AuthMFAUnenrollResponse(BaseModel):
-    id: str
+    id: UUID
     """
     ID of the factor that was successfully unenrolled.
     """
 
 
 class AuthMFAChallengeResponse(BaseModel):
-    id: str
+    id: UUID
     """
     ID of the newly created challenge.
     """
@@ -1013,7 +1014,7 @@ class AuthMFAGetAuthenticatorAssuranceLevelResponse(BaseModel):
 
 
 class AuthMFAAdminDeleteFactorResponse(BaseModel):
-    id: str
+    id: UUID
     """
     ID of the factor that was successfully deleted.
     """
@@ -1142,7 +1143,7 @@ class OAuthClient(BaseModel):
     Only relevant when the OAuth 2.1 server is enabled in Supabase Auth.
     """
 
-    client_id: str
+    client_id: UUID
     """Unique client identifier"""
     client_name: str | None = None
     """Human-readable name of the client application"""
@@ -1238,7 +1239,7 @@ class OAuthAuthorizationClient(BaseModel):
     Only relevant when the OAuth 2.1 server is enabled in Supabase Auth.
     """
 
-    id: str
+    id: UUID
     """Unique client identifier"""
     name: str | None = None
     """Human-readable name of the client application"""
@@ -1254,7 +1255,7 @@ class OAuthAuthorizationUser(BaseModel):
     Only relevant when the OAuth 2.1 server is enabled in Supabase Auth.
     """
 
-    id: str
+    id: UUID
     """Unique user identifier"""
     email: str | None = None
     """Email address of the user, if they have one"""
@@ -1365,7 +1366,7 @@ class CustomOAuthProvider(_CustomProviderSettings):
     of `sign_in_with_oauth` to sign in with it.
     """
 
-    id: str
+    id: UUID
     provider_type: CustomProviderType | str
     identifier: str
     """Provider identifier with the `custom:` prefix, like `custom:mycompany`"""
@@ -1484,7 +1485,7 @@ class SSOProvider(BaseModel):
     A single sign-on identity provider registered with Supabase Auth.
     """
 
-    id: str
+    id: UUID
     """The provider's UUID."""
     resource_id: str | None = None
     """An identifier of your choosing that also addresses the provider, as `resource_<resource_id>` in place of its id."""
