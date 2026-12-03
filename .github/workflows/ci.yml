@@ -13,6 +13,9 @@ permissions:
   contents: read
   id-token: write
 
+env:
+  PYTHON_VERSION: "3.12"
+
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: true
@@ -50,10 +53,25 @@ jobs:
       - name: Clone Repository
         uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
 
-      - name: Install uv
+      # setup-uv downloads uv without a timeout, so a stalled download hangs
+      # until the job times out. Give up early and retry from GitHub Releases.
+      - &install-uv
+        name: Install uv
+        id: setup-uv
         uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        timeout-minutes: 3
+        continue-on-error: true
         with:
-          python-version: "3.12"
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - &retry-install-uv
+        name: Retry installing uv
+        if: ${{ steps.setup-uv.outcome == 'failure' }}
+        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        timeout-minutes: 3
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          download-from-astral-mirror: false
 
       - name: Check lint
         run: uv run --frozen ruff check --output-format=github
@@ -77,10 +95,8 @@ jobs:
       - name: Clone Repository
         uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
 
-      - name: Install uv
-        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
-        with:
-          python-version: "3.12"
+      - *install-uv
+      - *retry-install-uv
 
       - name: Import each package without httpx
         run: |
@@ -106,10 +122,8 @@ jobs:
       - name: Clone Repository
         uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
 
-      - name: Install uv
-        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
-        with:
-          python-version: "3.12"
+      - *install-uv
+      - *retry-install-uv
 
       - name: Install dependencies
         run: uv sync --frozen --all-packages --all-extras
@@ -146,6 +160,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
+      PYTHON_VERSION: ${{ matrix.python-version }}
       UV_RESOLUTION: ${{ matrix.resolution }}
       USES_SUPABASE_CLI: ${{ contains(fromJSON('["realtime", "storage", "auth", "postgrest"]'), matrix.package) }}
     steps:
@@ -165,10 +180,8 @@ jobs:
         id: supabase-cli
         run: echo "version=$(supabase --version | head -n 1)" >> "$GITHUB_OUTPUT"
 
-      - name: Install uv
-        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
-        with:
-          python-version: ${{ matrix.python-version }}
+      - *install-uv
+      - *retry-install-uv
 
       # The supabase cli publishes host ports inside the ephemeral range, and
       # parallel image pulls can take one as an outgoing source port, which
@@ -296,10 +309,8 @@ jobs:
           ref: ${{ github.ref }}
           fetch-depth: 0
 
-      - name: Install uv
-        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
-        with:
-          python-version: "3.12"
+      - *install-uv
+      - *retry-install-uv
 
       - name: Build all packages and publish
         run: make publish
