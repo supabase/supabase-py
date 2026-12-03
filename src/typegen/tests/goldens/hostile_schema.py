@@ -11,11 +11,12 @@ import decimal
 import uuid
 from collections.abc import Sequence
 from enum import StrEnum
-from typing import TYPE_CHECKING, Annotated, Any, Literal, Never, NotRequired, TypedDict
+from typing import Annotated, Any, Literal, Never, NotRequired, TypedDict
 
 from pydantic import AllowInfNan, BaseModel, Field, JsonValue
 
 from supabase import (
+    JSON,
     Bytea,
     Column,
     ComputedField,
@@ -26,9 +27,6 @@ from supabase import (
     ToManyRelation,
     ToOneRelation,
 )
-
-if TYPE_CHECKING:
-    from supabase import JSON
 
 
 class OtherStatus(StrEnum):

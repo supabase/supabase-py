@@ -15,6 +15,7 @@ from typing import TYPE_CHECKING, Annotated, Literal, Never, NotRequired, TypedD
 from pydantic import AllowInfNan, BaseModel, JsonValue
 
 from supabase import (
+    JSON,
     Bytea,
     Column,
     ComputedField,
@@ -28,8 +29,6 @@ from supabase import (
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
-
-    from supabase import JSON
 
 
 class InventoryCondition(StrEnum):
