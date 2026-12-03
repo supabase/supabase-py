@@ -8,6 +8,7 @@ members = [
   "src/auth",
   "src/utils",
   "src/typegen",
+  "examples/taskboard",
 ]
 
 [tool.uv.sources]
