@@ -18,10 +18,10 @@ For each table, view and materialized view, for example `books`:
   and relationship.
 
 Enums become `StrEnum`s and composite types become pydantic models. A `bytea`
-column reads as `supabase.Bytea`. A `numeric` is a `decimal.Decimal`, which
-also reads and writes `NaN` and the infinities. A type that PostgREST sends as
-text, such as `tsvector` or `inet`, is a `str`. A `Functions` class has one
-static method per database function, which returns the `FunctionCall` that
+column reads as `supabase.Bytea`. A `numeric` is a `decimal.Decimal`, which also
+reads and writes `NaN` and the infinities. A type that PostgREST sends as text,
+such as `tsvector` or `inet`, is a `str`. A `Functions` class has one static
+method per database function, which returns the `FunctionCall` that
 `client.rpc()` runs.
 
 Objects outside the `public` schema get the schema as a prefix:
@@ -30,10 +30,13 @@ gets a trailing underscore.
 
 ## Usage
 
-Add it as a development dependency:
+Add it as a development dependency. The module it writes imports from
+`supabase`, `pydantic` and the standard library only, so declare both packages
+as dependencies of the project:
 
 ```sh
 uv add --dev supabase_typegen
+uv add supabase pydantic
 ```
 
 It reads the `GeneratorMetadata` JSON of
@@ -45,10 +48,9 @@ python -m supabase_typegen < generator_metadata.json > supabase_schema.py
 ```
 
 The Supabase CLI will run it with `supabase gen types --lang python`. Regenerate
-and commit the module after every schema change. Never edit it by hand. It
-imports from `supabase`, `pydantic` and the standard library only, sorted for a
-project with a `supabase` directory, where isort counts `supabase` as first
-party.
+and commit the module after every schema change. Never edit it by hand. Its
+imports are sorted for a project with a `supabase` directory, where isort counts
+`supabase` as first party.
 
 ```python skip
 from supabase import Client
