@@ -13,7 +13,7 @@ from collections.abc import Sequence
 from enum import StrEnum
 from typing import TYPE_CHECKING, Annotated, Literal, Never, NotRequired, TypedDict
 
-from pydantic import AllowInfNan, BaseModel, ConfigDict, JsonValue
+from pydantic import AllowInfNan, BaseModel, ConfigDict, Field, JsonValue
 
 from supabase import (
     JSON,
@@ -105,9 +105,15 @@ class ProfilesSettings(BaseModel):
 
     theme: str
     """The color scheme."""
-    font_size: int | None = None
-    notifications: ProfilesSettingsNotifications | None = None
-    shortcuts: list[ProfilesSettingsShortcutsItem] | None = None
+    font_size: int | None = Field(default=None, exclude_if=lambda value: value is None)
+    notifications: ProfilesSettingsNotifications | None = Field(
+        default=None,
+        exclude_if=lambda value: value is None,
+    )
+    shortcuts: list[ProfilesSettingsShortcutsItem] | None = Field(
+        default=None,
+        exclude_if=lambda value: value is None,
+    )
     extra: JsonValue | None = None
 
 

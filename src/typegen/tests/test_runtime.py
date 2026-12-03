@@ -413,6 +413,26 @@ def test_json_schema_objects_are_written_as_given() -> None:
     assert body(updated) == {"settings": PROFILE["settings"]}
 
 
+def test_a_json_schema_model_leaves_out_a_none_its_schema_does_not_allow() -> None:
+    changes: ProfilesUpdate = {
+        "settings": ProfilesSettings(theme="dark", font_size=None)
+    }
+    row = ProfilesRow.model_validate(PROFILE)
+
+    request = send(
+        lambda client: client.update(Profiles).values(changes).all().execute()
+    )
+
+    assert body(request) == {"settings": {"theme": "dark"}}
+    assert row.model_dump(mode="json", by_alias=True)["settings"] == {
+        "theme": "dark",
+        "notifications": {"email": True, "digest": None},
+        "shortcuts": [{"key": "k", "action": "open"}],
+        "extra": None,
+        "beta": {"enabled": True},
+    }
+
+
 def test_json_schema_properties_are_sent_under_their_names() -> None:
     row: ChecksInsert = {
         "kind": ChecksKind_.ONLY,

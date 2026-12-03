@@ -688,18 +688,12 @@ class _Module:
         return claim(self._class_names, candidate)
 
     def _claim_names(self) -> None:
+        """Claims the class names, those of the check constraints last, so
+        adding a constraint renames no class of a type or table."""
         for key in self.emitted_enums():
             self._type_names[key] = self._claim_class(_type_base_name(*key))
-        for table_id, column in self._checked_values:
-            base = self._column_base_name(table_id, column)
-            self._check_enum_names[(table_id, column)] = self._claim_class(base)
         for key in self.emitted_composites():
             self._type_names[key] = self._claim_class(_type_base_name(*key))
-        for (table_id, column), schema in self._json_schemas.items():
-            location = f"{self.tables_by_id[table_id].display_name}.{column}"
-            self._claim_json_object(
-                schema, self._column_base_name(table_id, column), location
-            )
         for table in self.tables:
             base = _type_base_name(*table.key)
             table.row = self._claim_class(f"{base}Row")
@@ -712,6 +706,14 @@ class _Module:
                 (column.name for column in table.columns),
                 reserved=_FIELD_RESERVED,
                 aliased=True,
+            )
+        for table_id, column in self._checked_values:
+            base = self._column_base_name(table_id, column)
+            self._check_enum_names[(table_id, column)] = self._claim_class(base)
+        for (table_id, column), schema in self._json_schemas.items():
+            location = f"{self.tables_by_id[table_id].display_name}.{column}"
+            self._claim_json_object(
+                schema, self._column_base_name(table_id, column), location
             )
 
     def _column_base_name(self, table_id: int, column: str) -> str:
@@ -1042,20 +1044,34 @@ class _Module:
         return self._field(name, column, annotation, optional=nullable)
 
     def _field(
-        self, name: str, key: str, annotation: str, *, optional: bool
+        self,
+        name: str,
+        key: str,
+        annotation: str,
+        *,
+        optional: bool,
+        omits_none: bool = False,
     ) -> list[str]:
         """The field `name` of a model, read from `key`, which is `None` when
-        `optional` and `key` is missing."""
-        if name == key:
+        `optional` and `key` is missing, and left out of the dumped model when
+        `None` with `omits_none`."""
+        if name == key and not omits_none:
             default = " = None" if optional else ""
             return annotation_lines(f"{name}: ", annotation, INDENT, default)
         arguments = ["default=None"] if optional else []
-        arguments.append(f"alias={string(key)}")
+        if name != key:
+            arguments.append(f"alias={string(key)}")
+        if omits_none:
+            arguments.append("exclude_if=lambda value: value is None")
         field = Group(f"{name}: {annotation} = {self._import('Field')}", arguments)
         if len(f"{INDENT}{field.head}(") <= LINE_LENGTH:
             return field.lines(INDENT)
-        call = Group(self._import("Field"), arguments).inline()
-        return annotation_lines(f"{name}: ", annotation, INDENT, f" = {call}")
+        assignment = f" = {Group('Field', arguments).inline()}"
+        *lines, last = annotation_lines(f"{name}: ", annotation, INDENT, assignment)
+        if len(last) <= LINE_LENGTH:
+            return [*lines, last]
+        closing = last.removeprefix(INDENT).removesuffix(assignment)
+        return [*lines, *Group(f"{closing} = Field", arguments).lines(INDENT)]
 
     def _typed_dict_field(
         self, name: str, key: str, annotation: str, *, required: bool
@@ -1166,7 +1182,11 @@ class _Module:
             if is_nullable or not property.is_required:
                 read = f"{read} | None"
             model += self._field(
-                name, property.name, read, optional=not property.is_required
+                name,
+                property.name,
+                read,
+                optional=not property.is_required,
+                omits_none=not property.is_required and not property.type.is_nullable,
             )
             model += docstring(property.type.description, indent=INDENT)
             written = self._imported(self._json_annotation(property.type, written=True))

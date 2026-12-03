@@ -12,7 +12,7 @@ import uuid
 from enum import StrEnum
 from typing import TYPE_CHECKING, Annotated, Literal, Never, NotRequired, TypedDict
 
-from pydantic import AllowInfNan, BaseModel, ConfigDict
+from pydantic import AllowInfNan, BaseModel, ConfigDict, Field
 
 from supabase import (
     Column,
@@ -92,10 +92,16 @@ class ProjectsSettings(BaseModel):
 
     model_config = ConfigDict(extra="allow")
 
-    wip_limit: int | None = None
+    wip_limit: int | None = Field(default=None, exclude_if=lambda value: value is None)
     """How many tasks may be in progress at once."""
-    default_labels: list[str] | None = None
-    notifications: ProjectsSettingsNotifications | None = None
+    default_labels: list[str] | None = Field(
+        default=None,
+        exclude_if=lambda value: value is None,
+    )
+    notifications: ProjectsSettingsNotifications | None = Field(
+        default=None,
+        exclude_if=lambda value: value is None,
+    )
 
 
 class ProjectsSettingsDict(TypedDict):
