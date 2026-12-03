@@ -1,0 +1,2 @@
+-- The examples sign up their own users through Supabase Auth and create their
+-- data through the SDK, so the database starts empty.

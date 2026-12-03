@@ -8,6 +8,7 @@ members = [
   "src/auth",
   "src/utils",
   "src/typegen",
+  "examples/taskboard",
 ]
 
 [tool.uv.sources]
@@ -119,5 +120,9 @@ check-style-mismatch = true
 skip-checking-raises = true
 
 [tool.ruff.lint.flake8-type-checking]
-runtime-evaluated-base-classes = ["pydantic.BaseModel"]
+runtime-evaluated-base-classes = [
+  "pydantic.BaseModel",
+  "postgrest.Projection",
+  "supabase.Projection",
+]
 runtime-evaluated-decorators = ["dataclasses.dataclass", "pydantic.dataclasses.dataclass"]
