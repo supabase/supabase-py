@@ -18,7 +18,7 @@ from typing import (
     override,
 )
 
-from typing_extensions import TypeVar
+from typing_extensions import TypeVar, deprecated
 
 from .range import Bound, Range
 from .types import _TEXT_SEARCH_OPERATORS, Filters, TextSearchType
@@ -344,7 +344,9 @@ class ColumnExpression(Expression[Row, Value], Ordering[Row], ABC, Generic[Row, 
 
     The operand is typed as for the methods. A type checker types a
     mismatched `==` or `!=`, `Books.id == "seven"`, as Python's own `bool`,
-    which `where()` and `&` reject, though at runtime it is a filter.
+    which `where()` and `&` reject, though at runtime it is a filter. The
+    overload that types it is marked `@deprecated`, so a type checker that
+    reports deprecations flags the comparison itself.
 
     `&`, `|` and `~` bind tighter than comparisons, so each comparison
     combined with them needs its parentheses. Comparing an expression with
@@ -426,10 +428,15 @@ class ColumnExpression(Expression[Row, Value], Ordering[Row], ABC, Generic[Row, 
         return hash(self._identity())
 
     @overload
-    # pyrefly: ignore[bad-override]
     def __eq__(self, value: _NotAnOperand) -> bool: ...
     @overload
     def __eq__(self, value: Value) -> Filter[Row]: ...
+    @overload
+    @deprecated(
+        "the value is not of the type of the expression, so this is no filter; "
+        "compare with a value of that type, or use is_null() for NULL"
+    )
+    def __eq__(self, value: object) -> bool: ...
     def __eq__(self, value: object) -> Filter[Row] | bool:
         """Only rows where this expression equals `value`, as `eq()`.
 
@@ -443,10 +450,15 @@ class ColumnExpression(Expression[Row, Value], Ordering[Row], ABC, Generic[Row, 
         return self.eq(value)  # pyrefly: ignore[bad-argument-type]
 
     @overload
-    # pyrefly: ignore[bad-override]
     def __ne__(self, value: _NotAnOperand) -> bool: ...
     @overload
     def __ne__(self, value: Value) -> Filter[Row]: ...
+    @overload
+    @deprecated(
+        "the value is not of the type of the expression, so this is no filter; "
+        "compare with a value of that type, or use is_null() for NULL"
+    )
+    def __ne__(self, value: object) -> bool: ...
     def __ne__(self, value: object) -> Filter[Row] | bool:
         """Only rows where this expression does not equal `value`, as `neq()`.
 

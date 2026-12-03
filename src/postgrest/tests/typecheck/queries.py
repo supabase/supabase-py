@@ -302,9 +302,7 @@ sync_client.insert(Books).values({"title": "x"}).returning().scalars()  # error:
 
 assert_type(sync_client.insert(Books).values({"title": "x"}).execute(), None)
 assert_type(
-    sync_client.insert(Books)
-    .values([{"title": "x"}, {"title": "y", "id": 2}])
-    .execute(),
+    sync_client.insert(Books).values({"title": "x"}, {"title": "y", "id": 2}).execute(),
     None,
 )
 assert_type(

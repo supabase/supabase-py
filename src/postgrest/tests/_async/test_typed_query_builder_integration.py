@@ -176,7 +176,7 @@ async def test_scalars_reads_the_values(client: AsyncPostgrestClient) -> None:
     total = await client.select(Books.pages.sum()).scalars().single().execute()
     new_ids = (
         await client.insert(Books)
-        .values([{"title": "D"}, {"title": "E"}])
+        .values({"title": "D"}, {"title": "E"})
         .returning(Books.id)
         .scalars()
         .execute()
@@ -360,7 +360,7 @@ async def test_insert_rows_with_defaults(client: AsyncPostgrestClient) -> None:
     rows = (
         await client.insert(Books)
         .values(
-            [{"title": "A"}, {"title": "B", "pages": 2}, {"title": "C", "isbn": None}]
+            {"title": "A"}, {"title": "B", "pages": 2}, {"title": "C", "isbn": None}
         )
         .returning()
         .order(Books.id)
@@ -454,10 +454,8 @@ async def test_writes_take_the_server_time(client: AsyncPostgrestClient) -> None
     inserted = (
         await client.insert(Events)
         .values(
-            [
-                {"name": "start", "happened_at": "now"},
-                {"name": "stop", "happened_at": "now"},
-            ]
+            {"name": "start", "happened_at": "now"},
+            {"name": "stop", "happened_at": "now"},
         )
         .returning()
         .execute()
@@ -500,7 +498,7 @@ async def test_update_all_in_a_dry_run(client: AsyncPostgrestClient) -> None:
 
 
 async def test_delete(client: AsyncPostgrestClient) -> None:
-    await client.insert(Books).values([{"title": "K"}, {"title": "L"}]).execute()
+    await client.insert(Books).values({"title": "K"}, {"title": "L"}).execute()
 
     deleted = (
         await client.delete(Books)
@@ -518,7 +516,7 @@ async def test_delete(client: AsyncPostgrestClient) -> None:
 
 
 async def test_max_affected(client: AsyncPostgrestClient) -> None:
-    await client.insert(Books).values([{"title": "M"}, {"title": "M"}]).execute()
+    await client.insert(Books).values({"title": "M"}, {"title": "M"}).execute()
 
     with pytest.raises(APIError) as error:
         await client.delete(Books).where(Books.title == "M").max_affected(1).execute()

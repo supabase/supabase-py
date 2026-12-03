@@ -100,9 +100,7 @@ client.select(Books.title, Authors.name)  # error: columns of two tables
 
 new_book: BooksInsert = {"title": "Dune", "author_id": 1, "mood": Mood.VERY_HAPPY}
 assert_type(client.insert(Books).values(new_book).execute(), None)
-assert_type(
-    client.insert(Books).values([new_book]).returning().execute(), list[BooksRow]
-)
+assert_type(client.insert(Books).values(new_book).returning().execute(), list[BooksRow])
 assert_type(
     client.insert(Books).values(new_book).on_conflict_do_update(Books.id).execute(),
     None,

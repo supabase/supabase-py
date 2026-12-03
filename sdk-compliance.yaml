@@ -1106,6 +1106,7 @@ features:
       - TypedMutationBuilder
       - TypedMutationBuilder.where
       - TypedMutationBuilder.all
+      - TypedMutationBuilder.execute
       - PartialRow
       - PartialRow.to_row
       - PartialRow.to_dict
