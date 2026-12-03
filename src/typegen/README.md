@@ -85,6 +85,9 @@ def recent_books(client: Client) -> None:
   uses its default. Send `NULL` with `client.rpc("name", params)`.
 - A field renamed from its column, such as `class_` for `class`, must be built
   from the column name: `Address.model_validate({"class": "first"})`.
+- A composite type is a model that rows read too, so an enum attribute of it
+  takes the enum. Build it from a string with
+  `Geo.model_validate({"level": "low"})`.
 - A function that returns `json`, `jsonb`, a record or rows of a relation that
   is not generated returns `object`.
 - Ranges and `interval` are `str`, and array elements are assumed not to be

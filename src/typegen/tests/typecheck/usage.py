@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import datetime
 import decimal
-from typing import Never, assert_type
+from typing import TYPE_CHECKING, Never, assert_type
 
 from httpx import AsyncClient, Client
 from postgrest import (
@@ -47,6 +47,9 @@ from tests.goldens.supabase_schema import (
     Mood,
     MoodValue,
 )
+
+if TYPE_CHECKING:
+    from tests.goldens.hostile_schema import ClassRow, ClassUpdate
 
 client = SyncPostgrestClient(
     "https://example.com", http_session=HttpxSession(client=Client())
@@ -149,6 +152,12 @@ stock = client.insert(InventoryStock)
 assert_type(client.select(InventoryStock).execute(), list[InventoryStockRow])
 stock.values({"book_id": 1, "copy_id": 1, "condition": InventoryCondition.USED})
 stock.values({"book_id": 1, "copy_id": 1, "condition": "new"})
+
+
+def statuses_of(row: ClassRow) -> ClassUpdate:
+    return {"статус": row.статус, "statuses": row.statuses}
+
+
 stock.values({"book_id": 1, "copy_id": 1, "id": 2})  # error: id is always generated
 
 assert_type(client.select(AuthorStats).execute(), list[AuthorStatsRow])

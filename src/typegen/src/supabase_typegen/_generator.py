@@ -209,15 +209,6 @@ _INT: Final = _PythonType("int")
 _FLOAT: Final = _PythonType("float")
 
 
-def _accepted_list(element: str | None) -> str | None:
-    """The type an array of elements written or passed as `element` takes: a
-    `Sequence` of `JSON`, since `list` is invariant and a `list[JsonValue]`
-    read from a row is no `list[JSON]`, and a `list` otherwise."""
-    if element is None:
-        return None
-    return f"Sequence[{element}]" if element == "JSON" else f"list[{element}]"
-
-
 def _isoformat(value: str) -> str:
     return f"{value}.isoformat()"
 
@@ -752,6 +743,17 @@ class _Module:
                 self._imports.add(token)
         return annotation
 
+    def _accepted_list(self, element: str | None) -> str | None:
+        """The type an array of elements written or passed as `element` takes:
+        a `Sequence` of `JSON` or of the `Value` alias of an enum, since `list`
+        is invariant and a `list[JsonValue]` or a `list[Mood]` read from a row
+        is no `list[JSON]` or `list[MoodValue]`, and a `list` otherwise."""
+        if element is None:
+            return None
+        if element == "JSON" or element in self._enum_value_names.values():
+            return f"Sequence[{element}]"
+        return f"list[{element}]"
+
     def _python_type(
         self, format: str, schema: str, *, is_array: bool | None = None
     ) -> _PythonType:
@@ -774,8 +776,8 @@ class _Module:
                 if encode is None
                 else lambda value: f"[{encode('item')} for item in {value}]",
                 None if element.sent is None else f"list[{element.sent}]",
-                _accepted_list(element.written),
-                _accepted_list(element.passed),
+                self._accepted_list(element.written or element.sent),
+                self._accepted_list(element.passed or element.sent),
                 decodes=element.decodes,
                 is_json=element.is_json,
                 fits_query=element.fits_query,

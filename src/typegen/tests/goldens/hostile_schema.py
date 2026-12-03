@@ -213,7 +213,7 @@ class ClassInsert(TypedDict):
     period: NotRequired[str | None]
     search: NotRequired[str | None]
     starts: NotRequired[datetime.time | Literal["now"] | None]
-    statuses: NotRequired[list[StatusValue] | None]
+    statuses: NotRequired[Sequence[StatusValue] | None]
     str_: NotRequired[Annotated[str | None, Field(alias="str")]]
     table: NotRequired[str | None]
     table_: NotRequired[str | None]
@@ -251,7 +251,7 @@ class ClassUpdate(TypedDict, total=False):
     period: str | None
     search: str | None
     starts: datetime.time | Literal["now"] | None
-    statuses: list[StatusValue] | None
+    statuses: Sequence[StatusValue] | None
     str_: Annotated[str | None, Field(alias="str")]
     table: str | None
     table_: str | None
