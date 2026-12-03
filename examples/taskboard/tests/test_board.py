@@ -60,6 +60,19 @@ async def test_roles_decide_who_may_write(
     assert error.value.code == "42501"
 
 
+async def test_only_the_owner_deletes_a_project(
+    alice: User, bob: User, project: ProjectsRow
+) -> None:
+    await alice.board.invite(project.id, bob.username, MemberRole.EDITOR)
+    task = await alice.board.add_task(project.id, NewTask("Keep the file"))
+    attachment = await alice.board.attach(task.id, "a.txt", b"kept", "text/plain")
+
+    with pytest.raises(PermissionError):
+        await bob.board.delete_project(project.id)
+
+    assert await alice.board.download(attachment.id) == b"kept"
+
+
 async def test_inviting_an_unknown_user_fails(
     alice: User, project: ProjectsRow
 ) -> None:

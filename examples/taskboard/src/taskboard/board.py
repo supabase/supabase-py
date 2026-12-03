@@ -2,8 +2,9 @@
 
 Every query goes through the tables and functions generated into
 `supabase_schema`, so a renamed column or a changed type is a type error here
-after `make types`. Row level security decides what the user may see and do;
-the board does not check permissions itself.
+after `make types`. Row level security decides what the user may see and do.
+The board checks a permission itself only before `delete_project` removes the
+files of a project, which the storage policies let editors do too.
 """
 
 from __future__ import annotations
@@ -146,6 +147,23 @@ class Board:
         )
 
     async def delete_project(self, project_id: int) -> None:
+        """Delete the project with its files. Only its owner may.
+
+        The storage policies let editors remove files too, so the board checks
+        the owner before the files go.
+
+        Raises:
+            PermissionError: If the user does not own the project.
+        """
+        owner_id = await (
+            self._client.select(Projects.owner_id)
+            .where(Projects.id == project_id)
+            .scalars()
+            .maybe_single()
+            .execute()
+        )
+        if owner_id != self.user_id:
+            raise PermissionError(f"Only its owner may delete project {project_id}")
         paths = await (
             self._client.select(TaskAttachments.object_path)
             .where(TaskAttachments.object_path.like(f"{project_id}/%"))
