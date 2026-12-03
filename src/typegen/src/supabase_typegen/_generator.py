@@ -36,6 +36,7 @@ from ._source import (
     LINE_TERMINATORS,
     Group,
     docstring,
+    evaluated_names,
     from_import,
     string,
 )
@@ -63,6 +64,7 @@ _TYPE_NAMES: Final = frozenset(
         "NullableColumn",
         "Numeric",
         "StrEnum",
+        "TYPE_CHECKING",
         "Table",
         "ToManyRelation",
         "ToOneRelation",
@@ -337,26 +339,28 @@ _IMPORTS: Final[dict[str, str]] = {
     "Any": "typing",
     "Never": "typing",
     "NotRequired": "typing",
+    "TYPE_CHECKING": "typing",
     "TypedDict": "typing",
     "Mapping": "collections.abc",
     "StrEnum": "enum",
-    "Bytea": "postgrest",
-    "Numeric": "postgrest",
     "AllowInfNan": "pydantic",
     "BaseModel": "pydantic",
     "Field": "pydantic",
     "JsonValue": "pydantic",
     "Literal": "typing",
-    "JSON": "supabase_utils.types",
-    "Column": "postgrest",
-    "ComputedField": "postgrest",
-    "FunctionCall": "postgrest",
-    "NullableColumn": "postgrest",
-    "Table": "postgrest",
-    "ToManyRelation": "postgrest",
-    "ToOneRelation": "postgrest",
+    "Bytea": "supabase",
+    "Numeric": "supabase",
+    "JSON": "supabase",
+    "Column": "supabase",
+    "ComputedField": "supabase",
+    "FunctionCall": "supabase",
+    "NullableColumn": "supabase",
+    "Table": "supabase",
+    "ToManyRelation": "supabase",
+    "ToOneRelation": "supabase",
 }
-"""The module each imported name comes from."""
+"""The module each imported name comes from. The names of supabase-py come
+from `supabase`, the package a project depends on."""
 
 _STANDARD_LIBRARY: Final = frozenset(
     {"collections.abc", "datetime", "decimal", "enum", "typing", "uuid"}
@@ -375,6 +379,24 @@ def generate(metadata: GeneratorMetadata) -> str:
     generator.
     """
     return _Module(metadata).render()
+
+
+def _import_statements(
+    modules: Iterable[str], names: Iterable[str], indent: str = ""
+) -> str:
+    """The statements that import `modules` and `names` at `indent`, in the
+    standard library and third party groups that isort sorts them into.
+    Constants come before classes, as isort orders the names of a module."""
+    standard = [f"{indent}import {module}" for module in sorted(modules)]
+    third_party: list[str] = []
+    by_module: defaultdict[str, list[str]] = defaultdict(list)
+    for name in names:
+        by_module[_IMPORTS[name]].append(name)
+    for module in sorted(by_module):
+        target = standard if module in _STANDARD_LIBRARY else third_party
+        ordered = sorted(by_module[module], key=lambda name: (not name.isupper(), name))
+        target.extend(from_import(module, ordered, indent))
+    return "\n\n".join("\n".join(group) for group in (standard, third_party) if group)
 
 
 def describes_nothing(metadata: GeneratorMetadata) -> bool:
@@ -768,9 +790,10 @@ class _Module:
             )
         sections.extend(self._functions())
         body = "\n\n\n".join("\n".join(section) for section in sections)
-        return f"{self._header()}\n\n\n{body}\n" if body else f"{self._header()}\n"
+        header = self._header(body)
+        return f"{header}\n\n\n{body}\n" if body else f"{header}\n"
 
-    def _header(self) -> str:
+    def _header(self, body: str) -> str:
         schemas = ", ".join(
             LINE_TERMINATORS.sub(" ", name) for name in sorted(self._schemas)
         )
@@ -785,17 +808,18 @@ class _Module:
             "",
             "from __future__ import annotations",
         ]
-        standard = [f"import {module}" for module in sorted(self._modules)]
-        third_party: list[str] = []
-        by_module: defaultdict[str, list[str]] = defaultdict(list)
-        for name in self._imports:
-            by_module[_IMPORTS[name]].append(name)
-        for module in sorted(by_module):
-            target = standard if module in _STANDARD_LIBRARY else third_party
-            target.extend(from_import(module, sorted(by_module[module])))
-        for group in (standard, third_party):
-            if group:
-                lines += ["", *group]
+        evaluated = evaluated_names(body)
+        modules = self._modules & evaluated
+        names = self._imports & evaluated
+        typing_modules = self._modules - modules
+        typing_names = self._imports - names
+        if typing_modules or typing_names:
+            names.add("TYPE_CHECKING")
+        if modules or names:
+            lines += ["", _import_statements(modules, names)]
+        if typing_modules or typing_names:
+            typing_only = _import_statements(typing_modules, typing_names, INDENT)
+            lines += ["", "if TYPE_CHECKING:", typing_only]
         return "\n".join(lines)
 
     def _enum(self, type_: Type) -> list[str]:

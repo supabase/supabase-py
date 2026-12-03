@@ -1,8 +1,8 @@
 # supabase_typegen
 
 Generates typed tables and functions from a Supabase database for the typed API
-of `postgrest` and `supabase`. Queries then name columns through attributes the
-type checker knows, and rows decode into pydantic models.
+of `supabase`. Queries then name columns through attributes the type checker
+knows, and rows decode into pydantic models.
 
 ## What it generates
 
@@ -18,7 +18,7 @@ For each table, view and materialized view, for example `books`:
   and relationship.
 
 Enums become `StrEnum`s and composite types become pydantic models. A `bytea`
-column reads as `postgrest.Bytea`. A `numeric` is a `decimal.Decimal`, which
+column reads as `supabase.Bytea`. A `numeric` is a `decimal.Decimal`, which
 also reads and writes `NaN` and the infinities. A type that PostgREST sends as
 text, such as `tsvector` or `inet`, is a `str`. A `Functions` class has one
 static method per database function, which returns the `FunctionCall` that
@@ -45,7 +45,8 @@ python -m supabase_typegen < generator_metadata.json > supabase_schema.py
 ```
 
 The Supabase CLI will run it with `supabase gen types --lang python`. Regenerate
-and commit the module after every schema change. Never edit it by hand.
+and commit the module after every schema change. Never edit it by hand. It
+imports from `supabase`, `pydantic` and the standard library only.
 
 ```python skip
 from supabase import Client

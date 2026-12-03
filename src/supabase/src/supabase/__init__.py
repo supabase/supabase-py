@@ -2,11 +2,13 @@ from postgrest import APIError as PostgrestAPIError
 from postgrest import APIResponse as PostgrestAPIResponse
 from postgrest import (
     AsyncTableExecutor,
+    Bytea,
     Column,
     ComputedField,
     Filter,
     FunctionCall,
     NullableColumn,
+    Numeric,
     PartialRow,
     Projection,
     Table,
@@ -51,6 +53,7 @@ from supabase_utils.http.errors import (
     SupabaseTransportError,
 )
 from supabase_utils.http.retry import RetryPolicy
+from supabase_utils.types import JSON
 
 from .client import AsyncClient, Client
 from .errors import SupabaseException
@@ -67,6 +70,7 @@ from .types import (
 from .version import __version__
 
 __all__ = [
+    "JSON",
     "AsyncClient",
     "AsyncTableExecutor",
     "AuthApiError",
@@ -82,6 +86,7 @@ __all__ = [
     "AuthUnknownError",
     "AuthWeakPasswordError",
     "AuthorizationError",
+    "Bytea",
     "ChannelJoinError",
     "Client",
     "Column",
@@ -94,6 +99,7 @@ __all__ = [
     "FunctionsRelayError",
     "NotConnectedError",
     "NullableColumn",
+    "Numeric",
     "PartialRow",
     "PostgrestAPIError",
     "PostgrestAPIResponse",

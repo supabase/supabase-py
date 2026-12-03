@@ -3,10 +3,11 @@ so formatting the generated module leaves it as it is."""
 
 from __future__ import annotations
 
+import ast
 import re
 import textwrap
 import unicodedata
-from collections.abc import Sequence
+from collections.abc import Iterable, Iterator, Sequence
 from dataclasses import dataclass
 from typing import Final
 
@@ -167,9 +168,41 @@ class Group:
         return [first, *body, last]
 
 
-def from_import(module: str, names: Sequence[str]) -> list[str]:
-    """`from module import names`, in parentheses when it does not fit."""
-    line = f"from {module} import {', '.join(names)}"
+def from_import(module: str, names: Sequence[str], indent: str = "") -> list[str]:
+    """`from module import names` at `indent`, in parentheses when it does not
+    fit."""
+    line = f"{indent}from {module} import {', '.join(names)}"
     if len(line) <= LINE_LENGTH:
         return [line]
-    return [f"from {module} import (", *(f"{INDENT}{name}," for name in names), ")"]
+    return [
+        f"{indent}from {module} import (",
+        *(f"{indent}{INDENT}{name}," for name in names),
+        f"{indent})",
+    ]
+
+
+def evaluated_names(source: str) -> set[str]:
+    """The names the module `source` evaluates when it runs.
+
+    Under `from __future__ import annotations`, Python does not evaluate the
+    annotations of a function or of its local variables. Those of class
+    attributes count, since pydantic and `TypedDict` evaluate them.
+    """
+    return set(_evaluated_names(ast.parse(source), in_function=False))
+
+
+def _evaluated_names(node: ast.AST, *, in_function: bool) -> Iterator[str]:
+    if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Load):
+        yield node.id
+    children: Iterable[ast.AST]
+    if isinstance(node, ast.FunctionDef):
+        arguments = node.args
+        defaults = [default for default in arguments.kw_defaults if default is not None]
+        children = [*node.decorator_list, *arguments.defaults, *defaults, *node.body]
+        in_function = True
+    elif isinstance(node, ast.AnnAssign) and in_function:
+        children = [node.target] if node.value is None else [node.target, node.value]
+    else:
+        children = ast.iter_child_nodes(node)
+    for child in children:
+        yield from _evaluated_names(child, in_function=in_function)

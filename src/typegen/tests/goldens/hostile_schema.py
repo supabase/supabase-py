@@ -10,9 +10,10 @@ import datetime
 import decimal
 import uuid
 from enum import StrEnum
-from typing import Annotated, Any, Literal, Never, NotRequired, TypedDict
+from typing import TYPE_CHECKING, Annotated, Any, Literal, Never, NotRequired, TypedDict
 
-from postgrest import (
+from pydantic import AllowInfNan, BaseModel, Field, JsonValue
+from supabase import (
     Bytea,
     Column,
     ComputedField,
@@ -23,8 +24,9 @@ from postgrest import (
     ToManyRelation,
     ToOneRelation,
 )
-from pydantic import AllowInfNan, BaseModel, Field, JsonValue
-from supabase_utils.types import JSON
+
+if TYPE_CHECKING:
+    from supabase import JSON
 
 
 class OtherStatus(StrEnum):
