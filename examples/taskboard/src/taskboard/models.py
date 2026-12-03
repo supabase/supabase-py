@@ -10,14 +10,11 @@ from __future__ import annotations
 import datetime
 import decimal
 import uuid
-from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, Field
 from supabase import Projection
 
 from .supabase_schema import MemberRole, ProjectMembers, Tasks, TaskStatus
-
-ProjectColor = Literal["blue", "green", "orange", "purple", "red"]
 
 
 class Person(BaseModel):
@@ -26,24 +23,6 @@ class Person(BaseModel):
     id: uuid.UUID
     username: str
     display_name: str | None
-
-
-class Notifications(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    email: bool
-    digest: Literal["daily", "weekly"] | None = None
-
-
-class ProjectSettings(BaseModel):
-    """The `settings` column of `projects`, which the database checks against
-    a JSON schema."""
-
-    model_config = ConfigDict(extra="forbid")
-
-    wip_limit: int | None = Field(default=None, ge=1)
-    default_labels: list[str] = Field(default_factory=list[str])
-    notifications: Notifications | None = None
 
 
 class Digest(BaseModel):

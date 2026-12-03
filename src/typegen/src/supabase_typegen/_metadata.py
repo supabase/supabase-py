@@ -59,6 +59,9 @@ class Column:
     is_nullable: bool
     is_updatable: bool
     comment: str | None = None
+    check: str | None = None
+    """The first check constraint on the column alone, as
+    `pg_get_constraintdef` prints it without the `CHECK (…)` around it."""
 
 
 @dataclass(frozen=True, kw_only=True, config=_CONFIG)

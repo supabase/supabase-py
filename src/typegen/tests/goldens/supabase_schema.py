@@ -9,10 +9,11 @@ from __future__ import annotations
 import datetime
 import decimal
 import uuid
+from collections.abc import Sequence
 from enum import StrEnum
 from typing import TYPE_CHECKING, Annotated, Literal, Never, NotRequired, TypedDict
 
-from pydantic import AllowInfNan, BaseModel, JsonValue
+from pydantic import AllowInfNan, BaseModel, ConfigDict, JsonValue
 
 from supabase import (
     JSON,
@@ -44,6 +45,86 @@ class Mood(StrEnum):
     HAPPY = "happy"
     VERY_HAPPY = "very happy"
     SAD = "sad"
+
+
+class ProfilesStatus(StrEnum):
+    """The values the check constraint of `profiles.status` allows."""
+
+    ACTIVE = "active"
+    SUSPENDED = "suspended"
+    ON_HOLD = "on hold"
+
+
+class ProfilesSettingsNotifications(BaseModel):
+    """The JSON object of `profiles.settings.notifications`, as its JSON Schema
+    describes it.
+    """
+
+    model_config = ConfigDict(extra="allow")
+
+    email: bool
+    digest: str | None = None
+
+
+class ProfilesSettingsNotificationsDict(TypedDict):
+    """The JSON object of `profiles.settings.notifications` as a `dict`, which a write
+    takes in place of `ProfilesSettingsNotifications`.
+    """
+
+    email: bool
+    digest: NotRequired[str | None]
+
+
+class ProfilesSettingsShortcutsItem(BaseModel):
+    """The JSON object of `profiles.settings.shortcuts[]`, as its JSON Schema describes
+    it.
+    """
+
+    model_config = ConfigDict(extra="allow")
+
+    key: str
+    action: str
+
+
+class ProfilesSettingsShortcutsItemDict(TypedDict):
+    """The JSON object of `profiles.settings.shortcuts[]` as a `dict`, which a write
+    takes in place of `ProfilesSettingsShortcutsItem`.
+    """
+
+    key: str
+    action: str
+
+
+class ProfilesSettings(BaseModel):
+    """The JSON object of `profiles.settings`, as its JSON Schema describes it.
+
+    Preferences the user picked.
+    """
+
+    model_config = ConfigDict(extra="allow")
+
+    theme: str
+    """The color scheme."""
+    font_size: int | None = None
+    notifications: ProfilesSettingsNotifications | None = None
+    shortcuts: list[ProfilesSettingsShortcutsItem] | None = None
+    extra: JsonValue | None = None
+
+
+class ProfilesSettingsDict(TypedDict):
+    """The JSON object of `profiles.settings` as a `dict`, which a write takes in place
+    of `ProfilesSettings`.
+    """
+
+    theme: str
+    font_size: NotRequired[int]
+    notifications: NotRequired[
+        ProfilesSettingsNotificationsDict | ProfilesSettingsNotifications
+    ]
+    shortcuts: NotRequired[
+        Sequence[ProfilesSettingsShortcutsItemDict | ProfilesSettingsShortcutsItem]
+    ]
+    extra: NotRequired[JSON]
 
 
 class InventoryBooksRow(BaseModel):
@@ -199,8 +280,8 @@ class ProfilesRow(BaseModel):
     """A row of the `profiles` table, as `select()` reads it."""
 
     id: int
-    settings: JsonValue | None = None
-    status: str
+    settings: ProfilesSettings | None = None
+    status: ProfilesStatus
 
 
 class ProfilesInsert(TypedDict):
@@ -208,8 +289,8 @@ class ProfilesInsert(TypedDict):
     `None` inserts `NULL`.
     """
 
-    settings: NotRequired[JSON | None]
-    status: NotRequired[str]
+    settings: NotRequired[ProfilesSettingsDict | ProfilesSettings | None]
+    status: NotRequired[ProfilesStatus]
 
 
 class ProfilesUpdate(TypedDict, total=False):
@@ -217,8 +298,8 @@ class ProfilesUpdate(TypedDict, total=False):
     `None` writes `NULL`.
     """
 
-    settings: JSON | None
-    status: str
+    settings: ProfilesSettingsDict | ProfilesSettings | None
+    status: ProfilesStatus
 
 
 class AuthorStatsRow(BaseModel):
@@ -503,8 +584,8 @@ class Profiles(Table[ProfilesRow, ProfilesInsert, ProfilesUpdate]):
     __tablename__ = "profiles"
     __schema__ = "public"
     id = Column[ProfilesRow, int]("id")
-    settings = NullableColumn[ProfilesRow, JsonValue]("settings")
-    status = Column[ProfilesRow, str]("status")
+    settings = NullableColumn[ProfilesRow, ProfilesSettings]("settings")
+    status = Column[ProfilesRow, ProfilesStatus]("status")
     __primary_key__ = (id,)
 
 

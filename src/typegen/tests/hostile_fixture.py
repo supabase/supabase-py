@@ -5,6 +5,7 @@ foreign keys, and functions PostgREST calls in unusual ways."""
 
 from __future__ import annotations
 
+import json
 from typing import Any
 
 JsonObject = dict[str, Any]
@@ -107,6 +108,7 @@ def column(
     updatable: bool = True,
     comment: str | None = None,
     data_type: str | None = None,
+    check: str | None = None,
 ) -> JsonObject:
     return {
         "table_id": relation_id,
@@ -126,7 +128,7 @@ def column(
         "is_updatable": updatable,
         "is_unique": False,
         "enums": [],
-        "check": None,
+        "check": check,
         "comment": comment,
     }
 
@@ -274,6 +276,151 @@ DOCUMENT_TAGS_ROW_TYPE = 209
 HIDDEN_LEVEL = 210
 HIDDEN_FLAG = 211
 NONE_TABLE = 112
+CHECKS = 113
+
+
+def matches_schema(schema: JsonObject, column: str, function: str = "jsonb") -> str:
+    """A check constraint matching `column` against `schema` with
+    pg_jsonschema, as Postgres prints it."""
+    literal = json.dumps(schema, indent=2).replace("'", "''")
+    return f"extensions.{function}_matches_schema('{literal}'::json, {column})"
+
+
+OPTIONS_SCHEMA: JsonObject = {
+    "type": "object",
+    "description": HOSTILE_COMMENT,
+    "properties": {
+        "class": {"type": "string", "description": 'Ends in """'},
+        "it's": {"type": "integer"},
+        "model_config": {"type": "boolean"},
+        "str": {"type": "number"},
+        "a-b": {"type": "string"},
+        "a_b": {"type": "string"},
+        "dict": {
+            "type": "object",
+            "properties": {
+                "deep": {
+                    "type": "array",
+                    "items": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {"x": {}},
+                            "required": ["x"],
+                        },
+                    },
+                }
+            },
+        },
+        "mood": {"enum": ['say "hi"', "Mapping", None]},
+        "matrix": {
+            "type": "array",
+            "items": {"type": ["array", "null"], "items": {"type": "integer"}},
+        },
+        "loose": {"type": "array"},
+        "maybe": {
+            "anyOf": [
+                {"type": "object", "properties": {"n": {"type": "string"}}},
+                {"type": "null"},
+            ]
+        },
+    },
+    "required": ["class", "dict", "maybe"],
+}
+"""Property names that are keywords, names the module uses, names that
+convert to the same identifier, a nested object named like the `TypedDict`
+of the object it is in, and a `Literal` value that is the name of an
+import."""
+
+
+LONG_NAMES_SCHEMA: JsonObject = {
+    "type": "object",
+    "properties": {
+        "notification_channels": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {"delivery_schedule": {"type": "string"}},
+            },
+        },
+        "escalation_policy": {
+            "type": "object",
+            "properties": {"after": {"type": "integer"}},
+        },
+        "fallback_notification_channels": {
+            "type": ["array", "null"],
+            "items": {
+                "type": "object",
+                "properties": {"delivery_schedule": {"type": "string"}},
+            },
+        },
+        '\u00e9scalation "policy"': {
+            "type": "object",
+            "properties": {"after": {"type": "integer"}},
+        },
+    },
+    "required": ["escalation_policy"],
+}
+"""A schema whose class names are too long for one line, so the annotations
+that refer to them are split."""
+
+
+def check_columns() -> list[JsonObject]:
+    """The columns of `checks`, whose check constraints list values or match
+    a JSON Schema, apart from those that do neither."""
+
+    def checked(name: str, format: str, check: str, **options: Any) -> JsonObject:
+        return column(CHECKS, "public", "checks", name, format, check=check, **options)
+
+    return [
+        checked(
+            "Kind",
+            "varchar",
+            "(\"Kind\")::text = ANY ((ARRAY['x'::character varying, "
+            "'y'::character varying])::text[])",
+            nullable=True,
+        ),
+        checked(
+            "Doc",
+            "json",
+            matches_schema(
+                {"type": "object", "properties": {"title": {"type": "string"}}},
+                '"Doc"',
+                "json",
+            ),
+            nullable=True,
+        ),
+        checked("kind", "text", "kind = 'only'::text"),
+        checked(
+            "level",
+            "text",
+            "level = ANY (ARRAY['low'::text, 'it''s'::text, 'say \"hi\"'::text, "
+            "''::text, 'a b'::text, 'a-b'::text])",
+        ),
+        checked(
+            "nickname",
+            "citext",
+            "nickname = ANY (ARRAY['a'::citext])",
+            type_schema="extensions",
+        ),
+        checked(
+            "organization_member_notification_preferences",
+            "jsonb",
+            matches_schema(
+                LONG_NAMES_SCHEMA, "organization_member_notification_preferences"
+            ),
+            nullable=True,
+        ),
+        checked("options", "jsonb", matches_schema(OPTIONS_SCHEMA, "options")),
+        checked("size", "text", "char_length(size) < 10"),
+        checked(
+            "strict",
+            "jsonb",
+            matches_schema(
+                {"type": ["object", "null"], "properties": {"a": {}}}, "strict"
+            ),
+        ),
+    ]
 
 
 def hostile_metadata() -> JsonObject:
@@ -296,6 +443,7 @@ def hostile_metadata() -> JsonObject:
         "tables": [
             table(OTHER_ITEMS, "other", "items"),
             table(CLASS_TABLE, "public", "class", HOSTILE_COMMENT),
+            table(CHECKS, "public", "checks"),
             table(DOCUMENT_TAGS, "public", "document_tags"),
             table(DOCUMENTS, "public", "documents"),
             table(FRIENDSHIPS, "public", "friendships"),
@@ -430,6 +578,7 @@ def hostile_metadata() -> JsonObject:
                 type_schema="public",
                 nullable=True,
             ),
+            *check_columns(),
             column(DOCUMENT_TAGS, "public", "document_tags", "document_id", "int8"),
             column(DOCUMENT_TAGS, "public", "document_tags", "tag_id", "int8"),
             column(DOCUMENTS, "public", "documents", "author_id", "int8"),

@@ -20,14 +20,16 @@ from pydantic import BaseModel, Field
 from supabase import AuthError, PostgrestAPIError, create_async_client
 
 from .board import Board, NewTask
-from .models import ProjectColor, ProjectSettings, TaskCard, TaskDetail
+from .models import TaskCard, TaskDetail  # noqa: TC001
 from .settings import Settings
 from .supabase_schema import (
     MemberRole,
     ProfilesRow,
     ProjectMembersRow,
     ProjectOverviewRow,
+    ProjectsColor,
     ProjectsRow,
+    ProjectsSettings,
     TaskCommentsRow,
     TasksRow,
     TaskStatus,
@@ -55,8 +57,8 @@ class ProjectIn(BaseModel):
     name: str = Field(min_length=1, max_length=100)
     slug: str = Field(pattern=r"^[a-z0-9-]{3,40}$")
     description: str | None = None
-    color: ProjectColor = "blue"
-    settings: ProjectSettings | None = None
+    color: ProjectsColor = ProjectsColor.BLUE
+    settings: ProjectsSettings | None = None
 
 
 class InviteIn(BaseModel):
