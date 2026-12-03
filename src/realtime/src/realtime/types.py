@@ -6,6 +6,7 @@ from datetime import UTC, datetime
 from enum import Enum
 from typing import TYPE_CHECKING, Annotated, Any, Literal, TypeVar
 
+from postgrest import PartialRow
 from pydantic import (
     BaseModel,
     ConfigDict,
@@ -219,6 +220,53 @@ class PostgresChangesPayload(BaseModel):
         if isinstance(value, str):
             return (value,)
         return value
+
+
+@dataclass(frozen=True)
+class TableChangesPayload[Row]:
+    """A row change of a binding given a `Table` subclass, with its records
+    read through the columns of the table.
+
+    A record holds the columns the server sent, so reading one is typed by
+    its column, `record[Tasks.title]` is a `str`, and `record.to_row()`
+    decodes the full row. A value is validated when it is read, so a change
+    the row type cannot decode, such as one with a column list or with
+    errors, still comes through.
+    """
+
+    event: RealtimePostgresChangesListenEvent
+    """The statement that made the change: ``INSERT``, ``UPDATE`` or ``DELETE``."""
+
+    schema: str
+    """The schema of the changed table."""
+
+    table: str
+    """The changed table."""
+
+    commit_timestamp: datetime
+    """When the transaction committed, as a timezone-aware `datetime`."""
+
+    columns: list[PostgresChangesColumn]
+    """The columns of the table, with their Postgres type names."""
+
+    record: PartialRow[Row] | None
+    """The row after the change, or ``None`` for a delete. With a column
+    list, it holds those columns and the primary key."""
+
+    old_record: PartialRow[Row] | None
+    """The row before the change, or ``None`` for an insert.
+
+    Without ``REPLICA IDENTITY FULL`` on the table, or under row level
+    security, it holds only the primary key columns.
+    """
+
+    errors: list[str]
+    """Errors the server reported for the change, such as
+    ``"Error 413: Payload Too Large"``. The records of a change with errors
+    can be incomplete."""
+
+    ids: list[int]
+    """The ids of the bindings of the channel the change matched."""
 
 
 @dataclass(frozen=True)

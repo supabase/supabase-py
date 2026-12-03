@@ -1311,12 +1311,14 @@ features:
       - BroadcastMeta
   realtime.subscriptions.postgres_changes:
     status: implemented
-    note: "Register bindings with RealtimeChannelOptions.postgres_changes(); changes are yielded by RealtimeChannel.messages."
+    note: "Register bindings with RealtimeChannelOptions.postgres_changes(); changes are yielded by RealtimeChannel.messages. A change that matched a binding given a Table subclass is a TableChangesMessage, whose record and old_record are PartialRow of the table, validated when read; RealtimeChannelOptions and RealtimeChannel are generic over these message types, so the messages of a channel are typed by its tables. Any other change is a PostgresChangesMessage with dict records."
     symbols:
       - RealtimeChannelOptions.postgres_changes
     supporting_symbols:
       - PostgresChangesMessage
       - PostgresChangesPayload
+      - TableChangesMessage
+      - TableChangesPayload
       - PostgresChangesColumn
       - PostgresChangesBinding
       - PostgresRowChange
@@ -1345,15 +1347,15 @@ features:
       - RealtimePresenceLeavePayload
   realtime.subscriptions.postgres_changes_filter:
     status: implemented
-    note: "filter parameter on RealtimeChannelOptions.postgres_changes(), as a string or as a typed Filter of the Table subclass given as table. A typed filter raises ValueError for a | and for a ~ on a group, which the filter string cannot express; the server judges the operators and the columns. With a Table subclass, select takes its columns and always sends the primary key; its __table__.decode_row() and __table__.decode_partial() read a change's record and old_record."
+    note: "filter parameter on RealtimeChannelOptions.postgres_changes(), as a string or as a typed Filter of the Table subclass given as table. A typed filter raises ValueError for a | and for a ~ on a group, which the filter string cannot express; the server judges the operators and the columns. With a Table subclass, select takes its columns and always sends the primary key, and its changes come as a TableChangesMessage whose records read through its columns."
     symbols:
       - RealtimeChannelOptions.postgres_changes
-      - TableDefinition.decode_row
-      - TableDefinition.decode_partial
     supporting_symbols:
       - Filter
       - Table
       - TableDefinition
+      - TableDefinition.decode_row
+      - TableDefinition.decode_partial
   realtime.subscriptions.private_channel:
     status: implemented
     symbols:

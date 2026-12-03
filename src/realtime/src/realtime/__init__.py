@@ -1,6 +1,11 @@
 from realtime.version import __version__
 
-from .channel import ChannelStateChange, RealtimeChannel, RealtimeChannelOptions
+from .channel import (
+    ChannelMessage,
+    ChannelStateChange,
+    RealtimeChannel,
+    RealtimeChannelOptions,
+)
 from .client import RealtimeClient, connect_once
 from .exceptions import (
     AuthorizationError,
@@ -39,6 +44,7 @@ from .message import (
     SuccessReplyMessage,
     SuccessSystemPayload,
     SystemMessage,
+    TableChangesMessage,
 )
 from .presence import (
     PresenceEvent,
@@ -86,6 +92,7 @@ from .types import (
     RealtimePresenceState,
     RealtimeSubscribeStates,
     ReplayOption,
+    TableChangesPayload,
 )
 
 __all__ = [
@@ -107,6 +114,7 @@ __all__ = [
     "ChannelEvents",
     "ChannelJoinError",
     "ChannelLeaveMessage",
+    "ChannelMessage",
     "ChannelNotJoinedError",
     "ChannelStateChange",
     "ChannelStates",
@@ -169,6 +177,8 @@ __all__ = [
     "SuccessReplyMessage",
     "SuccessSystemPayload",
     "SystemMessage",
+    "TableChangesMessage",
+    "TableChangesPayload",
     "WebSocketConnection",
     "WebSocketTransport",
     "__version__",

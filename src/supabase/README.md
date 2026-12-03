@@ -259,8 +259,7 @@ the channels authorized as the session changes.
 ```python
 import os
 
-from realtime import BroadcastMessage
-from supabase import create_async_client
+from supabase import BroadcastMessage, create_async_client
 
 async with create_async_client(
     os.environ["SUPABASE_URL"], os.environ["SUPABASE_KEY"]

@@ -4,16 +4,17 @@ import asyncio
 import contextlib
 import weakref
 from collections.abc import Buffer, Sequence
-from dataclasses import dataclass, replace
-from typing import TYPE_CHECKING, Any, Self, overload
+from dataclasses import dataclass, field, replace
+from typing import TYPE_CHECKING, Any, Generic, Never, Self, cast, overload
 from urllib.parse import quote
 
 import websockets
-from postgrest import Column, Filter, NullableColumn, Table
+from postgrest import Column, Filter, NullableColumn, Table, TableDefinition
 from pydantic import ValidationError
 from supabase_utils._logging import get_logger
 from supabase_utils.http.request import Request, validate_request_timeout
 from supabase_utils.types import JSONParser
+from typing_extensions import TypeVar
 
 from ._redact import RedactingLoggerAdapter, describe
 from .exceptions import (
@@ -41,6 +42,8 @@ from .message import (
     ServerMessageAdapter,
     SuccessReplyMessage,
     SystemMessage,
+    TableChangesMessage,
+    _table_changes,
 )
 from .presence import PresenceEvent, RealtimePresence
 from .types import (
@@ -73,9 +76,20 @@ logger = RedactingLoggerAdapter(get_logger("realtime.channel"))
 _SERVER_POSTGRES_CHANGES_WAIT_TIMEOUT = 15.0
 _POSTGRES_CHANGES_WAIT_GRACE = 10.0
 
+Change = TypeVar("Change", covariant=True, default=Never)
+"""The `TableChangesMessage` types of the bindings given a `Table` subclass,
+which `RealtimeChannel.messages` yields besides the `ChannelMessage` types."""
+
 
 @dataclass(frozen=True)
-class RealtimeChannelOptions:
+class RealtimeChannelOptions(Generic[Change]):
+    """The configuration a channel joins with.
+
+    Each binding given a `Table` subclass adds the `TableChangesMessage` of
+    its row type to the type parameter, so the messages of the channel are
+    typed by the tables it listens to.
+    """
+
     broadcast_ack: bool = False
     broadcast_self: bool = False
     broadcast_replay_since: int | None = None
@@ -89,6 +103,9 @@ class RealtimeChannelOptions:
     postgres_changes_bindings: Sequence[PostgresChangesBinding] = ()
     postgres_changes_wait: bool = False
     postgres_changes_wait_timeout: float | None = None
+    _postgres_changes_tables: tuple[
+        tuple[PostgresChangesBinding, TableDefinition[Any, Any, Any]], ...
+    ] = field(default=(), repr=False)
 
     def __post_init__(self) -> None:
         object.__setattr__(
@@ -102,7 +119,7 @@ class RealtimeChannelOptions:
         replay_since: int | None = None,
         replay_limit: int | None = None,
         replication_ready: bool = False,
-    ) -> RealtimeChannelOptions:
+    ) -> Self:
         """
         Configure broadcast for the channel.
 
@@ -132,7 +149,7 @@ class RealtimeChannelOptions:
             broadcast_replication_ready=replication_ready,
         )
 
-    def presence(self, key: str = "", enabled: bool = False) -> RealtimeChannelOptions:
+    def presence(self, key: str = "", enabled: bool = False) -> Self:
         """
         Configure presence for the channel.
 
@@ -148,7 +165,7 @@ class RealtimeChannelOptions:
         """
         return replace(self, presence_key=key, presence_enabled=enabled)
 
-    def private(self, private: bool = False) -> RealtimeChannelOptions:
+    def private(self, private: bool = False) -> Self:
         return replace(self, is_private=private)
 
     @overload
@@ -160,7 +177,7 @@ class RealtimeChannelOptions:
         filter: str | None = None,
         id: int | None = None,
         select: Sequence[str] | None = None,
-    ) -> RealtimeChannelOptions: ...
+    ) -> RealtimeChannelOptions[Change]: ...
 
     @overload
     def postgres_changes[Row](
@@ -173,7 +190,7 @@ class RealtimeChannelOptions:
         select: Sequence[Column[Row, Any] | NullableColumn[Row, Any]]
         | Sequence[str]
         | None = None,
-    ) -> RealtimeChannelOptions: ...
+    ) -> RealtimeChannelOptions[Change | TableChangesMessage[Row]]: ...
 
     def postgres_changes(
         self,
@@ -185,14 +202,16 @@ class RealtimeChannelOptions:
         select: Sequence[Column[Any, Any] | NullableColumn[Any, Any]]
         | Sequence[str]
         | None = None,
-    ) -> RealtimeChannelOptions:
+    ) -> RealtimeChannelOptions[Any]:
         """
         Listen for Postgres database changes.
 
         Args:
             event: The change event to listen for (``INSERT``, ``UPDATE``, ``DELETE`` or ``*``)
             table: The table to monitor, by name or as a ``Table`` subclass.
-                Defaults to all tables
+                Defaults to all tables. A change that matches a binding given a
+                ``Table`` subclass is yielded as a `TableChangesMessage`, whose
+                records read typed values through the columns of the table
             schema: The database schema to monitor. Defaults to the schema of
                 a ``Table`` subclass, and to ``public``
             filter: Optional filter, evaluated server-side, as a typed
@@ -218,8 +237,7 @@ class RealtimeChannelOptions:
                 Reduces payload size (helpful for large ``bytea``/``jsonb`` columns). The
                 listed columns must be selectable by the subscribing role. With a ``Table``
                 subclass the primary key is always included, so a change can be told
-                apart from the others; read the record with
-                ``Books.__table__.decode_partial()``.
+                apart from the others.
 
         Returns:
             A copy of these options with the listener added.
@@ -228,6 +246,7 @@ class RealtimeChannelOptions:
             TypeError: When ``table`` is a class that is not a ``Table`` subclass.
         """
         names = None if select is None else _column_names(select)
+        definition = None
         if isinstance(table, type):
             if not issubclass(table, Table):
                 raise TypeError(f"{table.__name__} is not a Table subclass")
@@ -251,13 +270,16 @@ class RealtimeChannelOptions:
             select=names,
             id=id,
         )
+        tables = self._postgres_changes_tables
+        if definition is not None:
+            tables = (*tables, (binding, definition))
         return replace(
-            self, postgres_changes_bindings=(*self.postgres_changes_bindings, binding)
+            self,
+            postgres_changes_bindings=(*self.postgres_changes_bindings, binding),
+            _postgres_changes_tables=tables,
         )
 
-    def wait_for_postgres_changes(
-        self, timeout: float | None = None
-    ) -> RealtimeChannelOptions:
+    def wait_for_postgres_changes(self, timeout: float | None = None) -> Self:
         """
         Join the channel only once the server streams its Postgres changes.
 
@@ -373,7 +395,7 @@ ChannelMessage = (
 )
 
 
-class RealtimeChannel:
+class RealtimeChannel(Generic[Change]):
     """
     Channel is an abstraction for a topic subscription on an existing socket connection.
     Each Channel has its own topic and a list of event-callbacks that respond to messages.
@@ -384,7 +406,7 @@ class RealtimeChannel:
         self,
         socket: RealtimeClient,
         topic: str,
-        options: RealtimeChannelOptions | None = None,
+        options: RealtimeChannelOptions[Change] | None = None,
     ) -> None:
         """
         Initialize the Channel object.
@@ -395,7 +417,9 @@ class RealtimeChannel:
             options: Optional channel options.
         """
         self.socket = socket
-        self.options = options or RealtimeChannelOptions()
+        self.options: RealtimeChannelOptions[Change] = (
+            options or RealtimeChannelOptions()
+        )
         self.topic = topic
         self.presence: RealtimePresence = RealtimePresence()
         self.state = ChannelStates.CLOSED
@@ -409,6 +433,7 @@ class RealtimeChannel:
         self._closed: asyncio.Future[Message] | None = None
         self._system_error: str | None = None
         self._dropping_messages = False
+        self._tables_by_binding_id: dict[int, TableDefinition[Any, Any, Any]] = {}
         self.message_stream: asyncio.Queue[QueuedMessage] = asyncio.Queue(
             maxsize=socket.max_queued_messages
         )
@@ -655,12 +680,14 @@ class RealtimeChannel:
                 self.topic,
                 reason if isinstance(reason, str) else repr(msg.payload.response),
             )
-        if not self._postgres_changes_match(msg.payload.response.postgres_changes):
+        server_bindings = msg.payload.response.postgres_changes
+        if not self._postgres_changes_match(server_bindings):
             with contextlib.suppress(Exception):
                 await self.unsubscribe()
             raise RealtimeError(
                 "mismatch between server and client bindings for postgres changes"
             )
+        self._map_binding_ids(server_bindings or ())
         if self.state == ChannelStates.JOINING:
             self.state = ChannelStates.JOINED
         try:
@@ -707,6 +734,16 @@ class RealtimeChannel:
         self._fail_pending_pushes()
         self._emit_presence(self.presence._on_unsubscribe())
         self._fail(error)
+
+    def _map_binding_ids(self, server_bindings: Sequence[PostgresRowChange]) -> None:
+        tables = dict(self.options._postgres_changes_tables)
+        self._tables_by_binding_id = {
+            server.id: tables[client]
+            for client, server in zip(
+                self.options.postgres_changes_bindings, server_bindings, strict=False
+            )
+            if client in tables
+        }
 
     def _postgres_changes_match(
         self, server_bindings: Sequence[PostgresRowChange] | None
@@ -764,9 +801,13 @@ class RealtimeChannel:
             )
 
     @property
-    async def messages(self) -> AsyncIterator[ChannelMessage]:
+    async def messages(self) -> AsyncIterator[ChannelMessage | Change]:
         """
         The messages of the channel, in the order they arrived.
+
+        A postgres change that matched a binding given a `Table` subclass is a
+        `TableChangesMessage` of its row type, and any other one a
+        `PostgresChangesMessage`.
 
         It also yields a `ChannelStateChange` when the connection of the
         joined channel drops or the client is closed, and when the client
@@ -803,10 +844,20 @@ class RealtimeChannel:
             if isinstance(message, _ChannelFailed):
                 raise message.error
             server_message = ServerMessageAdapter.validate_python(message)
-            if not isinstance(
-                server_message, (PresenceStateMessage, PresenceDiffMessage)
-            ):
-                yield server_message
+            if isinstance(server_message, (PresenceStateMessage, PresenceDiffMessage)):
+                continue
+            if isinstance(server_message, PostgresChangesMessage):
+                table = self._postgres_changes_table(server_message.payload.ids)
+                if table is not None:
+                    yield cast("Change", _table_changes(server_message, table))
+                    continue
+            yield server_message
+
+    def _postgres_changes_table(
+        self, ids: Sequence[int]
+    ) -> TableDefinition[Any, Any, Any] | None:
+        tables = self._tables_by_binding_id
+        return next((tables[id] for id in ids if id in tables), None)
 
     def presence_events(self) -> AsyncIterator[PresenceEvent]:
         """
