@@ -2,6 +2,7 @@ import json
 import time
 from collections.abc import Callable
 from typing import Any
+from uuid import UUID
 
 import pytest
 from httpx import Client, ConnectError, MockTransport, Request, Response
@@ -187,6 +188,15 @@ def test_sso_pkce_sends_code_challenge() -> None:
         ),
     )
     assert body["domain"] == "example.com"
+
+
+def test_sso_pkce_sends_the_provider_id_of_a_provider() -> None:
+    provider_id = UUID("6f9df04a-7e61-4b36-a67c-de4d5044e04e")
+    body = assert_sends_challenge(
+        {"url": "https://idp.example/sso"},
+        lambda client: client.sign_in_with_sso(SignInWithSSO.provider_id(provider_id)),
+    )
+    assert body["provider_id"] == str(provider_id)
 
 
 def test_reset_password_pkce_stores_recovery_verifier() -> None:

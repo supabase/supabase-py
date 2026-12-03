@@ -620,7 +620,7 @@ class Resend:
 
 
 class SignInWithSSOProvider(WithCaptchaToken):
-    provider_id: str
+    provider_id: UUID | str
     redirect_to: str | None = None
     skip_http_redirect: bool = True
 
@@ -651,7 +651,7 @@ class SignInWithSSO:
 
     @staticmethod
     def provider_id(
-        provider_id: str,
+        provider_id: UUID | str,
         redirect_to: str | None = None,
         skip_http_redirect: bool = True,
         captcha_token: str | None = None,
