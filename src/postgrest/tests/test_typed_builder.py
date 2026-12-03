@@ -51,6 +51,7 @@ from tests.recording import (
 from tests.typed_schema import (
     Authors,
     Books,
+    BooksInsert,
     BooksRow,
     Novels,
 )
@@ -636,23 +637,18 @@ class TestWrites:
             shape=ResultShape.NONE,
         )
 
-    @pytest.mark.parametrize(
-        "rows",
-        [
-            [{"title": "x"}, {"title": "y", "pages": 2}],
-            ({"title": "x"}, {"title": "y", "pages": 2}),
-            iter([{"title": "x"}, {"title": "y", "pages": 2}]),
-        ],
-        ids=["list", "tuple", "iterator"],
-    )
-    def test_insert_sends_an_iterable_as_a_list_of_rows(self, rows: Any) -> None:
+    def test_insert_sends_several_rows_as_a_list(self) -> None:
         builder, executor = books(TableResult())
+        more: list[BooksInsert] = [{"title": "z"}]
 
-        builder.insert(Books).values(rows).execute()
+        builder.insert(Books).values(
+            {"title": "x"}, {"title": "y", "pages": 2}
+        ).execute()
+        builder.insert(Books).values(*more).execute()
 
-        assert executor.only_request.payload == [
-            {"title": "x"},
-            {"title": "y", "pages": 2},
+        assert [request.payload for request in executor.requests] == [
+            [{"title": "x"}, {"title": "y", "pages": 2}],
+            {"title": "z"},
         ]
 
     def test_insert_serializes_a_model_as_pydantic_does(self) -> None:
@@ -661,11 +657,14 @@ class TestWrites:
         legacy = TypedInsertBuilder(table, executor)
 
         legacy.values(Insert(title="x")).execute()
-        legacy.values([Insert(title="y", published_on=date(2020, 1, 2))]).execute()
+        legacy.values(
+            Insert(title="y", published_on=date(2020, 1, 2)), Insert(title="z")
+        ).execute()
 
         assert executor.requests[0].payload == {"title": "x", "published_on": None}
         assert executor.requests[1].payload == [
-            {"title": "y", "published_on": "2020-01-02"}
+            {"title": "y", "published_on": "2020-01-02"},
+            {"title": "z", "published_on": None},
         ]
 
     def test_insert_sends_bytes_as_hex_for_bytea(self) -> None:
@@ -674,46 +673,64 @@ class TestWrites:
         legacy = TypedInsertBuilder(table, executor)
 
         legacy.values({"cover": b"\x00\xff"}).execute()
-        legacy.values(row for row in [{"cover": bytearray(b"ab")}]).execute()
+        legacy.values({"cover": bytearray(b"ab")}, {"cover": None}).execute()
         TypedUpdateBuilder(table, executor).values(
             {"cover": memoryview(b"ab")}
         ).all().execute()
         legacy.values(Cover(data=b"\x00\xff")).execute()
 
         assert executor.requests[0].payload == {"cover": "\\x00ff"}
-        assert executor.requests[1].payload == [{"cover": "\\x6162"}]
+        assert executor.requests[1].payload == [{"cover": "\\x6162"}, {"cover": None}]
         assert executor.requests[2].payload == {"cover": "\\x6162"}
         assert executor.requests[3].payload == {"data": "\\x00ff"}
 
     @pytest.mark.parametrize(
-        "rows", ["title", 7, [1], [{"title": "x"}, "y"], object(), [object()]]
+        "rows",
+        [("title",), (7,), ([1],), ([{"title": "x"}],), ({"title": "x"}, "y")],
+        ids=["text", "number", "list", "list of rows", "second row"],
     )
-    def test_insert_rejects_what_is_not_a_row(self, rows: Any) -> None:
+    def test_insert_rejects_what_is_not_a_row(self, rows: tuple[Any, ...]) -> None:
         insert, _ = untyped_books()
 
-        with pytest.raises(TypeError, match="insert\\(\\) takes a row"):
-            insert.values(rows)
+        with pytest.raises(TypeError, match="insert\\(\\) takes a mapping"):
+            insert.values(*rows)
+
+    def test_insert_rejects_a_row_it_cannot_serialize(self) -> None:
+        insert, _ = untyped_books()
+
+        with pytest.raises(TypeError, match="insert\\(\\) takes a mapping"):
+            insert.values(object())
 
     @pytest.mark.parametrize(
         ("rows", "location"),
         [
-            ("title", ()),
-            (7, ()),
-            ({"pages": 1}, ("title",)),
-            ({"title": 1}, ("title",)),
-            ({"title": "x", "author": "y"}, ("author",)),
-            ([{"title": "x"}, {"title": "y", "pages": "many"}], (1, "pages")),
-            (iter([{"title": "x"}, {"titel": "y"}]), (1, "title")),
+            (("title",), (0,)),
+            ((7,), (0,)),
+            (({"pages": 1},), (0, "title")),
+            (({"title": 1},), (0, "title")),
+            (({"title": "x", "author": "y"},), (0, "author")),
+            (({"title": "x"}, {"title": "y", "pages": "many"}), (1, "pages")),
+            (({"title": "x"}, {"titel": "y"}), (1, "title")),
+            (([{"title": "x"}],), (0,)),
         ],
-        ids=["text", "number", "missing", "wrong type", "unknown", "list", "iterator"],
+        ids=[
+            "text",
+            "number",
+            "missing",
+            "wrong type",
+            "unknown",
+            "second row",
+            "second row missing",
+            "list of rows",
+        ],
     )
     def test_insert_rejects_a_row_the_insert_type_does_not_validate(
-        self, rows: Any, location: tuple[int | str, ...]
+        self, rows: tuple[Any, ...], location: tuple[int | str, ...]
     ) -> None:
         builder, executor = books()
 
         with pytest.raises(ValidationError) as raised:
-            builder.insert(Books).values(rows)
+            builder.insert(Books).values(*rows)
 
         assert raised.value.errors()[0]["loc"] == location
         assert executor.requests == []
@@ -723,13 +740,13 @@ class TestWrites:
         rows: Any = [{"title": "x"}, {"title": 1}]
 
         with pytest.raises(ValidationError, match="title"):
-            builder.insert(Books).values(rows).on_conflict_do_update()
+            builder.insert(Books).values(*rows).on_conflict_do_update()
 
     def test_insert_keeps_left_out_columns_out_and_sends_none_as_null(self) -> None:
         builder, executor = books(TableResult())
 
         builder.insert(Books).values(
-            [{"title": "x", "isbn": None}, {"title": "y"}]
+            {"title": "x", "isbn": None}, {"title": "y"}
         ).execute()
 
         assert executor.only_request.payload == [
@@ -756,8 +773,8 @@ class TestWrites:
         tickets = TypedInsertBuilder(Tickets.__table__, executor)
 
         tickets.values({"victory_road": "x", "day": date(2020, 1, 2)}).execute()
-        by_column_name: Any = [{"victory road": "y"}]
-        tickets.values(by_column_name).execute()
+        by_column_name: Any = {"victory road": "y"}
+        tickets.values(by_column_name, {"victory_road": "v"}).execute()
         tickets.values({"victory_road": "z"}).on_conflict_do_update().execute()
         TypedUpdateBuilder(Tickets.__table__, executor).values(
             {"victory_road": "w"}
@@ -765,7 +782,7 @@ class TestWrites:
 
         assert [request.payload for request in executor.requests] == [
             {"victory road": "x", "day": "2020-01-02"},
-            [{"victory road": "y"}],
+            [{"victory road": "y"}, {"victory road": "v"}],
             {"victory road": "z"},
             {"victory road": "w"},
         ]
@@ -815,16 +832,16 @@ class TestWrites:
         builder, executor = books(TableResult())
 
         builder.insert(Books).values({"title": "x"}).on_conflict_do_update().execute()
-        builder.insert(Books).values([{"title": "x"}]).on_conflict_do_update(
-            Books.isbn, Books.title
-        ).execute()
+        builder.insert(Books).values(
+            {"title": "x"}, {"title": "y"}
+        ).on_conflict_do_update(Books.isbn, Books.title).execute()
 
         assert executor.requests[0] == request(
             TableOperation.UPSERT, payload={"title": "x"}, shape=ResultShape.NONE
         )
         assert executor.requests[1] == request(
             TableOperation.UPSERT,
-            payload=[{"title": "x"}],
+            payload=[{"title": "x"}, {"title": "y"}],
             shape=ResultShape.NONE,
             on_conflict=(Books.isbn, Books.title),
         )
@@ -911,8 +928,11 @@ class TestWrites:
         builder, executor = books(TableResult())
         mutation = builder.update(Books).values({"title": "x"})
 
+        unfiltered: Any = mutation
+
         assert isinstance(mutation, TypedMutationBuilder)
-        assert not hasattr(mutation, "execute")
+        with pytest.raises(TypeError, match=r"needs where\(\) or all\(\)"):
+            unfiltered.execute()
         assert mutation.where(Books.id.eq(1)).execute() is None
         assert mutation.all().execute() is None
 
@@ -982,7 +1002,10 @@ class TestWrites:
 
     def test_delete_needs_where_or_all(self) -> None:
         builder, executor = books(TableResult())
+        unfiltered: Any = builder.delete(Books)
 
+        with pytest.raises(TypeError, match=r"needs where\(\) or all\(\)"):
+            unfiltered.execute()
         assert builder.delete(Books).where(Books.id.eq(1)).execute() is None
         assert builder.delete(Books).all().max_affected(10).execute() is None
 

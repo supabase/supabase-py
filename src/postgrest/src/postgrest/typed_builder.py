@@ -1,12 +1,13 @@
 from __future__ import annotations
 
-from collections.abc import Awaitable, Callable, Iterable
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING, Any, Literal, Never, Protocol, Self, overload
 
 from pydantic import BaseModel, TypeAdapter
 from supabase_utils.http.retry import validate_retry_switch
 from supabase_utils.types import JSON
+from typing_extensions import deprecated
 
 from ._projection import _Projection, _projection
 from .filter import Selectable
@@ -614,7 +615,7 @@ class TypedTransformBuilder[Executor: (TableExecutor, AsyncTableExecutor), Row, 
 
             ```python
             new_ids = (
-                client.insert(Books).values(rows).returning(Books.id).scalars().execute()
+                client.insert(Books).values(*rows).returning(Books.id).scalars().execute()
             )
             ```
         """
@@ -684,13 +685,19 @@ class TypedCountedBuilder[Executor: (TableExecutor, AsyncTableExecutor), T](
         return TypedBuilder(request, self.executor, _count)
 
 
+class _CallWhereOrAllFirst:
+    """The `self` type of `TypedMutationBuilder.execute`, which no builder
+    is, so a type checker names it in the error for an update or a delete
+    run without `where()` or `all()`."""
+
+
 @dataclass(frozen=True)
 class TypedMutationBuilder[Executor: (TableExecutor, AsyncTableExecutor), Row]:
     """An update or a delete that does not say yet which rows it affects.
 
-    It has no `execute()`: a filter has to be added with `where()`, or every
-    row chosen on purpose with `all()`, before there is a request to run, so
-    a forgotten filter cannot write the whole table.
+    It cannot run yet: a filter has to be added with `where()`, or every row
+    chosen on purpose with `all()`, before there is a request to run, so a
+    forgotten filter cannot write the whole table.
     """
 
     request: TableRequest
@@ -698,6 +705,25 @@ class TypedMutationBuilder[Executor: (TableExecutor, AsyncTableExecutor), Row]:
 
     executor: Executor
     """The executor that will run it."""
+
+    @deprecated(
+        "call where() to choose the rows to affect, or all() for every row, "
+        "before execute()",
+        category=None,
+    )
+    # pyrefly: ignore[invalid-annotation]
+    def execute(self: _CallWhereOrAllFirst) -> Any:
+        """A type error that says to call `where()` or `all()` first, which
+        return the request that can run.
+
+        Returns:
+            Nothing, since it always raises. The return type is `Any` so that
+            awaiting it on an async client adds no second error.
+
+        Raises:
+            TypeError: Always, since the rows to affect are not chosen yet.
+        """
+        raise TypeError("an update or a delete needs where() or all() before execute()")
 
     def where(self, filter: Filter[Row]) -> TypedFilterBuilder[Executor, Row, None]:
         """Only the rows satisfying `filter`, see `TypedFilterBuilder.where`:
@@ -729,12 +755,13 @@ class TypedInsertBuilder[Executor: (TableExecutor, AsyncTableExecutor), Row, Ins
     """The executor that will run the insert."""
 
     def values(
-        self, rows: Insert | Iterable[Insert]
+        self, row: Insert, /, *rows: Insert
     ) -> TypedInsertValuesBuilder[Executor, Row]:
-        """Insert one row, or every row of an iterable:
+        """Insert `row` and `rows`, one request for all of them:
 
             client.insert(Books).values({"title": "Dune"}).execute()
-            client.insert(Books).values([{"title": "Dune"}, {"title": "Emma"}]).execute()
+            client.insert(Books).values({"title": "Dune"}, {"title": "Emma"}).execute()
+            client.insert(Books).values(*new_books).execute()
 
         A row is a mapping of column names to values, the `Insert` type of
         the table. A column left out of a row gets its database default, even
@@ -748,22 +775,24 @@ class TypedInsertBuilder[Executor: (TableExecutor, AsyncTableExecutor), Row, Ins
         inserted rows instead.
 
         Args:
-            rows: One row, or an iterable of rows, of the `Insert` type.
+            row: The first row, of the `Insert` type.
+            *rows: The other rows.
 
         Returns:
             The insert, which can still decide what happens on a conflict.
 
         Raises:
-            pydantic.ValidationError: For a payload that does not validate
-                against the `insert_type`, including one that is not a row
-                at all.
-            TypeError: On a table without an `insert_type`, for a payload
-                that is neither a row nor an iterable of rows.
+            pydantic.ValidationError: For a row that does not validate
+                against the `insert_type`, including one that is not a
+                mapping at all. Each error is located by the index of the
+                row, `(1, "title")` for the title of the second row.
+            TypeError: On a table without an `insert_type`, for a row that
+                is not a mapping.
         """
         request = TableRequest(
             table=self.table,
             operation=TableOperation.INSERT,
-            payload=_insert_payload(self.table, rows, "insert"),
+            payload=_insert_payload(self.table, (row, *rows), "insert"),
             shape=ResultShape.NONE,
         )
         return TypedInsertValuesBuilder(request, self.executor, _none)

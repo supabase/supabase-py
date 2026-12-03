@@ -99,7 +99,7 @@ def test_writes_send_now_as_is() -> None:
     ]
     changes: ClassUpdate = {"created_at": "now"}
 
-    inserted = send(lambda client: client.insert(Class).values(rows).execute())
+    inserted = send(lambda client: client.insert(Class).values(*rows).execute())
     updated = send(lambda client: client.update(Class).values(changes).all().execute())
 
     assert body(inserted) == [

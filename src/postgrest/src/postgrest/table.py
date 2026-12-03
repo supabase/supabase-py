@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import types
 import typing
-from collections.abc import Iterable, Mapping
 from dataclasses import KW_ONLY, dataclass, is_dataclass, replace
 from functools import cache
 from typing import (
@@ -24,9 +23,11 @@ from typing_extensions import TypeVar
 from .column_expression import Column, ComputedField
 from .filter import ColumnExpression
 from .relation import Relation
-from .utils import _row_payload, _rows_payload
+from .utils import _row_payload
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping, Sequence
+
     from supabase_utils.types import JSON
 
     from .partial_row import PartialRow
@@ -360,23 +361,23 @@ def _cached_adapter(decoded_type: Any) -> TypeAdapter[Any]:
 
 
 def _insert_payload(
-    table: TableDefinition[Any, Any, Any], rows: object, method: str
+    table: TableDefinition[Any, Any, Any], rows: tuple[object, ...], method: str
 ) -> JSON:
-    """`rows` as the payload of the insert or upsert `method` of `table`:
-    validated against its `insert_type` and dumped by alias when it has one.
+    """`rows` as the payload of the insert or upsert `method` of `table`: one
+    JSON object for one row and a list of them otherwise, validated against
+    its `insert_type` and dumped by alias when it has one.
 
-    Raises `ValidationError` for a row that does not validate and
-    `TypeError` for a payload that is neither a row nor rows.
+    Raises `ValidationError` for a row that does not validate, located by
+    the index of the row, and `TypeError` for a row that is not a mapping
+    of column names to values.
     """
     if table.insert_type is None:
-        return _rows_payload(rows, method)
-    if isinstance(rows, (Mapping, BaseModel, str, bytes)) or not isinstance(
-        rows, Iterable
-    ):
-        return _rows_payload(_written(_row_adapter(table.insert_type), rows), method)
-    given: Iterable[object] = rows
-    adapter = _rows_adapter(table.insert_type)
-    return _rows_payload(_written(adapter, list(given)), method)
+        written: Sequence[object] = rows
+    else:
+        adapter = _rows_adapter(table.insert_type)
+        written = cast("list[object]", _written(adapter, list(rows)))
+    payload = [_row_payload(row, method) for row in written]
+    return payload[0] if len(payload) == 1 else payload
 
 
 def _update_payload(table: TableDefinition[Any, Any, Any], values: object) -> JSON:
