@@ -412,6 +412,12 @@ def check_columns() -> list[JsonObject]:
             nullable=True,
         ),
         checked("options", "jsonb", matches_schema(OPTIONS_SCHEMA, "options")),
+        checked(
+            "row",
+            "text",
+            "\"row\" = ANY (ARRAY['x'::text, 'y'::text])",
+            nullable=True,
+        ),
         checked("size", "text", "char_length(size) < 10"),
         checked(
             "strict",

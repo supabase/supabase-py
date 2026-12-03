@@ -89,6 +89,13 @@ class ChecksLevel(StrEnum):
     A_B_a_b_ = "a-b"
 
 
+class ChecksRow_(StrEnum):
+    """The values the check constraint of `checks.row` allows."""
+
+    X = "x"
+    Y = "y"
+
+
 class Address(BaseModel):
     """The Postgres composite type `address`, whose attributes can all be `None`.
 
@@ -114,7 +121,7 @@ class ChecksDoc(BaseModel):
 
     model_config = ConfigDict(extra="allow")
 
-    title: str | None = None
+    title: str | None = Field(default=None, exclude_if=lambda value: value is None)
 
 
 class ChecksDocDict(TypedDict):
@@ -135,7 +142,10 @@ class ChecksOrganizationMemberNotificationPreferencesNotificationChannelsItem(
 
     model_config = ConfigDict(extra="allow")
 
-    delivery_schedule: str | None = None
+    delivery_schedule: str | None = Field(
+        default=None,
+        exclude_if=lambda value: value is None,
+    )
 
 
 class ChecksOrganizationMemberNotificationPreferencesNotificationChannelsItemDict(
@@ -158,7 +168,7 @@ class ChecksOrganizationMemberNotificationPreferencesEscalationPolicy(BaseModel)
 
     model_config = ConfigDict(extra="allow")
 
-    after: int | None = None
+    after: int | None = Field(default=None, exclude_if=lambda value: value is None)
 
 
 class ChecksOrganizationMemberNotificationPreferencesEscalationPolicyDict(TypedDict):
@@ -181,7 +191,10 @@ class ChecksOrganizationMemberNotificationPreferencesFallbackNotificationChannel
 
     model_config = ConfigDict(extra="allow")
 
-    delivery_schedule: str | None = None
+    delivery_schedule: str | None = Field(
+        default=None,
+        exclude_if=lambda value: value is None,
+    )
 
 
 class ChecksOrganizationMemberNotificationPreferencesFallbackNotificationChannelsItemDict(
@@ -204,7 +217,7 @@ class ChecksOrganizationMemberNotificationPreferencesÉscalationPolicy(BaseModel
 
     model_config = ConfigDict(extra="allow")
 
-    after: int | None = None
+    after: int | None = Field(default=None, exclude_if=lambda value: value is None)
 
 
 class ChecksOrganizationMemberNotificationPreferencesÉscalationPolicyDict(TypedDict):
@@ -227,7 +240,7 @@ class ChecksOrganizationMemberNotificationPreferences(BaseModel):
     notification_channels: (
         list[ChecksOrganizationMemberNotificationPreferencesNotificationChannelsItem]
         | None
-    ) = None
+    ) = Field(default=None, exclude_if=lambda value: value is None)
     escalation_policy: ChecksOrganizationMemberNotificationPreferencesEscalationPolicy
     fallback_notification_channels: (
         list[
@@ -237,7 +250,11 @@ class ChecksOrganizationMemberNotificationPreferences(BaseModel):
     ) = None
     éscalation_policy: (
         ChecksOrganizationMemberNotificationPreferencesÉscalationPolicy | None
-    ) = Field(default=None, alias='éscalation "policy"')
+    ) = Field(
+        default=None,
+        alias='éscalation "policy"',
+        exclude_if=lambda value: value is None,
+    )
 
 
 class ChecksOrganizationMemberNotificationPreferencesDict(TypedDict):
@@ -295,7 +312,10 @@ class ChecksOptionsDict_(BaseModel):
 
     model_config = ConfigDict(extra="allow")
 
-    deep: list[list[ChecksOptionsDictDeepItemItem]] | None = None
+    deep: list[list[ChecksOptionsDictDeepItemItem]] | None = Field(
+        default=None,
+        exclude_if=lambda value: value is None,
+    )
 
 
 class ChecksOptionsDictDict(TypedDict):
@@ -315,7 +335,7 @@ class ChecksOptionsMaybe(BaseModel):
 
     model_config = ConfigDict(extra="allow")
 
-    n: str | None = None
+    n: str | None = Field(default=None, exclude_if=lambda value: value is None)
 
 
 class ChecksOptionsMaybeDict(TypedDict):
@@ -339,15 +359,37 @@ class ChecksOptions(BaseModel):
 
     class_: str = Field(alias="class")
     """Ends in \"\"\""""
-    it_s: int | None = Field(default=None, alias="it's")
-    model_config_: bool | None = Field(default=None, alias="model_config")
-    str_: float | None = Field(default=None, alias="str")
-    a_b_a_b: str | None = Field(default=None, alias="a-b")
-    a_b: str | None = None
+    it_s: int | None = Field(
+        default=None,
+        alias="it's",
+        exclude_if=lambda value: value is None,
+    )
+    model_config_: bool | None = Field(
+        default=None,
+        alias="model_config",
+        exclude_if=lambda value: value is None,
+    )
+    str_: int | float | None = Field(
+        default=None,
+        alias="str",
+        exclude_if=lambda value: value is None,
+    )
+    a_b_a_b: str | None = Field(
+        default=None,
+        alias="a-b",
+        exclude_if=lambda value: value is None,
+    )
+    a_b: str | None = Field(default=None, exclude_if=lambda value: value is None)
     dict_: ChecksOptionsDict_ = Field(alias="dict")
     mood: Literal['say "hi"', "Mapping"] | None = None
-    matrix: list[list[int] | None] | None = None
-    loose: list[JsonValue] | None = None
+    matrix: list[list[int] | None] | None = Field(
+        default=None,
+        exclude_if=lambda value: value is None,
+    )
+    loose: list[JsonValue] | None = Field(
+        default=None,
+        exclude_if=lambda value: value is None,
+    )
     maybe: ChecksOptionsMaybe | None
 
 
@@ -359,7 +401,7 @@ class ChecksOptionsDict(TypedDict):
     class_: Annotated[str, Field(alias="class")]
     it_s: NotRequired[Annotated[int, Field(alias="it's")]]
     model_config_: NotRequired[Annotated[bool, Field(alias="model_config")]]
-    str_: NotRequired[Annotated[float, Field(alias="str")]]
+    str_: NotRequired[Annotated[int | float, Field(alias="str")]]
     a_b_a_b: NotRequired[Annotated[str, Field(alias="a-b")]]
     a_b: NotRequired[str]
     dict_: Annotated[ChecksOptionsDictDict | ChecksOptionsDict_, Field(alias="dict")]
@@ -530,6 +572,7 @@ class ChecksRow(BaseModel):
         ChecksOrganizationMemberNotificationPreferences | None
     ) = None
     options: ChecksOptions
+    row: ChecksRow_ | None = None
     size: str
     strict: JsonValue
 
@@ -550,6 +593,7 @@ class ChecksInsert(TypedDict):
         | None
     ]
     options: ChecksOptionsDict | ChecksOptions
+    row: NotRequired[ChecksRow_ | None]
     size: str
     strict: JSON
 
@@ -570,6 +614,7 @@ class ChecksUpdate(TypedDict, total=False):
         | None
     )
     options: ChecksOptionsDict | ChecksOptions
+    row: ChecksRow_ | None
     size: str
     strict: JSON
 
@@ -911,6 +956,7 @@ class Checks(Table[ChecksRow, ChecksInsert, ChecksUpdate]):
         ChecksOrganizationMemberNotificationPreferences,
     ]("organization_member_notification_preferences")
     options = Column[ChecksRow, ChecksOptions]("options")
+    row = NullableColumn[ChecksRow, ChecksRow_]("row")
     size = Column[ChecksRow, str]("size")
     strict = Column[ChecksRow, JsonValue]("strict")
 

@@ -40,12 +40,14 @@ A check constraint can narrow a column further:
   `ProfilesSettingsNotifications`, or after `Item` in an array. A write takes
   the model, or its `TypedDict`, `ProfilesSettingsDict`, so a `dict` literal
   works: `{"settings": {"theme": "dark"}}`. A property the object leaves out
-  reads as `None` unless it is `required`, and the model keeps the properties
-  the schema does not list. `string`, `integer`, `number`, `boolean`, `array`
-  and `object` become `str`, `int`, `float`, `bool`, `list` and a nested model,
-  and an `enum` of strings a `Literal`. A list of one type and `"null"`, or an
-  `anyOf` or `oneOf` of one schema and `{"type": "null"}`, is that type or
-  `None`. Any other schema, such as a `$ref`, is a `JsonValue`.
+  reads as `None` unless it is `required`, and is left out of the JSON of the
+  model again when its schema does not allow `null`. The model keeps the
+  properties the schema does not list, which the `TypedDict` does not take.
+  `string`, `integer`, `number`, `boolean`, `array` and `object` become `str`,
+  `int`, `int | float`, `bool`, `list` and a nested model, and an `enum` of
+  strings a `Literal`. A list of one type and `"null"`, or an `anyOf` or `oneOf`
+  of one schema and `{"type": "null"}`, is that type or `None`. Any other
+  schema, such as a `$ref`, is a `JsonValue`.
 
 Objects outside the `public` schema get the schema as a prefix:
 `inventory.books` becomes `InventoryBooks`. A name that clashes with a keyword
@@ -109,10 +111,13 @@ def recent_books(client: Client) -> None:
   of a `float`, since the client parses the response JSON into a `float` first.
 - Only the oldest check constraint on a column alone is read, and only in the
   forms Postgres prints `IN (…)` and comparisons joined by `OR` as. A `citext`
-  or `char(n)` column gets no enum, since it does not compare values exactly.
+  or `char(n)` column gets no enum, since it does not compare values exactly. A
+  `text` column with a nondeterministic collation does, though its check then
+  also accepts values that differ in case or accents, which fail to decode.
 - A view column or a function result column keeps the type of its column, `str`
   or `JsonValue`, since it has no check constraint of its own. So does a
   `NOT NULL` column whose JSON Schema allows `null`.
 - On a column with a JSON Schema, the JSON filters `json_text()`,
   `json_object()`, `contains()` and `contained_by()` are type errors, though
-  they send the right filter.
+  they send the right filter, and a model given to `==`, `eq()` or `in_()` is
+  not sent as JSON.
