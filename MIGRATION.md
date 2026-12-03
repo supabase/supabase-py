@@ -713,6 +713,26 @@ def print_emails(admin: SyncSupabaseAuthAdmin) -> None:
         print(user.email)
 ```
 
+## Auth ids are `UUID`s
+
+The ids the auth service sends as UUIDs are `uuid.UUID` instead of `str`, the
+type of a `uuid` column in the generated models. A `UUID` never equals a `str`,
+so a comparison with a string id is always `False`.
+
+| Before                               | After                     |
+| ------------------------------------ | ------------------------- |
+| `row.owner_id == uuid.UUID(user.id)` | `row.owner_id == user.id` |
+| `user.id == "<id>"`                  | `str(user.id) == "<id>"`  |
+
+- The `UUID` fields are `User.id`, `UserIdentity.identity_id` and `user_id`,
+  `Factor.id`, the `id` of the MFA enroll, unenroll, challenge and admin delete
+  factor responses, `OAuthClient.client_id`, the `id` of
+  `OAuthAuthorizationClient` and `OAuthAuthorizationUser`, `SSOProvider.id` and
+  `CustomOAuthProvider.id`.
+- `UserIdentity.id`, the id of the user at the identity provider, stays a `str`.
+  So do the JWT claims, like `sub` and `session_id`.
+- The methods that take one of these ids accept a `UUID` or a `str`.
+
 ## Request timeouts
 
 `AsyncStorageClient` and `SyncStorageClient` no longer take a `timeout`

@@ -60,6 +60,7 @@ from .version import __version__
 if TYPE_CHECKING:
     from collections.abc import AsyncIterator, Iterator
     from types import TracebackType
+    from uuid import UUID
 
     from supabase_utils.http.retry import RetryPolicy
     from supabase_utils.types import JSON
@@ -78,8 +79,8 @@ class SupabaseAuthAdminMFA[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
     @handle_http_io
     def delete_factor(
         self,
-        factor_id: str,
-        user_id: str,
+        factor_id: UUID | str,
+        user_id: UUID | str,
     ) -> HttpMethod[AuthMFAAdminDeleteFactorResponse]:
         """
         Deletes a factor on a user.
@@ -93,7 +94,7 @@ class SupabaseAuthAdminMFA[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
         validate_uuid(factor_id)
         response = yield EmptyRequest(
             method="DELETE",
-            path=["admin", "users", user_id, "factors", factor_id],
+            path=["admin", "users", str(user_id), "factors", str(factor_id)],
         )
         return _validate_model(response, AuthMFAAdminDeleteFactorResponse)
 
@@ -101,8 +102,8 @@ class SupabaseAuthAdminMFA[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
     def update_factor(
         self,
         *,
-        user_id: str,
-        factor_id: str,
+        user_id: UUID | str,
+        factor_id: UUID | str,
         friendly_name: str | None = None,
         phone: str | None = None,
     ) -> HttpMethod[Factor]:
@@ -123,20 +124,22 @@ class SupabaseAuthAdminMFA[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
             body["phone"] = phone
         response = yield JSONRequest(
             method="PUT",
-            path=["admin", "users", user_id, "factors", factor_id],
+            path=["admin", "users", str(user_id), "factors", str(factor_id)],
             body=body,
         )
         return _validate_model(response, Factor)
 
     @handle_http_io
-    def list_factors(self, user_id: str) -> HttpMethod[AuthMFAAdminListFactorsResponse]:
+    def list_factors(
+        self, user_id: UUID | str
+    ) -> HttpMethod[AuthMFAAdminListFactorsResponse]:
         """
         Lists all factors attached to a user.
         """
         validate_uuid(user_id)
         response = yield EmptyRequest(
             method="GET",
-            path=["admin", "users", user_id, "factors"],
+            path=["admin", "users", str(user_id), "factors"],
         )
         return _validate_adapter(response, AuthMFAAdminListFactorsResponseParser)
 
@@ -202,7 +205,7 @@ class SupabaseAuthAdminOAuth[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
     @handle_http_io
     def get_client(
         self,
-        client_id: str,
+        client_id: UUID | str,
     ) -> HttpMethod[OAuthClientResponse]:
         """
         Gets details of a specific OAuth client.
@@ -214,14 +217,14 @@ class SupabaseAuthAdminOAuth[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
         validate_uuid(client_id)
         response = yield EmptyRequest(
             method="GET",
-            path=["admin", "oauth", "clients", client_id],
+            path=["admin", "oauth", "clients", str(client_id)],
         )
         return OAuthClientResponse(client=_validate_model(response, OAuthClient))
 
     @handle_http_io
     def update_client(
         self,
-        client_id: str,
+        client_id: UUID | str,
         params: UpdateOAuthClientParams,
     ) -> HttpMethod[OAuthClientResponse]:
         """
@@ -234,7 +237,7 @@ class SupabaseAuthAdminOAuth[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
         validate_uuid(client_id)
         response = yield JSONRequest(
             method="PUT",
-            path=["admin", "oauth", "clients", client_id],
+            path=["admin", "oauth", "clients", str(client_id)],
             body=params,
         )
         return OAuthClientResponse(client=_validate_model(response, OAuthClient))
@@ -242,7 +245,7 @@ class SupabaseAuthAdminOAuth[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
     @handle_http_io
     def delete_client(
         self,
-        client_id: str,
+        client_id: UUID | str,
     ) -> HttpMethod[None]:
         """
         Deletes an OAuth client.
@@ -254,7 +257,7 @@ class SupabaseAuthAdminOAuth[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
         validate_uuid(client_id)
         response = yield EmptyRequest(
             method="DELETE",
-            path=["admin", "oauth", "clients", client_id],
+            path=["admin", "oauth", "clients", str(client_id)],
         )
         if not response.is_success:
             raise _handle_error_response(response)
@@ -262,7 +265,7 @@ class SupabaseAuthAdminOAuth[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
     @handle_http_io
     def regenerate_client_secret(
         self,
-        client_id: str,
+        client_id: UUID | str,
     ) -> HttpMethod[OAuthClientResponse]:
         """
         Regenerates the secret for an OAuth client.
@@ -274,7 +277,7 @@ class SupabaseAuthAdminOAuth[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
         validate_uuid(client_id)
         response = yield EmptyRequest(
             method="POST",
-            path=["admin", "oauth", "clients", client_id, "regenerate_secret"],
+            path=["admin", "oauth", "clients", str(client_id), "regenerate_secret"],
         )
         return OAuthClientResponse(client=_validate_model(response, OAuthClient))
 
@@ -453,7 +456,7 @@ class SupabaseAuthAdminSSO[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
         return _validate_model(response, SSOProvider)
 
     @handle_http_io
-    def get_provider(self, provider_id: str) -> HttpMethod[SSOProvider]:
+    def get_provider(self, provider_id: UUID | str) -> HttpMethod[SSOProvider]:
         """
         Gets a provider, including its metadata XML.
 
@@ -463,14 +466,14 @@ class SupabaseAuthAdminSSO[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
         _validate_path_segment(provider_id, "provider_id")
         response = yield EmptyRequest(
             method="GET",
-            path=["admin", "sso", "providers", provider_id],
+            path=["admin", "sso", "providers", str(provider_id)],
         )
         return _validate_model(response, SSOProvider)
 
     @handle_http_io
     def update_provider(
         self,
-        provider_id: str,
+        provider_id: UUID | str,
         params: UpdateSSOProviderParams,
     ) -> HttpMethod[SSOProvider]:
         """
@@ -482,13 +485,13 @@ class SupabaseAuthAdminSSO[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
         _validate_path_segment(provider_id, "provider_id")
         response = yield JSONRequest(
             method="PUT",
-            path=["admin", "sso", "providers", provider_id],
+            path=["admin", "sso", "providers", str(provider_id)],
             body=params,
         )
         return _validate_model(response, SSOProvider)
 
     @handle_http_io
-    def delete_provider(self, provider_id: str) -> HttpMethod[None]:
+    def delete_provider(self, provider_id: UUID | str) -> HttpMethod[None]:
         """
         Removes a provider together with its domains.
 
@@ -498,7 +501,7 @@ class SupabaseAuthAdminSSO[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
         _validate_path_segment(provider_id, "provider_id")
         response = yield EmptyRequest(
             method="DELETE",
-            path=["admin", "sso", "providers", provider_id],
+            path=["admin", "sso", "providers", str(provider_id)],
         )
         if not response.is_success:
             raise _handle_error_response(response)
@@ -625,7 +628,7 @@ class SupabaseAuthAdmin[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
         return _validate_paginated_model(response, UserList)
 
     @handle_http_io
-    def get_user_by_id(self, user_id: str) -> HttpMethod[UserResponse]:
+    def get_user_by_id(self, user_id: UUID | str) -> HttpMethod[UserResponse]:
         """
         Get user by id.
 
@@ -636,14 +639,14 @@ class SupabaseAuthAdmin[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
 
         response = yield EmptyRequest(
             method="GET",
-            path=["admin", "users", user_id],
+            path=["admin", "users", str(user_id)],
         )
         return parse_user_response(response)
 
     @handle_http_io
     def update_user_by_id(
         self,
-        user_id: str,
+        user_id: UUID | str,
         attributes: AdminUserAttributes,
     ) -> HttpMethod[UserResponse]:
         """
@@ -655,14 +658,14 @@ class SupabaseAuthAdmin[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
         validate_uuid(user_id)
         response = yield JSONRequest(
             method="PUT",
-            path=["admin", "users", user_id],
+            path=["admin", "users", str(user_id)],
             body=attributes,
         )
         return parse_user_response(response)
 
     @handle_http_io
     def delete_user(
-        self, id: str, should_soft_delete: bool = False
+        self, id: UUID | str, should_soft_delete: bool = False
     ) -> HttpMethod[None]:
         """
         Delete a user. Requires a `service_role` key.
@@ -673,7 +676,7 @@ class SupabaseAuthAdmin[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
         validate_uuid(id)
         body = {"should_soft_delete": should_soft_delete}
         response = yield JSONRequest(
-            method="DELETE", path=["admin", "users", id], body=body
+            method="DELETE", path=["admin", "users", str(id)], body=body
         )
         if not response.is_success:
             raise _handle_error_response(response)

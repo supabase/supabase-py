@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Literal
+from typing import TYPE_CHECKING, Literal
 
 from supabase_utils.http.headers import Headers
 from supabase_utils.http.io import (
@@ -34,6 +34,9 @@ from .types import (
     UserResponse,
 )
 
+if TYPE_CHECKING:
+    from uuid import UUID
+
 
 @dataclass
 class SupabaseAuthMFAHttpClient[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
@@ -65,12 +68,12 @@ class SupabaseAuthMFAHttpClient[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
     def _challenge_http(
         self,
         session: Session,
-        factor_id: str,
+        factor_id: UUID | str,
         channel: Literal["sms", "whatsapp"] | None = None,
     ) -> HttpMethod[AuthMFAChallengeResponse]:
         response = yield JSONRequest(
             method="POST",
-            path=["factors", factor_id, "challenge"],
+            path=["factors", str(factor_id), "challenge"],
             body={"channel": channel},
             headers=session.encode_access_token(),
         )
@@ -80,21 +83,25 @@ class SupabaseAuthMFAHttpClient[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
     def _challenge(
         self,
         session: Session,
-        factor_id: str,
+        factor_id: UUID | str,
         channel: Literal["sms", "whatsapp"] | None = None,
     ) -> HttpMethod[AuthMFAChallengeResponse]:
         return self._challenge_http(session, factor_id, channel)
 
     def _verify_http(
-        self, session: Session, factor_id: str, code: str, challenge_id: str
+        self,
+        session: Session,
+        factor_id: UUID | str,
+        code: str,
+        challenge_id: UUID | str,
     ) -> HttpMethod[tuple[AuthMFAVerifyResponse, Session]]:
         response = yield JSONRequest(
             method="POST",
-            path=["factors", factor_id, "verify"],
+            path=["factors", str(factor_id), "verify"],
             body={
-                "factor_id": factor_id,
+                "factor_id": str(factor_id),
                 "code": code,
-                "challenge_id": challenge_id,
+                "challenge_id": str(challenge_id),
             },
             headers=session.encode_access_token(),
         )
@@ -104,7 +111,11 @@ class SupabaseAuthMFAHttpClient[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
 
     @handle_http_io
     def _verify(
-        self, session: Session, factor_id: str, code: str, challenge_id: str
+        self,
+        session: Session,
+        factor_id: UUID | str,
+        code: str,
+        challenge_id: UUID | str,
     ) -> HttpMethod[tuple[AuthMFAVerifyResponse, Session]]:
         return self._verify_http(session, factor_id, code, challenge_id)
 
@@ -112,7 +123,7 @@ class SupabaseAuthMFAHttpClient[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
     def _challenge_and_verify(
         self,
         session: Session,
-        factor_id: str,
+        factor_id: UUID | str,
         code: str,
     ) -> HttpMethod[tuple[AuthMFAVerifyResponse, Session]]:
         response = yield from self._challenge_http(session, factor_id)
@@ -123,11 +134,11 @@ class SupabaseAuthMFAHttpClient[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
 
     @handle_http_io
     def _unenroll(
-        self, session: Session, factor_id: str
+        self, session: Session, factor_id: UUID | str
     ) -> HttpMethod[AuthMFAUnenrollResponse]:
         response = yield EmptyRequest(
             method="DELETE",
-            path=["factors", factor_id],
+            path=["factors", str(factor_id)],
             headers=session.encode_access_token(),
         )
         return _validate_model(response, AuthMFAUnenrollResponse)
@@ -187,7 +198,7 @@ class AsyncSupabaseAuthMFAClient(SupabaseAuthMFAHttpClient[AsyncHttpIO]):
         return await self._enroll(session, params)
 
     async def challenge(
-        self, factor_id: str, channel: Literal["sms", "whatsapp"] | None = None
+        self, factor_id: UUID | str, channel: Literal["sms", "whatsapp"] | None = None
     ) -> AuthMFAChallengeResponse:
         """
         Prepares a challenge used to verify that a user has access to a MFA
@@ -198,7 +209,7 @@ class AsyncSupabaseAuthMFAClient(SupabaseAuthMFAHttpClient[AsyncHttpIO]):
 
     async def challenge_and_verify(
         self,
-        factor_id: str,
+        factor_id: UUID | str,
         code: str,
     ) -> AuthMFAVerifyResponse:
         """
@@ -215,7 +226,7 @@ class AsyncSupabaseAuthMFAClient(SupabaseAuthMFAHttpClient[AsyncHttpIO]):
         return response
 
     async def verify(
-        self, factor_id: str, code: str, challenge_id: str
+        self, factor_id: UUID | str, code: str, challenge_id: UUID | str
     ) -> AuthMFAVerifyResponse:
         """
         Verifies a verification code against a challenge. The verification code is
@@ -229,7 +240,7 @@ class AsyncSupabaseAuthMFAClient(SupabaseAuthMFAHttpClient[AsyncHttpIO]):
         )
         return response
 
-    async def unenroll(self, factor_id: str) -> AuthMFAUnenrollResponse:
+    async def unenroll(self, factor_id: UUID | str) -> AuthMFAUnenrollResponse:
         """
         Unenroll removes a MFA factor. Unverified factors can safely be ignored
         and it's not necessary to unenroll them. Unenrolling a verified MFA factor
@@ -290,7 +301,7 @@ class SyncSupabaseAuthMFAClient(SupabaseAuthMFAHttpClient[SyncHttpIO]):
         return self._enroll(session, params)
 
     def challenge(
-        self, factor_id: str, channel: Literal["sms", "whatsapp"] | None = None
+        self, factor_id: UUID | str, channel: Literal["sms", "whatsapp"] | None = None
     ) -> AuthMFAChallengeResponse:
         """
         Prepares a challenge used to verify that a user has access to a MFA
@@ -301,7 +312,7 @@ class SyncSupabaseAuthMFAClient(SupabaseAuthMFAHttpClient[SyncHttpIO]):
 
     def challenge_and_verify(
         self,
-        factor_id: str,
+        factor_id: UUID | str,
         code: str,
     ) -> AuthMFAVerifyResponse:
         """
@@ -318,7 +329,7 @@ class SyncSupabaseAuthMFAClient(SupabaseAuthMFAHttpClient[SyncHttpIO]):
         return response
 
     def verify(
-        self, factor_id: str, code: str, challenge_id: str
+        self, factor_id: UUID | str, code: str, challenge_id: UUID | str
     ) -> AuthMFAVerifyResponse:
         """
         Verifies a verification code against a challenge. The verification code is
@@ -332,7 +343,7 @@ class SyncSupabaseAuthMFAClient(SupabaseAuthMFAHttpClient[SyncHttpIO]):
         )
         return response
 
-    def unenroll(self, factor_id: str) -> AuthMFAUnenrollResponse:
+    def unenroll(self, factor_id: UUID | str) -> AuthMFAUnenrollResponse:
         """
         Unenroll removes a MFA factor. Unverified factors can safely be ignored
         and it's not necessary to unenroll them. Unenrolling a verified MFA factor

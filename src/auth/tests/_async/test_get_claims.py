@@ -19,7 +19,7 @@ from .conftest import base64url_segment
 
 PAYLOAD = base64url_segment({"sub": "user", "exp": 9999999999})
 USER: dict[str, object] = {
-    "id": "user",
+    "id": "11111111-1111-1111-1111-111111111111",
     "aud": "authenticated",
     "user_metadata": {},
     "app_metadata": {},

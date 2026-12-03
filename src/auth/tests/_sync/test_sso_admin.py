@@ -1,5 +1,6 @@
 import json
 from typing import Any
+from uuid import UUID
 
 import pytest
 from httpx import Client, MockTransport, Request, Response
@@ -17,8 +18,9 @@ from supabase_auth import (
     UpdateSSOProviderParams,
 )
 
+PROVIDER_ID = UUID("6f9df04a-7e61-4b36-a67c-de4d5044e04e")
 PROVIDER: dict[str, Any] = {
-    "id": "6f9df04a-7e61-4b36-a67c-de4d5044e04e",
+    "id": str(PROVIDER_ID),
     "resource_id": "acme",
     "disabled": None,
     "saml": {
@@ -56,7 +58,7 @@ def test_list_providers_sends_only_the_given_filters() -> None:
     assert requests[0].method == "GET"
     assert requests[0].url.path == "/auth/v1/admin/sso/providers"
     assert dict(requests[0].url.params) == {"resource_id_prefix": "ac"}
-    assert [provider.id for provider in providers] == [PROVIDER["id"]]
+    assert [provider.id for provider in providers] == [PROVIDER_ID]
 
 
 def test_list_providers_without_providers() -> None:
@@ -93,7 +95,7 @@ def test_create_provider_sends_a_saml_provider_and_accepts_201() -> None:
         "name_id_format": "urn:oasis:names:tc:SAML:2.0:nameid-format:persistent",
         "resource_id": "acme",
     }
-    assert provider.id == PROVIDER["id"]
+    assert provider.id == PROVIDER_ID
     assert provider.resource_id == "acme"
     assert provider.disabled is False
     assert provider.domains == ["acme.com"]
@@ -117,7 +119,7 @@ def test_update_provider_keeps_empty_domains_and_mapping() -> None:
     requests: list[Request] = []
 
     admin_client(requests).sso.update_provider(
-        PROVIDER["id"],
+        PROVIDER_ID,
         UpdateSSOProviderParams(
             name_id_format=None,
             domains=[],
@@ -126,7 +128,7 @@ def test_update_provider_keeps_empty_domains_and_mapping() -> None:
     )
 
     assert requests[0].method == "PUT"
-    assert requests[0].url.path == f"/auth/v1/admin/sso/providers/{PROVIDER['id']}"
+    assert requests[0].url.path == f"/auth/v1/admin/sso/providers/{PROVIDER_ID}"
     assert json.loads(requests[0].content) == {
         "domains": [],
         "attribute_mapping": {"keys": {}},
@@ -136,10 +138,10 @@ def test_update_provider_keeps_empty_domains_and_mapping() -> None:
 def test_delete_provider() -> None:
     requests: list[Request] = []
 
-    admin_client(requests).sso.delete_provider(PROVIDER["id"])
+    admin_client(requests).sso.delete_provider(PROVIDER_ID)
 
     assert requests[0].method == "DELETE"
-    assert requests[0].url.path == f"/auth/v1/admin/sso/providers/{PROVIDER['id']}"
+    assert requests[0].url.path == f"/auth/v1/admin/sso/providers/{PROVIDER_ID}"
 
 
 @pytest.mark.parametrize("provider_id", ["", ".", "..", "../../users/1"])
@@ -156,7 +158,7 @@ def test_provider_decodes_an_unknown_name_id_format() -> None:
     requests: list[Request] = []
     body = {**PROVIDER, "saml": {**PROVIDER["saml"], "name_id_format": "urn:new"}}
 
-    provider = admin_client(requests, body=body).sso.get_provider(PROVIDER["id"])
+    provider = admin_client(requests, body=body).sso.get_provider(PROVIDER_ID)
 
     assert provider.saml is not None
     assert provider.saml.name_id_format == "urn:new"
@@ -171,9 +173,7 @@ def test_delete_provider_raises_when_the_provider_is_missing() -> None:
     }
 
     with pytest.raises(AuthApiError) as error:
-        admin_client(requests, status=404, body=body).sso.delete_provider(
-            PROVIDER["id"]
-        )
+        admin_client(requests, status=404, body=body).sso.delete_provider(PROVIDER_ID)
 
     assert error.value.code == ErrorCode.SSO_PROVIDER_NOT_FOUND
 
@@ -182,7 +182,7 @@ def test_update_provider_keeps_an_unknown_name_id_format() -> None:
     requests: list[Request] = []
 
     admin_client(requests).sso.update_provider(
-        PROVIDER["id"], UpdateSSOProviderParams(name_id_format="urn:new")
+        PROVIDER_ID, UpdateSSOProviderParams(name_id_format="urn:new")
     )
 
     assert json.loads(requests[0].content) == {"name_id_format": "urn:new"}
