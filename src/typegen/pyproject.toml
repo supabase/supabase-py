@@ -1,6 +1,6 @@
 [project]
 name = "supabase_typegen"
-version = "3.0.0-a1" # {x-release-please-version}
+version = "3.0.0-a2" # {x-release-please-version}
 description = "Generates the typed tables and functions of a Supabase database for supabase-py."
 maintainers = [
   { name = "Leonardo Santiago", email = "leonardo.santiago@supabase.io" }
@@ -19,7 +19,7 @@ classifiers = [
 requires-python = ">=3.12"
 dependencies = [
   "pydantic >=2.12,<3",
-  "supabase == 3.0.0-a1", # x-release-please-version
+  "supabase == 3.0.0-a2", # x-release-please-version
 ]
 
 [project.urls]
@@ -31,8 +31,8 @@ changelog = "https://github.com/supabase/supabase-py/tree/main/CHANGELOG.md"
 tests = [
   "pytest >=9.0.3",
   "pytest-cov >=6.2.1",
-  "postgrest == 3.0.0-a1", # x-release-please-version
-  "supabase_utils[all] == 3.0.0-a1", # x-release-please-version
+  "postgrest == 3.0.0-a2", # x-release-please-version
+  "supabase_utils[all] == 3.0.0-a2", # x-release-please-version
 ]
 lints = [
   "ruff >=0.12.1",
