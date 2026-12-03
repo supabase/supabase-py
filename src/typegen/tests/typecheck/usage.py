@@ -25,6 +25,7 @@ from postgrest import (
 from pydantic import JsonValue
 from supabase_utils.http.adapters.httpx import AsyncHttpxSession, HttpxSession
 
+from tests.goldens.hostile_schema import Class, Status
 from tests.goldens.supabase_schema import (
     Authors,
     AuthorsRow,
@@ -155,6 +156,10 @@ stock.values({"book_id": 1, "copy_id": 1, "condition": "new"})
 
 
 def statuses_of(row: ClassRow) -> ClassUpdate:
+    statuses = row.statuses or [Status.N_2ND]
+    client.select(Class).where(Class.statuses == statuses)
+    client.select(Class).where(Class.statuses == [Status.N_2ND])
+    client.select(Class).where(Class.statuses.overlaps(statuses))
     return {"статус": row.статус, "statuses": row.statuses}
 
 

@@ -759,7 +759,13 @@ class _Module:
     ) -> _PythonType:
         """The Python type of the type named `format` in `schema`. An array
         type, named `_text` for `text[]`, is a list of its elements, which
-        live in the schema of the array type."""
+        live in the schema of the array type.
+
+        An array of enums is filtered by a `list[Mood]`, as it is read, since
+        `list` is invariant and `==` takes neither a list read from a row nor
+        a list of members as a `list[MoodValue]`. It is written and passed as
+        a `Sequence[MoodValue]`, which takes both and the values as strings.
+        """
         if is_array is None:
             key = (schema, format)
             is_array = (
@@ -770,12 +776,15 @@ class _Module:
         if is_array:
             element = self._python_type(format[1:], schema, is_array=False)
             encode = element.encode
+            filtered_as_read = (
+                element.sent is None or (schema, format[1:]) in self._enums
+            )
             return _PythonType(
                 f"list[{element.annotation}]",
                 None
                 if encode is None
                 else lambda value: f"[{encode('item')} for item in {value}]",
-                None if element.sent is None else f"list[{element.sent}]",
+                None if filtered_as_read else f"list[{element.sent}]",
                 self._accepted_list(element.written or element.sent),
                 self._accepted_list(element.passed or element.sent),
                 decodes=element.decodes,

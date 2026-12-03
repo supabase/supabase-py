@@ -30,7 +30,9 @@ one static method per database function, which returns the `FunctionCall` that
 An enum also gets a `Value` alias, `MoodValue` for `Mood`, of the enum or one of
 its values as a string. Inserts, updates, filters and function arguments take
 it, so `{"mood": "happy"}` and `Books.mood == "happy"` type check like
-`Mood.HAPPY`. Rows read the enum.
+`Mood.HAPPY`. Rows read the enum. An array of enums is written and passed as a
+`Sequence[MoodValue]`, and filtered by a `list[Mood]`, so `==` takes a list read
+from a row.
 
 Objects outside the `public` schema get the schema as a prefix:
 `inventory.books` becomes `InventoryBooks`. A name that clashes with a keyword

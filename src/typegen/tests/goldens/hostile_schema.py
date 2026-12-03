@@ -566,7 +566,7 @@ class Class(Table[ClassRow, ClassInsert, ClassUpdate]):
     """
     search = NullableColumn[ClassRow, str]("search")
     starts = NullableColumn[ClassRow, datetime.time]("starts")
-    statuses = NullableColumn[ClassRow, list[StatusValue]]("statuses")
+    statuses = NullableColumn[ClassRow, list[Status]]("statuses")
     str_ = NullableColumn[ClassRow, str]("str")
     table = NullableColumn[ClassRow, str]("table")
     table_ = NullableColumn[ClassRow, str]("table_")
