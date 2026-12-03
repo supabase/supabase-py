@@ -1070,6 +1070,7 @@ features:
       - Ordering.nulls_last
       - Range
       - Bytea
+      - Numeric
       - TableRequest
       - TableResult
       - TableOperation

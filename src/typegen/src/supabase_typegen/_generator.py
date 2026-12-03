@@ -60,6 +60,7 @@ _TYPE_NAMES: Final = frozenset(
         "Never",
         "NotRequired",
         "NullableColumn",
+        "Numeric",
         "StrEnum",
         "Table",
         "ToManyRelation",
@@ -70,7 +71,18 @@ _TYPE_NAMES: Final = frozenset(
 """The names the module imports, which no generated class takes."""
 
 _ANNOTATION_NAMES: Final = frozenset(
-    {"bool", "bytes", "datetime", "dict", "float", "int", "list", "str", "uuid"}
+    {
+        "bool",
+        "bytes",
+        "datetime",
+        "decimal",
+        "dict",
+        "float",
+        "int",
+        "list",
+        "str",
+        "uuid",
+    }
 )
 """The lowercase names annotations refer to. A class body looks names up in
 itself first, so no attribute of a class with annotations takes one."""
@@ -194,6 +206,60 @@ def _server_time(annotation: str) -> _PythonType:
 _DATE: Final = _server_time("datetime.date")
 _TIME: Final = _server_time("datetime.time")
 _DATETIME: Final = _server_time("datetime.datetime")
+_NUMERIC: Final = _PythonType(
+    "Numeric", lambda value: f"str({value})", "decimal.Decimal", decodes=True
+)
+
+_TEXT_TYPES: Final = (
+    "aclitem",
+    "bit",
+    "box",
+    "char",
+    "cid",
+    "cidr",
+    "circle",
+    "gtsvector",
+    "inet",
+    "jsonpath",
+    "line",
+    "lseg",
+    "macaddr",
+    "macaddr8",
+    "money",
+    "name",
+    "path",
+    "pg_brin_bloom_summary",
+    "pg_brin_minmax_multi_summary",
+    "pg_dependencies",
+    "pg_lsn",
+    "pg_mcv_list",
+    "pg_ndistinct",
+    "pg_node_tree",
+    "pg_snapshot",
+    "point",
+    "polygon",
+    "refcursor",
+    "regclass",
+    "regcollation",
+    "regconfig",
+    "regdictionary",
+    "regnamespace",
+    "regoper",
+    "regoperator",
+    "regproc",
+    "regprocedure",
+    "regrole",
+    "regtype",
+    "tid",
+    "tsquery",
+    "tsvector",
+    "txid_snapshot",
+    "varbit",
+    "xid",
+    "xml",
+)
+"""The built-in types that PostgREST sends as their text and that have no
+Python type of their own here, such as `tsvector`, `inet` and `money`."""
 
 _BUILTIN_TYPES: Final[dict[str, _PythonType]] = {
     "bool": _PythonType("bool"),
@@ -202,7 +268,9 @@ _BUILTIN_TYPES: Final[dict[str, _PythonType]] = {
     "int8": _INT,
     "float4": _FLOAT,
     "float8": _FLOAT,
-    "numeric": _FLOAT,
+    "numeric": _NUMERIC,
+    "oid": _INT,
+    "xid8": _INT,
     "bytea": _PythonType(
         "Bytea", lambda value: f'"\\\\x" + {value}.hex()', "bytes", decodes=True
     ),
@@ -231,8 +299,10 @@ _BUILTIN_TYPES: Final[dict[str, _PythonType]] = {
     "daterange": _STR,
     "datemultirange": _STR,
     "record": _PythonType("dict[str, Any]", is_json=True, fits_query=False),
+    **dict.fromkeys(_TEXT_TYPES, _STR),
 }
-"""The Python types of the built-in types of `pg_catalog`."""
+"""The Python types of the built-in types of `pg_catalog`. PostgREST sends
+`oid` and `xid8` as strings, which an `int` field decodes."""
 
 _EXTENSION_TYPES: Final[dict[str, _PythonType]] = {
     "citext": _STR,
@@ -252,6 +322,7 @@ _IMPORTS: Final[dict[str, str]] = {
     "Mapping": "collections.abc",
     "StrEnum": "enum",
     "Bytea": "postgrest",
+    "Numeric": "postgrest",
     "BaseModel": "pydantic",
     "Field": "pydantic",
     "JsonValue": "pydantic",
@@ -268,7 +339,7 @@ _IMPORTS: Final[dict[str, str]] = {
 """The module each imported name comes from."""
 
 _STANDARD_LIBRARY: Final = frozenset(
-    {"collections.abc", "datetime", "enum", "typing", "uuid"}
+    {"collections.abc", "datetime", "decimal", "enum", "typing", "uuid"}
 )
 
 _ANNOTATION_TOKEN: Final = re.compile(r"[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_]\w*)?")
@@ -585,7 +656,7 @@ class _Module:
         )
         for token in _ANNOTATION_TOKEN.findall(annotation):
             module, _, _ = token.partition(".")
-            if module in {"datetime", "uuid"}:
+            if module in {"datetime", "decimal", "uuid"}:
                 self._modules.add(module)
             elif token in _IMPORTS:
                 self._imports.add(token)
@@ -998,11 +1069,17 @@ class _Module:
         ]
         lines += self._column_attributes(table.columns, row, table.members)
         for computed_field in fields:
-            annotation = self._annotation(computed_field.type)
+            decoded = self._annotation(computed_field.type)
+            # `list` is invariant, so a list keeps the type it is decoded into.
+            value = (
+                decoded
+                if decoded.startswith("list[")
+                else self._annotation(computed_field.type, sent=True)
+            )
             arguments = [string(computed_field.name)]
             if computed_field.type.decodes:
-                arguments.append(annotation)
-            callee = f"{self._import('ComputedField')}[{row}, {annotation}]"
+                arguments.append(decoded)
+            callee = f"{self._import('ComputedField')}[{row}, {value}]"
             lines += Group(
                 f"{field_names[computed_field.name]} = {callee}", arguments
             ).lines(INDENT)

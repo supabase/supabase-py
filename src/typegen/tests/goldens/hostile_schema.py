@@ -7,6 +7,7 @@ Do not edit by hand; regenerate with `supabase gen types --lang python`.
 from __future__ import annotations
 
 import datetime
+import decimal
 import uuid
 from enum import StrEnum
 from typing import Annotated, Any, Literal, Never, NotRequired, TypedDict
@@ -17,6 +18,7 @@ from postgrest import (
     ComputedField,
     FunctionCall,
     NullableColumn,
+    Numeric,
     Table,
     ToManyRelation,
     ToOneRelation,
@@ -76,8 +78,8 @@ class Address(BaseModel):
 class Geo(BaseModel):
     """The Postgres composite type `geo`, whose attributes can all be `None`."""
 
-    lat: float | None = None
-    lng: float | None = None
+    lat: Numeric | None = None
+    lng: Numeric | None = None
     level: HiddenLevel | None = None
 
 
@@ -118,6 +120,7 @@ class ClassRow(BaseModel):
     n_2fa: bool = Field(alias="2fa")
     name_Name: str | None = Field(default=None, alias="Name")
     address: Address | None = None
+    amounts: list[Numeric] | None = None
     created_at: datetime.datetime = Field(alias="createdAt")
     datetime_: datetime.date | None = Field(default=None, alias="datetime")
     embedding: str | None = None
@@ -125,10 +128,12 @@ class ClassRow(BaseModel):
     from_: int = Field(alias="from")
     holidays: list[datetime.date] | None = None
     id: uuid.UUID
+    ip: str | None = None
     json_: JsonValue | None = Field(default=None, alias="json")
     model_config_: str | None = Field(default=None, alias="model_config")
     mystery: Any | None = None
     name: str
+    owner: int | None = None
     payload: Bytea | None = None
     period: str | None = None
     schema_: str = Field(alias="schema")
@@ -137,6 +142,7 @@ class ClassRow(BaseModel):
         and an indented line
     after a line separator
     """
+    search: str | None = None
     starts: datetime.time | None = None
     statuses: list[Status] | None = None
     str_: str | None = Field(default=None, alias="str")
@@ -157,6 +163,7 @@ class ClassInsert(TypedDict):
     n_2fa: NotRequired[Annotated[bool, Field(alias="2fa")]]
     name_Name: NotRequired[Annotated[str | None, Field(alias="Name")]]
     address: NotRequired[Address | None]
+    amounts: NotRequired[list[decimal.Decimal] | None]
     created_at: Annotated[datetime.datetime | Literal["now"], Field(alias="createdAt")]
     datetime_: NotRequired[
         Annotated[datetime.date | Literal["now"] | None, Field(alias="datetime")]
@@ -165,12 +172,15 @@ class ClassInsert(TypedDict):
     ends: NotRequired[str | None]
     holidays: NotRequired[list[datetime.date | Literal["now"]] | None]
     id: NotRequired[uuid.UUID]
+    ip: NotRequired[str | None]
     json_: NotRequired[Annotated[JsonValue | None, Field(alias="json")]]
     model_config_: NotRequired[Annotated[str | None, Field(alias="model_config")]]
     mystery: NotRequired[Any | None]
     name: str
+    owner: NotRequired[int | None]
     payload: NotRequired[bytes | None]
     period: NotRequired[str | None]
+    search: NotRequired[str | None]
     starts: NotRequired[datetime.time | Literal["now"] | None]
     statuses: NotRequired[list[Status] | None]
     str_: NotRequired[Annotated[str | None, Field(alias="str")]]
@@ -192,18 +202,22 @@ class ClassUpdate(TypedDict, total=False):
     n_2fa: Annotated[bool, Field(alias="2fa")]
     name_Name: Annotated[str | None, Field(alias="Name")]
     address: Address | None
+    amounts: list[decimal.Decimal] | None
     created_at: Annotated[datetime.datetime | Literal["now"], Field(alias="createdAt")]
     datetime_: Annotated[datetime.date | Literal["now"] | None, Field(alias="datetime")]
     embedding: str | None
     ends: str | None
     holidays: list[datetime.date | Literal["now"]] | None
     id: uuid.UUID
+    ip: str | None
     json_: Annotated[JsonValue | None, Field(alias="json")]
     model_config_: Annotated[str | None, Field(alias="model_config")]
     mystery: Any | None
     name: str
+    owner: int | None
     payload: bytes | None
     period: str | None
+    search: str | None
     starts: datetime.time | Literal["now"] | None
     statuses: list[Status] | None
     str_: Annotated[str | None, Field(alias="str")]
@@ -495,6 +509,7 @@ class Class(Table[ClassRow, ClassInsert, ClassUpdate]):
     n_2fa = Column[ClassRow, bool]("2fa")
     name_Name = NullableColumn[ClassRow, str]("Name")
     address = NullableColumn[ClassRow, Address]("address")
+    amounts = NullableColumn[ClassRow, list[decimal.Decimal]]("amounts")
     created_at = Column[ClassRow, datetime.datetime]("createdAt")
     datetime_ = NullableColumn[ClassRow, datetime.date]("datetime")
     embedding = NullableColumn[ClassRow, str]("embedding")
@@ -502,10 +517,12 @@ class Class(Table[ClassRow, ClassInsert, ClassUpdate]):
     from_ = Column[ClassRow, int]("from")
     holidays = NullableColumn[ClassRow, list[datetime.date]]("holidays")
     id = Column[ClassRow, uuid.UUID]("id")
+    ip = NullableColumn[ClassRow, str]("ip")
     json_ = NullableColumn[ClassRow, JsonValue]("json")
     model_config_ = NullableColumn[ClassRow, str]("model_config")
     mystery = NullableColumn[ClassRow, Any]("mystery")
     name = Column[ClassRow, str]("name")
+    owner = NullableColumn[ClassRow, int]("owner")
     payload = NullableColumn[ClassRow, bytes]("payload")
     period = NullableColumn[ClassRow, str]("period")
     schema_ = Column[ClassRow, str]("schema")
@@ -514,6 +531,7 @@ class Class(Table[ClassRow, ClassInsert, ClassUpdate]):
         and an indented line
     after a line separator
     """
+    search = NullableColumn[ClassRow, str]("search")
     starts = NullableColumn[ClassRow, datetime.time]("starts")
     statuses = NullableColumn[ClassRow, list[Status]]("statuses")
     str_ = NullableColumn[ClassRow, str]("str")
@@ -525,8 +543,9 @@ class Class(Table[ClassRow, ClassInsert, ClassUpdate]):
     victory_road = NullableColumn[ClassRow, str]("victory_road")
     статус = NullableColumn[ClassRow, Status]("статус")
     class_label = ComputedField[ClassRow, str]("class_label")
+    scores = ComputedField[ClassRow, list[Numeric]]("scores", list[Numeric])
     __primary_key__ = (id,)
-    __computed_fields__ = (class_label,)
+    __computed_fields__ = (class_label, scores)
 
 
 class DocumentTags(Table[DocumentTagsRow, DocumentTagsInsert, DocumentTagsUpdate]):

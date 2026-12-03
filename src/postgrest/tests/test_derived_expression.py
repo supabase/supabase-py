@@ -14,6 +14,7 @@ from postgrest import (
     Filter,
     JsonPath,
     NullableColumn,
+    Numeric,
     Ordering,
     PartialRow,
     Table,
@@ -33,6 +34,7 @@ class ItemRow(BaseModel):
     data: dict[str, JsonValue] | None = None
     stock: Annotated[int, Field(le=10)] | None = None
     cost: Decimal = Decimal(0)
+    amount: Numeric | None = None
 
 
 class Items(Table[ItemRow]):
@@ -44,6 +46,7 @@ class Items(Table[ItemRow]):
     data = NullableColumn[ItemRow, JsonValue]("data")
     stock = NullableColumn[ItemRow, int]("stock")
     cost = Column[ItemRow, Decimal]("cost")
+    amount = NullableColumn[ItemRow, Decimal]("amount")
     __primary_key__ = (id,)
 
 
@@ -288,6 +291,18 @@ class TestReads:
         partial = row(Items.cost.avg(), json={"cost.avg()": "3.3333333333333333"})
 
         assert partial[Items.cost.avg()] == Decimal("3.3333333333333333")
+
+    def test_aggregates_of_a_numeric_read_its_special_values(self) -> None:
+        partial = row(
+            Items.amount.avg(),
+            Items.amount.sum(),
+            json={"amount.avg()": "NaN", "amount.sum()": "Infinity"},
+        )
+        average = partial[Items.amount.avg()]
+
+        assert isinstance(average, Numeric)
+        assert average.is_nan()
+        assert partial[Items.amount.sum()] == Decimal("Infinity")
 
     def test_avg_and_count_decode_as_their_type(self) -> None:
         partial = row(
