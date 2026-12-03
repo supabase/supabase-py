@@ -6,7 +6,7 @@ from types import TracebackType
 from uuid import UUID
 
 import pytest
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from supabase_utils.http.headers import Headers
 from supabase_utils.http.io import AsyncHttpIO
 
@@ -245,10 +245,37 @@ async def test_invoke_sends_models_as_json(
     assert response.request.content == content
 
 
+class Note(BaseModel):
+    text: str = Field(alias="body")
+
+
+async def test_invoke_sends_a_model_by_field_name_as_model_dump_json_does() -> None:
+    client = client_returning(content=b"{}", status=200)
+    note = Note.model_validate({"body": "Hi"})
+    response = await client.invoke("test-function", body=note)
+    assert response.request.content == note.model_dump_json().encode()
+    assert response.request.content == b'{"text":"Hi"}'
+
+
 async def test_invoke_with_a_value_that_is_not_json_raises() -> None:
     client = client_returning(content=b"{}", status=200)
     with pytest.raises(TypeError, match="does not serialize to JSON"):
         await client.invoke("test-function", body={"value": object()})
+
+
+async def test_invoke_with_a_circular_body_raises() -> None:
+    client = client_returning(content=b"{}", status=200)
+    body: dict[str, object] = {}
+    body["self"] = body
+    with pytest.raises(TypeError, match="does not serialize to JSON"):
+        await client.invoke("test-function", body=body)
+
+
+async def test_invoke_with_memoryview_body_sends_bytes() -> None:
+    client = client_returning(content=b"{}", status=200)
+    response = await client.invoke("test-function", body=memoryview(b"\x00binary"))
+    assert response.request.headers["Content-Type"] == "application/octet-stream"
+    assert response.request.content == b"\x00binary"
 
 
 async def test_invoke_does_not_leak_per_call_headers() -> None:

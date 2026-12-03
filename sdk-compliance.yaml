@@ -1157,6 +1157,7 @@ features:
       - FunctionsClient
       - AsyncFunctionsClient
       - SyncFunctionsClient
+      - InvokeBody
   functions.invocation.auth_token:
     status: implemented
     symbols:

@@ -8,8 +8,8 @@ from contextlib import (
 from typing import Any, Literal, cast, overload
 from urllib.parse import parse_qsl
 
-from pydantic import BaseModel
-from pydantic_core import PydanticSerializationError, to_jsonable_python
+from pydantic import BaseModel, TypeAdapter
+from pydantic_core import PydanticSerializationError
 from supabase_utils.http.headers import Headers
 from supabase_utils.http.io import (
     AsyncHttpIO,
@@ -24,13 +24,11 @@ from supabase_utils.http.request import (
     BytesRequest,
     EmptyRequest,
     HTTPRequestMethod,
-    JSONRequest,
     Response,
     TextRequest,
     ToRequest,
 )
 from supabase_utils.http.retry import RetryPolicy
-from supabase_utils.types import JSON
 from yarl import URL
 
 from .errors import _is_relay_error, _on_error_response
@@ -41,6 +39,8 @@ from .utils import (
     is_valid_string_argument,
 )
 from .version import __version__
+
+_ANY: TypeAdapter[Any] = TypeAdapter(Any)
 
 
 class FunctionsClient[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
@@ -115,7 +115,7 @@ class FunctionsClient[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
                 timeout=request_timeout,
                 retry=retry,
             )
-        if isinstance(body, (bytes, bytearray)):
+        if isinstance(body, (bytes, bytearray, memoryview)):
             return BytesRequest(
                 body=bytes(body),
                 method=method,
@@ -126,8 +126,10 @@ class FunctionsClient[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
                 retry=retry,
             )
         if isinstance(body, (Mapping, Sequence, BaseModel)):
-            return JSONRequest(
-                body=_jsonable(body),
+            if "content-type" not in new_headers:
+                new_headers = new_headers.set("Content-Type", "application/json")
+            return BytesRequest(
+                body=_json(body),
                 method=method,
                 path=path,
                 headers=new_headers,
@@ -159,8 +161,8 @@ class FunctionsClient[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
                 with the request. A `#fragment` is dropped.
             body: the request body. A str is sent as text and bytes as binary
                 data. A mapping, a sequence or a pydantic model is sent as JSON,
-                serialized the way pydantic serializes it, so a `date`,
-                `datetime` or `UUID` in it is sent as its string.
+                serialized as `model_dump_json()` serializes a model, so a
+                `date`, `datetime` or `UUID` in it is sent as its string.
             region: the region to invoke the function in, a FunctionRegion or
                 any region name as a string
             headers: extra headers to send with the request
@@ -182,8 +184,9 @@ class FunctionsClient[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
             FunctionsRelayError: If the relay in front of the function answers
                 with an error.
             ValueError: If `function_name` is not a valid name.
-            TypeError: If `body` is of another type, or holds a value that
-                does not serialize to JSON.
+            TypeError: If `body` is of another type, or does not serialize to
+                JSON, as when it holds an object pydantic cannot serialize or
+                a circular reference.
         """
         response = yield self._invoke_options_to_request(
             function_name, body, region, headers, method, request_timeout, retry
@@ -264,12 +267,11 @@ class FunctionsClient[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
         )
 
 
-def _jsonable(body: object) -> JSON:
+def _json(body: object) -> bytes:
     try:
-        jsonable: JSON = to_jsonable_python(body)
+        return _ANY.dump_json(body)
     except PydanticSerializationError as error:
         raise TypeError(f"body does not serialize to JSON: {error}") from error
-    return jsonable
 
 
 @contextmanager
