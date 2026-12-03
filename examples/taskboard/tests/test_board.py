@@ -189,6 +189,20 @@ async def test_files_are_private_to_members(
         )
 
 
+async def test_deleting_a_task_removes_its_files(
+    alice: User, project: ProjectsRow
+) -> None:
+    task = await alice.board.add_task(project.id, NewTask("Short lived"))
+    attachment = await alice.board.attach(task.id, "a.txt", b"gone", "text/plain")
+
+    await alice.board.delete_task(task.id)
+
+    with pytest.raises(StorageApiError):
+        await alice.client.storage.from_("task-attachments").download(
+            attachment.object_path
+        )
+
+
 async def test_search_and_filters(alice: User, bob: User, project: ProjectsRow) -> None:
     await alice.board.invite(project.id, bob.username)
     late = await alice.board.add_task(

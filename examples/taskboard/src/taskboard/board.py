@@ -282,15 +282,21 @@ class Board:
         return await self.update_task(task_id, {"assignee_id": assignee_id})
 
     async def delete_task(self, task_id: int) -> None:
+        """Delete the task, then the files of its attachments.
+
+        The files go last, so a failed delete leaves no attachment without its
+        file. The storage policies find the project in the path of a file, so
+        the user may still remove it once the task is gone.
+        """
         paths = await (
             self._client.select(TaskAttachments.object_path)
             .where(TaskAttachments.task_id == task_id)
             .scalars()
             .execute()
         )
+        await self._client.delete(Tasks).where(Tasks.id == task_id).execute()
         if paths:
             await self._client.storage.from_(ATTACHMENTS_BUCKET).remove(paths)
-        await self._client.delete(Tasks).where(Tasks.id == task_id).execute()
 
     async def comment(self, task_id: int, body: str) -> TaskCommentsRow:
         return await (
