@@ -1,8 +1,9 @@
 import re
-from collections.abc import Generator
+from collections import UserDict, UserList, UserString
+from collections.abc import Generator, Mapping, Sequence
 from contextlib import contextmanager
 from datetime import UTC, date, datetime
-from types import TracebackType
+from types import MappingProxyType, TracebackType
 from uuid import UUID
 
 import pytest
@@ -233,6 +234,24 @@ def test_invoke_sends_dates_and_uuids_as_strings() -> None:
     ids=["model", "list-of-models"],
 )
 def test_invoke_sends_models_as_json(body: Task | list[Task], content: bytes) -> None:
+    client = client_returning(content=b"{}", status=200)
+    response = client.invoke("test-function", body=body)
+    assert response.request.headers["Content-Type"] == "application/json"
+    assert response.request.content == content
+
+
+@pytest.mark.parametrize(
+    ("body", "content"),
+    [
+        (UserDict({"due_on": date(2026, 12, 3)}), b'{"due_on":"2026-12-03"}'),
+        (MappingProxyType({"n": range(2)}), b'{"n":[0,1]}'),
+        (UserList([UserString("Ship"), memoryview(b"x")]), b'["Ship","x"]'),
+    ],
+    ids=["user-dict", "mapping-proxy", "user-list"],
+)
+def test_invoke_sends_any_mapping_or_sequence_as_json(
+    body: Mapping[str, object] | Sequence[object], content: bytes
+) -> None:
     client = client_returning(content=b"{}", status=200)
     response = client.invoke("test-function", body=body)
     assert response.request.headers["Content-Type"] == "application/json"

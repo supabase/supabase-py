@@ -1,3 +1,4 @@
+from collections import UserString
 from collections.abc import AsyncGenerator, Generator, Mapping, Sequence
 from contextlib import (
     AbstractAsyncContextManager,
@@ -269,9 +270,27 @@ class FunctionsClient[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
 
 def _json(body: object) -> bytes:
     try:
-        return _ANY.dump_json(body)
+        return _ANY.dump_json(body, fallback=_as_known_type)
     except PydanticSerializationError as error:
         raise TypeError(f"body does not serialize to JSON: {error}") from error
+
+
+def _as_known_type(value: object) -> object:
+    """`value`, which pydantic cannot serialize, as a type it can: a
+    `memoryview` as bytes, a `UserString` as a str, another mapping, such as
+    a `UserDict`, as a dict and another sequence, such as a `range`, as a
+    list."""
+    match value:
+        case memoryview():
+            return value.tobytes()
+        case UserString():
+            return str(value)
+        case Mapping():
+            return dict(value)
+        case Sequence():
+            return list(value)
+        case _:
+            raise TypeError(f"Unable to serialize unknown type: {type(value)}")
 
 
 @contextmanager
