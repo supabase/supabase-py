@@ -228,7 +228,7 @@ from supabase import FunctionsHttpError
 
 try:
     response = supabase.functions.invoke("hello", body={"name": "World"})
-    print(response.content)
+    print(response.json())
 except FunctionsHttpError as error:
     print(error.status_code, error.message)
 ```

@@ -29,7 +29,7 @@ class Item(BaseModel):
     description: str | None = None
 
 
-def make_response(status: int) -> Response:
+def make_response(status: int, content: bytes = b"") -> Response:
     request = Request(
         url=BASE_URL,
         method="GET",
@@ -38,7 +38,7 @@ def make_response(status: int) -> Response:
         delay=None,
     )
     return Response(
-        headers=Headers.empty(), content=b"", status=status, request=request
+        headers=Headers.empty(), content=content, status=status, request=request
     )
 
 
@@ -62,6 +62,26 @@ def test_response_status(status: int, is_success: bool, is_error: bool) -> None:
     response = make_response(status)
     assert response.is_success is is_success
     assert response.is_error is is_error
+
+
+@pytest.mark.parametrize(
+    ("content", "value"),
+    [
+        (b'{"name": "Ada", "tags": [1, null]}', {"name": "Ada", "tags": [1, None]}),
+        (b"[]", []),
+        (b'"text"', "text"),
+        ('{"name": "Zoë"}'.encode("utf-16"), {"name": "Zoë"}),
+    ],
+    ids=["object", "array", "string", "utf-16"],
+)
+def test_response_json_decodes_the_body(content: bytes, value: object) -> None:
+    assert make_response(200, content).json() == value
+
+
+@pytest.mark.parametrize("content", [b"", b"<html></html>"], ids=["empty", "html"])
+def test_response_json_raises_for_a_body_that_is_not_json(content: bytes) -> None:
+    with pytest.raises(json.JSONDecodeError):
+        make_response(200, content).json()
 
 
 def test_empty_request_finalize() -> None:

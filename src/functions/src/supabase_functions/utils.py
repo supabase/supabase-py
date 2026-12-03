@@ -1,4 +1,15 @@
+from collections.abc import Mapping, Sequence
 from enum import StrEnum
+
+from pydantic import BaseModel
+
+type InvokeBody = (
+    bytes | bytearray | str | Mapping[str, object] | Sequence[object] | BaseModel
+)
+"""The body of an invocation. A `str` is sent as text and `bytes` as binary
+data. A mapping, a sequence or a pydantic model is sent as JSON, serialized the
+way pydantic serializes it, so a `date`, `datetime` or `UUID` in it is sent as
+its string."""
 
 
 class FunctionRegion(StrEnum):

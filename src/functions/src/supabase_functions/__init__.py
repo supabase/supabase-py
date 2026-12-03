@@ -7,7 +7,7 @@ from .errors import (
     FunctionsRelayError,
 )
 from .stream import AsyncFunctionResponseStream, FunctionResponseStream
-from .utils import FunctionRegion
+from .utils import FunctionRegion, InvokeBody
 from .version import __version__
 
 __all__ = [
@@ -18,6 +18,7 @@ __all__ = [
     "FunctionsError",
     "FunctionsHttpError",
     "FunctionsRelayError",
+    "InvokeBody",
     "SyncFunctionsClient",
     "__version__",
     "create_client",

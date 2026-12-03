@@ -2020,6 +2020,7 @@ supporting_symbols:
   - AsyncStreamedResponse
   - AsyncStreamedResponse.is_success
   - AsyncStreamedResponse.read
+  - Response.json
   - HttpSession.stream
   - AsyncHttpSession.stream
   - SyncHttpIO.stream

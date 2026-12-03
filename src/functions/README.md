@@ -28,6 +28,10 @@ The client takes the URL of your functions, the headers to send and an HTTP
 session. Send the publishable key in the `apikey` header. For a function that
 verifies the caller's JWT, also send `Authorization: Bearer <access token>`.
 
+A `str` body is sent as text and `bytes` as binary data. A dict, a list or a
+pydantic model is sent as JSON, with a `date`, `datetime` or `UUID` in it as its
+string. `response.json()` decodes a JSON answer.
+
 An error status raises `FunctionsHttpError`, and a function the relay could not
 reach raises `FunctionsRelayError`.
 
@@ -50,7 +54,7 @@ async with AsyncHttpxSession(AsyncClient()) as session:
         response = await functions.invoke(
             "payment-sheet", body={"amount": 1000, "currency": "usd"}
         )
-        print(response.content)
+        print(response.json())
     except (FunctionsHttpError, FunctionsRelayError) as error:
         print(error.status_code, error.message)
 ```

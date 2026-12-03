@@ -1,9 +1,12 @@
 import re
 from collections.abc import Generator
 from contextlib import contextmanager
+from datetime import UTC, date, datetime
 from types import TracebackType
+from uuid import UUID
 
 import pytest
+from pydantic import BaseModel
 from supabase_utils.http.headers import Headers
 from supabase_utils.http.io import SyncHttpIO
 
@@ -111,6 +114,7 @@ def test_invoke_success_json() -> None:
     client = client_returning(content=b'{"message": "success"}', status=200)
     response = client.invoke("test-function", body={"test": "data"})
     assert response.content == b'{"message": "success"}'
+    assert response.json() == {"message": "success"}
     assert response.request.headers["Content-Type"] == "application/json"
 
 
@@ -190,6 +194,55 @@ def test_invoke_with_json_body() -> None:
     client = client_returning(content=b'{"message": "success"}', status=200)
     response = client.invoke("test-function", body={"key": "value"})
     assert response.request.headers["Content-Type"] == "application/json"
+
+
+class Task(BaseModel):
+    title: str
+    due_on: date | None
+
+
+def test_invoke_sends_dates_and_uuids_as_strings() -> None:
+    client = client_returning(content=b"{}", status=200)
+    response = client.invoke(
+        "test-function",
+        body={
+            "id": UUID("6f1c2a4e-8d3b-4c5a-9e7f-0a1b2c3d4e5f"),
+            "due_on": date(2026, 12, 3),
+            "at": datetime(2026, 12, 3, 12, 30, tzinfo=UTC),
+        },
+    )
+    assert response.request.headers["Content-Type"] == "application/json"
+    assert response.request.content == (
+        b'{"id":"6f1c2a4e-8d3b-4c5a-9e7f-0a1b2c3d4e5f","due_on":"2026-12-03",'
+        b'"at":"2026-12-03T12:30:00Z"}'
+    )
+
+
+@pytest.mark.parametrize(
+    ("body", "content"),
+    [
+        (
+            Task(title="Ship", due_on=date(2026, 12, 3)),
+            b'{"title":"Ship","due_on":"2026-12-03"}',
+        ),
+        (
+            [Task(title="Ship", due_on=None)],
+            b'[{"title":"Ship","due_on":null}]',
+        ),
+    ],
+    ids=["model", "list-of-models"],
+)
+def test_invoke_sends_models_as_json(body: Task | list[Task], content: bytes) -> None:
+    client = client_returning(content=b"{}", status=200)
+    response = client.invoke("test-function", body=body)
+    assert response.request.headers["Content-Type"] == "application/json"
+    assert response.request.content == content
+
+
+def test_invoke_with_a_value_that_is_not_json_raises() -> None:
+    client = client_returning(content=b"{}", status=200)
+    with pytest.raises(TypeError, match="does not serialize to JSON"):
+        client.invoke("test-function", body={"value": object()})
 
 
 def test_invoke_does_not_leak_per_call_headers() -> None:
