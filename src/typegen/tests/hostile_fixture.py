@@ -13,6 +13,7 @@ BUILTINS = {
     "bool": 16,
     "bytea": 17,
     "int8": 20,
+    "oid": 26,
     "int4": 23,
     "text": 25,
     "json": 114,
@@ -29,6 +30,7 @@ BUILTINS = {
     "_uuid": 2951,
     "jsonb": 3802,
     "_date": 1182,
+    "_numeric": 1231,
     "int4range": 3904,
 }
 
@@ -334,6 +336,9 @@ def hostile_metadata() -> JsonObject:
                 type_schema="public",
                 nullable=True,
             ),
+            column(
+                CLASS_TABLE, "public", "class", "amounts", "_numeric", nullable=True
+            ),
             column(CLASS_TABLE, "public", "class", "createdAt", "timestamptz"),
             column(CLASS_TABLE, "public", "class", "datetime", "date", nullable=True),
             column(
@@ -356,6 +361,7 @@ def hostile_metadata() -> JsonObject:
                 "uuid",
                 default="gen_random_uuid()",
             ),
+            column(CLASS_TABLE, "public", "class", "ip", "inet", nullable=True),
             column(CLASS_TABLE, "public", "class", "json", "jsonb", nullable=True),
             column(
                 CLASS_TABLE, "public", "class", "model_config", "text", nullable=True
@@ -370,6 +376,7 @@ def hostile_metadata() -> JsonObject:
                 nullable=True,
             ),
             column(CLASS_TABLE, "public", "class", "name", "text"),
+            column(CLASS_TABLE, "public", "class", "owner", "oid", nullable=True),
             column(CLASS_TABLE, "public", "class", "payload", "bytea", nullable=True),
             column(
                 CLASS_TABLE, "public", "class", "period", "int4range", nullable=True
@@ -383,6 +390,7 @@ def hostile_metadata() -> JsonObject:
                 generated=True,
                 comment=HOSTILE_COMMENT,
             ),
+            column(CLASS_TABLE, "public", "class", "search", "tsvector", nullable=True),
             column(CLASS_TABLE, "public", "class", "starts", "time", nullable=True),
             column(
                 CLASS_TABLE,
@@ -578,6 +586,13 @@ def hostile_metadata() -> JsonObject:
                 316, "public", "locate", [("in", "place", ADDRESS)], BUILTINS["text"]
             ),
             function(
+                317,
+                "public",
+                "scores",
+                [("in", "", CLASS_ROW_TYPE)],
+                BUILTINS["_numeric"],
+            ),
+            function(
                 315,
                 "public",
                 "tags",
@@ -602,6 +617,8 @@ def hostile_metadata() -> JsonObject:
             builtin_type("timestamptz"),
             builtin_type("interval"),
             builtin_type("numeric"),
+            builtin_type("_numeric"),
+            builtin_type("oid"),
             builtin_type("record"),
             builtin_type("void"),
             builtin_type("uuid"),

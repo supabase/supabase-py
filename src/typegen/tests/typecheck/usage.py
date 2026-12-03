@@ -9,6 +9,7 @@ goldens, and asserts that each reports an error on every line marked
 from __future__ import annotations
 
 import datetime
+import decimal
 from typing import Never, assert_type
 
 from httpx import AsyncClient, Client
@@ -16,6 +17,7 @@ from postgrest import (
     AsyncPostgrestClient,
     Bytea,
     CountedResponse,
+    DerivedExpression,
     FunctionCall,
     PartialRow,
     SyncPostgrestClient,
@@ -28,6 +30,7 @@ from tests.goldens.supabase_schema import (
     AuthorStats,
     AuthorStatsRow,
     BookPrices,
+    BookPricesRow,
     Books,
     BooksInsert,
     BooksRow,
@@ -67,6 +70,14 @@ assert_type(
 assert_type(client.select(Books).where(Books.id == 1).single().execute(), BooksRow)
 assert_type(client.select(Books).single().execute().cover_image, Bytea | None)
 client.select(Books).where(Books.cover_image == b"\x89PNG")
+assert_type(client.select(Books).single().execute().price, decimal.Decimal | None)
+client.select(Books).where(Books.price > decimal.Decimal("9.99"))
+client.select(Books).where(Books.price > 9.99)  # error: a numeric takes a Decimal
+assert_type(
+    BookPrices.discount.avg(), DerivedExpression[BookPricesRow, decimal.Decimal]
+)
+client.select(BookPrices).where(BookPrices.discount.lt(decimal.Decimal(1)))
+assert_type(client.select(BookPrices.discount).execute()[0][0], decimal.Decimal | None)
 assert_type(client.select(Books).maybe_single().execute(), BooksRow | None)
 assert_type(client.select(Books).count().execute(), CountedResponse[list[BooksRow]])
 assert_type(
@@ -127,15 +138,23 @@ assert_type(client.select(AuthorStats).execute(), list[AuthorStatsRow])
 client.insert(AuthorStats).values({"author_id": 1})  # error: not insertable
 client.update(AuthorStats).values({"author_id": 1})  # error: not updatable
 client.delete(AuthorStats).all()  # error: a view that is not deletable
-client.update(BookPrices).values({"price": 1.0}).where(BookPrices.id == 1)
-client.update(BookPrices).values({"discounted_price": 1.0})  # error: computed
+client.update(BookPrices).values({"price": decimal.Decimal("1.50")}).where(
+    BookPrices.id == 1
+)
+client.update(BookPrices).values({"price": 1.5})  # error: a numeric takes a Decimal
+client.update(BookPrices).values(
+    {"discounted_price": decimal.Decimal(1)}  # error: computed
+)
 client.insert(BookSubmissions).values({"title": "x", "author_name": "y"})
 client.update(BookSubmissions).values({"title": "x"})  # error: insert only
 client.insert(BookSummaries).values({"title": "x"})  # error: materialized
 
 search = client.rpc(Functions.search_books(query="dune", mood=Mood.HAPPY))
 assert_type(
-    search.where(Books.price.lt(10.0)).order(Books.title).limit(5).execute(),
+    search.where(Books.price.lt(decimal.Decimal(10)))
+    .order(Books.title)
+    .limit(5)
+    .execute(),
     list[BooksRow],
 )
 assert_type(
@@ -158,6 +177,7 @@ assert_type(
 )
 Functions.search_books()  # error: query is required
 Functions.search_books(query=1)  # error: query is text
+Functions.search_books(query="dune", max_price=decimal.Decimal("9.99"))
 Functions.books_of(author_name="x")  # error: the other overload has its own method
 Functions.touch_book(book_id=1, read_only=True)  # error: volatile, no read_only
 client.rpc(Functions.count_books()).where(Books.id.eq(1))  # error: a value

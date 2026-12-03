@@ -45,6 +45,7 @@ _CATALOG: Final = "pg_catalog"
 
 _TYPE_NAMES: Final = frozenset(
     {
+        "AllowInfNan",
         "Annotated",
         "Any",
         "BaseModel",
@@ -60,6 +61,7 @@ _TYPE_NAMES: Final = frozenset(
         "Never",
         "NotRequired",
         "NullableColumn",
+        "Numeric",
         "StrEnum",
         "Table",
         "ToManyRelation",
@@ -70,7 +72,18 @@ _TYPE_NAMES: Final = frozenset(
 """The names the module imports, which no generated class takes."""
 
 _ANNOTATION_NAMES: Final = frozenset(
-    {"bool", "bytes", "datetime", "dict", "float", "int", "list", "str", "uuid"}
+    {
+        "bool",
+        "bytes",
+        "datetime",
+        "decimal",
+        "dict",
+        "float",
+        "int",
+        "list",
+        "str",
+        "uuid",
+    }
 )
 """The lowercase names annotations refer to. A class body looks names up in
 itself first, so no attribute of a class with annotations takes one."""
@@ -140,7 +153,8 @@ class _PythonType:
     """How the module types a Postgres type."""
 
     annotation: str
-    """The type a present value is read as, `datetime.date` for `date`."""
+    """The type a present value is read as, `datetime.date` for `date`, which
+    the fields of a model are declared as."""
 
     encode: Callable[[str], str] | None = None
     """The expression that turns a value of the type, given as an expression,
@@ -152,9 +166,10 @@ class _PythonType:
     `bytea` read as `Bytea`."""
 
     written: str | None = None
-    """The type an inserted or updated column value takes, when it is wider
-    than `sent`: a date, time or timestamp also takes `"now"`, which PostgreSQL
-    reads as the current time of the server."""
+    """The type an inserted or updated column value takes, when it differs
+    from `sent`: a date, time or timestamp also takes `"now"`, which
+    PostgreSQL reads as the current time of the server, and a `numeric` is
+    validated as its read type."""
 
     decodes: bool = False
     """Whether a value is decoded from its JSON form into another type."""
@@ -165,6 +180,13 @@ class _PythonType:
     fits_query: bool = True
     """Whether a read-only call can send the value as a query parameter,
     which a JSON value or a composite value cannot be."""
+
+    decoder: str | None = None
+    """The class a value is decoded into where the type is passed as a value,
+    to a computed field or a function call, when `annotation` is no class:
+    `Numeric` for a `numeric`. A computed field is typed as it is sent, but
+    one of a list type as it is decoded, since `list` is invariant and
+    `list[Numeric]` is no `type[list[Decimal]]`."""
 
 
 _ANY: Final = _PythonType("Any", is_json=True, fits_query=False)
@@ -194,6 +216,69 @@ def _server_time(annotation: str) -> _PythonType:
 _DATE: Final = _server_time("datetime.date")
 _TIME: Final = _server_time("datetime.time")
 _DATETIME: Final = _server_time("datetime.datetime")
+_NUMERIC_FIELD: Final = "Annotated[decimal.Decimal, AllowInfNan()]"
+"""A `Decimal` that also takes `NaN` and the infinities, which PostgREST sends
+as strings and a plain `Decimal` field rejects."""
+
+_NUMERIC: Final = _PythonType(
+    _NUMERIC_FIELD,
+    lambda value: f"str({value})",
+    "decimal.Decimal",
+    _NUMERIC_FIELD,
+    decodes=True,
+    decoder="Numeric",
+)
+
+_TEXT_TYPES: Final = (
+    "aclitem",
+    "bit",
+    "box",
+    "char",
+    "cid",
+    "cidr",
+    "circle",
+    "gtsvector",
+    "inet",
+    "jsonpath",
+    "line",
+    "lseg",
+    "macaddr",
+    "macaddr8",
+    "money",
+    "name",
+    "path",
+    "pg_brin_bloom_summary",
+    "pg_brin_minmax_multi_summary",
+    "pg_dependencies",
+    "pg_lsn",
+    "pg_mcv_list",
+    "pg_ndistinct",
+    "pg_node_tree",
+    "pg_snapshot",
+    "point",
+    "polygon",
+    "refcursor",
+    "regclass",
+    "regcollation",
+    "regconfig",
+    "regdictionary",
+    "regnamespace",
+    "regoper",
+    "regoperator",
+    "regproc",
+    "regprocedure",
+    "regrole",
+    "regtype",
+    "tid",
+    "tsquery",
+    "tsvector",
+    "txid_snapshot",
+    "varbit",
+    "xid",
+    "xml",
+)
+"""The built-in types that PostgREST sends as their text and that have no
+Python type of their own here, such as `tsvector`, `inet` and `money`."""
 
 _BUILTIN_TYPES: Final[dict[str, _PythonType]] = {
     "bool": _PythonType("bool"),
@@ -202,7 +287,9 @@ _BUILTIN_TYPES: Final[dict[str, _PythonType]] = {
     "int8": _INT,
     "float4": _FLOAT,
     "float8": _FLOAT,
-    "numeric": _FLOAT,
+    "numeric": _NUMERIC,
+    "oid": _INT,
+    "xid8": _INT,
     "bytea": _PythonType(
         "Bytea", lambda value: f'"\\\\x" + {value}.hex()', "bytes", decodes=True
     ),
@@ -231,8 +318,10 @@ _BUILTIN_TYPES: Final[dict[str, _PythonType]] = {
     "daterange": _STR,
     "datemultirange": _STR,
     "record": _PythonType("dict[str, Any]", is_json=True, fits_query=False),
+    **dict.fromkeys(_TEXT_TYPES, _STR),
 }
-"""The Python types of the built-in types of `pg_catalog`."""
+"""The Python types of the built-in types of `pg_catalog`. PostgREST sends
+`oid` and `xid8` as strings, which an `int` field decodes."""
 
 _EXTENSION_TYPES: Final[dict[str, _PythonType]] = {
     "citext": _STR,
@@ -252,6 +341,8 @@ _IMPORTS: Final[dict[str, str]] = {
     "Mapping": "collections.abc",
     "StrEnum": "enum",
     "Bytea": "postgrest",
+    "Numeric": "postgrest",
+    "AllowInfNan": "pydantic",
     "BaseModel": "pydantic",
     "Field": "pydantic",
     "JsonValue": "pydantic",
@@ -268,7 +359,7 @@ _IMPORTS: Final[dict[str, str]] = {
 """The module each imported name comes from."""
 
 _STANDARD_LIBRARY: Final = frozenset(
-    {"collections.abc", "datetime", "enum", "typing", "uuid"}
+    {"collections.abc", "datetime", "decimal", "enum", "typing", "uuid"}
 )
 
 _ANNOTATION_TOKEN: Final = re.compile(r"[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_]\w*)?")
@@ -573,19 +664,26 @@ class _Module:
         return name
 
     def _annotation(
-        self, python_type: _PythonType, *, sent: bool = False, written: bool = False
+        self,
+        python_type: _PythonType,
+        *,
+        sent: bool = False,
+        written: bool = False,
+        decoded: bool = False,
     ) -> str:
         """The annotation of `python_type`, as it is read, as it is sent with
-        `sent`, or as a column value is inserted or updated with `written`,
-        with the names it refers to imported."""
+        `sent`, as a column value is inserted or updated with `written`, or
+        as the class it is decoded into where it is passed as a value with
+        `decoded`, with the names it refers to imported."""
         annotation = (
-            (written and python_type.written)
+            (decoded and python_type.decoder)
+            or (written and python_type.written)
             or ((sent or written) and python_type.sent)
             or python_type.annotation
         )
         for token in _ANNOTATION_TOKEN.findall(annotation):
             module, _, _ = token.partition(".")
-            if module in {"datetime", "uuid"}:
+            if module in {"datetime", "decimal", "uuid"}:
                 self._modules.add(module)
             elif token in _IMPORTS:
                 self._imports.add(token)
@@ -617,6 +715,7 @@ class _Module:
                 decodes=element.decodes,
                 is_json=element.is_json,
                 fits_query=element.fits_query,
+                decoder=None if element.decoder is None else f"list[{element.decoder}]",
             )
         key = (schema, format)
         if key in self._enums:
@@ -998,11 +1097,16 @@ class _Module:
         ]
         lines += self._column_attributes(table.columns, row, table.members)
         for computed_field in fields:
-            annotation = self._annotation(computed_field.type)
+            decoded = self._annotation(computed_field.type, decoded=True)
+            value = (
+                decoded
+                if decoded.startswith("list[")
+                else self._annotation(computed_field.type, sent=True)
+            )
             arguments = [string(computed_field.name)]
             if computed_field.type.decodes:
-                arguments.append(annotation)
-            callee = f"{self._import('ComputedField')}[{row}, {annotation}]"
+                arguments.append(decoded)
+            callee = f"{self._import('ComputedField')}[{row}, {value}]"
             lines += Group(
                 f"{field_names[computed_field.name]} = {callee}", arguments
             ).lines(INDENT)
@@ -1315,7 +1419,7 @@ class _Module:
         if python_type.is_json:
             annotation = "list[object]" if overload.is_set_returning else "object"
             return value(annotation, annotation)
-        annotation = self._annotation(python_type)
+        annotation = self._annotation(python_type, decoded=True)
         if overload.is_set_returning:
             annotation = f"list[{annotation} | None]"
         return value(annotation, annotation)

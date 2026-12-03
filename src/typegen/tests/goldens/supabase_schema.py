@@ -7,10 +7,11 @@ Do not edit by hand; regenerate with `supabase gen types --lang python`.
 from __future__ import annotations
 
 import datetime
+import decimal
 import uuid
 from collections.abc import Mapping
 from enum import StrEnum
-from typing import Literal, Never, NotRequired, TypedDict
+from typing import Annotated, Literal, Never, NotRequired, TypedDict
 
 from postgrest import (
     Bytea,
@@ -18,11 +19,12 @@ from postgrest import (
     ComputedField,
     FunctionCall,
     NullableColumn,
+    Numeric,
     Table,
     ToManyRelation,
     ToOneRelation,
 )
-from pydantic import BaseModel, JsonValue
+from pydantic import AllowInfNan, BaseModel, JsonValue
 from supabase_utils.types import JSON
 
 
@@ -138,7 +140,7 @@ class BooksRow(BaseModel):
     metadata: JsonValue | None = None
     mood: Mood | None = None
     page_counts: list[int] | None = None
-    price: float | None = None
+    price: Annotated[decimal.Decimal, AllowInfNan()] | None = None
     published_on: datetime.date | None = None
     rating: float | None = None
     tags: list[str] | None = None
@@ -160,7 +162,7 @@ class BooksInsert(TypedDict):
     metadata: NotRequired[JsonValue | None]
     mood: NotRequired[Mood | None]
     page_counts: NotRequired[list[int] | None]
-    price: NotRequired[float | None]
+    price: NotRequired[Annotated[decimal.Decimal, AllowInfNan()] | None]
     published_on: NotRequired[datetime.date | Literal["now"] | None]
     rating: NotRequired[float | None]
     tags: NotRequired[list[str] | None]
@@ -182,7 +184,7 @@ class BooksUpdate(TypedDict, total=False):
     metadata: JsonValue | None
     mood: Mood | None
     page_counts: list[int] | None
-    price: float | None
+    price: Annotated[decimal.Decimal, AllowInfNan()] | None
     published_on: datetime.date | Literal["now"] | None
     rating: float | None
     tags: list[str] | None
@@ -232,9 +234,9 @@ class BookPricesRow(BaseModel):
     Prices per book, with the standard discount precomputed
     """
 
-    discounted_price: float | None = None
+    discounted_price: Annotated[decimal.Decimal, AllowInfNan()] | None = None
     id: int
-    price: float | None = None
+    price: Annotated[decimal.Decimal, AllowInfNan()] | None = None
     title: str
 
 
@@ -244,7 +246,7 @@ class BookPricesInsert(TypedDict):
     """
 
     id: NotRequired[int]
-    price: NotRequired[float | None]
+    price: NotRequired[Annotated[decimal.Decimal, AllowInfNan()] | None]
     title: NotRequired[str]
 
 
@@ -254,7 +256,7 @@ class BookPricesUpdate(TypedDict, total=False):
     """
 
     id: int
-    price: float | None
+    price: Annotated[decimal.Decimal, AllowInfNan()] | None
     title: str
 
 
@@ -462,7 +464,7 @@ class Books(Table[BooksRow, BooksInsert, BooksUpdate]):
     metadata = NullableColumn[BooksRow, JsonValue]("metadata")
     mood = NullableColumn[BooksRow, Mood]("mood")
     page_counts = NullableColumn[BooksRow, list[int]]("page_counts")
-    price = NullableColumn[BooksRow, float]("price")
+    price = NullableColumn[BooksRow, decimal.Decimal]("price")
     published_on = NullableColumn[BooksRow, datetime.date]("published_on")
     rating = NullableColumn[BooksRow, float]("rating")
     tags = NullableColumn[BooksRow, list[str]]("tags")
@@ -527,11 +529,13 @@ class BookPrices(Table[BookPricesRow, BookPricesInsert, BookPricesUpdate]):
 
     __tablename__ = "book_prices"
     __schema__ = "public"
-    discounted_price = NullableColumn[BookPricesRow, float]("discounted_price")
+    discounted_price = NullableColumn[BookPricesRow, decimal.Decimal](
+        "discounted_price"
+    )
     id = Column[BookPricesRow, int]("id")
-    price = NullableColumn[BookPricesRow, float]("price")
+    price = NullableColumn[BookPricesRow, decimal.Decimal]("price")
     title = Column[BookPricesRow, str]("title")
-    discount = ComputedField[BookPricesRow, float]("discount")
+    discount = ComputedField[BookPricesRow, decimal.Decimal]("discount", Numeric)
     loans = ToManyRelation[BookPricesRow, LoansRow](
         "loans",
         LoansRow,
@@ -819,7 +823,7 @@ class Functions:
     def books_of_with_author_name_and_max_price(
         *,
         author_name: str,
-        max_price: float,
+        max_price: decimal.Decimal,
         read_only: bool = False,
     ) -> FunctionCall[BooksRow, list[BooksRow]]:
         """Calls the `books_of` function, which returns rows of `books` to filter by
@@ -829,7 +833,7 @@ class Functions:
         return FunctionCall.rows(
             "books_of",
             BooksRow,
-            arguments={"author_name": author_name, "max_price": max_price},
+            arguments={"author_name": author_name, "max_price": str(max_price)},
             schema="public",
             read_only=read_only,
         )
@@ -916,7 +920,7 @@ class Functions:
     def search_books(
         *,
         query: str,
-        max_price: float | None = None,
+        max_price: decimal.Decimal | None = None,
         mood: Mood | None = None,
         read_only: bool = False,
     ) -> FunctionCall[BooksRow, list[BooksRow]]:
@@ -927,7 +931,7 @@ class Functions:
         """
         arguments: dict[str, JSON] = {"query": query}
         if max_price is not None:
-            arguments["max_price"] = max_price
+            arguments["max_price"] = str(max_price)
         if mood is not None:
             arguments["mood"] = mood
         return FunctionCall.rows(

@@ -5,12 +5,13 @@ responses decode into the generated models."""
 from __future__ import annotations
 
 import datetime
+import decimal
 import json
 import uuid
 from collections.abc import Callable
 
 from httpx import Client, MockTransport, Request, Response
-from postgrest import SyncPostgrestClient
+from postgrest import Projection, SyncPostgrestClient
 from supabase_utils.http.adapters.httpx import HttpxSession
 
 from .goldens.hostile_schema import (
@@ -23,7 +24,13 @@ from .goldens.hostile_schema import (
     Geo,
     Status,
 )
-from .goldens.supabase_schema import Books, BooksRow, Functions, Mood
+from .goldens.supabase_schema import (
+    BookPrices,
+    Books,
+    BooksRow,
+    Functions,
+    Mood,
+)
 
 Query = Callable[[SyncPostgrestClient], object]
 
@@ -61,7 +68,9 @@ def test_insert_sends_aliased_columns_under_their_names() -> None:
         "victory_road": "lost",
         "n_2fa": True,
         "statuses": [Status.HAPPY, Status.SAY_HI],
-        "address": Address.model_validate({"class": "first", "geo": Geo(lat=1.5)}),
+        "address": Address.model_validate(
+            {"class": "first", "geo": Geo(lat=decimal.Decimal("1.5"))}
+        ),
     }
 
     request = send(lambda client: client.insert(Class).values(row).execute())
@@ -74,7 +83,7 @@ def test_insert_sends_aliased_columns_under_their_names() -> None:
         "victory_road": "lost",
         "2fa": True,
         "statuses": ["happy", 'say "hi"'],
-        "address": {"class": "first", "geo": {"lat": 1.5}},
+        "address": {"class": "first", "geo": {"lat": "1.5"}},
     }
 
 
@@ -120,6 +129,10 @@ def test_select_decodes_columns_into_the_row_model() -> None:
         "schema": "s",
         "статус": "very-happy",
         "statuses": ["2nd"],
+        "amounts": [1.25, "Infinity"],
+        "owner": "16384",
+        "ip": "192.168.0.1/24",
+        "search": "'dune':1",
     }
 
     request, rows = run(lambda client: client.select(Class).execute(), [record])
@@ -131,6 +144,70 @@ def test_select_decodes_columns_into_the_row_model() -> None:
     assert row.id == uuid.UUID("6f1b6c1e-1d2f-4e8b-9a43-6b3c2f0a7d11")
     assert row.статус is Status.VERY_HAPPY
     assert row.statuses == [Status.N_2ND]
+    assert row.amounts is not None
+    assert row.amounts[0] == decimal.Decimal("1.25")
+    assert row.amounts[1].is_infinite()
+    assert row.owner == 16384
+    assert row.ip == "192.168.0.1/24"
+    assert row.search == "'dune':1"
+
+
+def test_a_computed_field_decodes_through_its_type() -> None:
+    _, rows = run(
+        lambda client: client.select(Class.scores).execute(),
+        [{"scores": [2.5, "Infinity"]}],
+    )
+
+    assert rows == [([decimal.Decimal("2.5"), decimal.Decimal("Infinity")],)]
+
+
+def test_a_projection_declares_a_numeric_as_a_decimal() -> None:
+    class PriceTag(Projection[BookPrices]):
+        id: int
+        price: decimal.Decimal | None
+
+    request, rows = run(
+        lambda client: client.select(PriceTag).execute(), [{"id": 1, "price": 9.5}]
+    )
+
+    assert request.url.params["select"] == "id,price"
+    assert rows == [PriceTag(id=1, price=decimal.Decimal("9.5"))]
+
+
+def test_numeric_values_are_sent_as_their_exact_text() -> None:
+    inserted = send(
+        lambda client: client.insert(BookPrices)
+        .values({"id": 1, "price": decimal.Decimal("12.50")})
+        .execute()
+    )
+    written_nan = send(
+        lambda client: client.update(BookPrices)
+        .values({"price": decimal.Decimal("NaN")})
+        .all()
+        .execute()
+    )
+    filtered = send(
+        lambda client: client.rpc(
+            Functions.search_books(
+                query="dune", max_price=decimal.Decimal("9.90"), read_only=True
+            )
+        )
+        .where(Books.price > decimal.Decimal("0.10"))
+        .execute(),
+        [],
+    )
+    called = send(
+        lambda client: client.rpc(
+            Functions.search_books(query="dune", max_price=decimal.Decimal("9.90"))
+        ).execute(),
+        [],
+    )
+
+    assert body(inserted) == {"id": 1, "price": "12.50"}
+    assert body(written_nan) == {"price": "NaN"}
+    assert filtered.url.params["max_price"] == "9.90"
+    assert filtered.url.params["price"] == "gt.0.10"
+    assert body(called) == {"query": "dune", "max_price": "9.90"}
 
 
 def test_a_key_is_never_the_name_of_another_column() -> None:

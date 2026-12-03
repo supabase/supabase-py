@@ -1,14 +1,16 @@
 """The tables of the typed query builder tests, declared by hand the way the
 generator will declare them, over the schema of
 `infra/supabase/migrations/20240102000000_typed_api.sql`,
-`20240106000000_relations.sql` and `20240109000000_server_time.sql`."""
+`20240106000000_relations.sql`, `20240109000000_server_time.sql` and
+`20240110000000_numeric.sql`."""
 
 from __future__ import annotations
 
 from datetime import date, datetime
-from typing import Any, Literal, Never, NotRequired, TypedDict
+from decimal import Decimal
+from typing import Annotated, Any, Literal, Never, NotRequired, TypedDict
 
-from pydantic import BaseModel, JsonValue
+from pydantic import AllowInfNan, BaseModel, JsonValue
 
 from postgrest import (
     Column,
@@ -152,4 +154,30 @@ class Events(Table[EventsRow, EventsInsert, EventsUpdate]):
     id = Column[EventsRow, int]("id")
     name = Column[EventsRow, str]("name")
     happened_at = Column[EventsRow, datetime]("happened_at")
+    __primary_key__ = (id,)
+
+
+class PricesRow(BaseModel):
+    id: int
+    amount: Annotated[Decimal, AllowInfNan()]
+    ratio: Annotated[Decimal, AllowInfNan()] | None = None
+
+
+class PricesInsert(TypedDict):
+    id: NotRequired[int]
+    amount: Annotated[Decimal, AllowInfNan()]
+    ratio: NotRequired[Annotated[Decimal, AllowInfNan()] | None]
+
+
+class PricesUpdate(TypedDict, total=False):
+    id: int
+    amount: Annotated[Decimal, AllowInfNan()]
+    ratio: Annotated[Decimal, AllowInfNan()] | None
+
+
+class Prices(Table[PricesRow, PricesInsert, PricesUpdate]):
+    __tablename__ = "prices"
+    id = Column[PricesRow, int]("id")
+    amount = Column[PricesRow, Decimal]("amount")
+    ratio = NullableColumn[PricesRow, Decimal]("ratio")
     __primary_key__ = (id,)

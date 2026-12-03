@@ -16,6 +16,7 @@ from .filter import (
     Selectable,
 )
 from .function_call import FunctionCall
+from .numeric import Numeric
 from .partial_row import PartialRow
 from .range import Range, RangeBounds
 from .relation import (
@@ -92,6 +93,7 @@ __all__ = [
     "JsonPath",
     "Mutation",
     "NullableColumn",
+    "Numeric",
     "Ordering",
     "PartialRow",
     "Projection",
