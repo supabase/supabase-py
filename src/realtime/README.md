@@ -212,6 +212,10 @@ async with client.channel("db-changes", options) as channel:
   `None` for an insert. Without `REPLICA IDENTITY FULL`, or under RLS, it only
   holds the primary key.
 - `select` limits the columns sent.
+- `subscribe()` can return before the server streams the changes, so a change
+  made right after it can be missed. `wait_for_postgres_changes()` makes it wait
+  until they stream, and raise `ChannelJoinError` when the server cannot confirm
+  them in time.
 - `broadcast(replication_ready=True)` makes the server send a `SystemMessage`
   once it is ready to stream changes.
 

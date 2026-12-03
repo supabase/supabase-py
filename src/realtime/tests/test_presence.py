@@ -555,7 +555,7 @@ async def test_presence_is_enabled_by_a_listener_or_the_option(
         _listener = channel.presence_events()
     sent: list[Message] = []
 
-    async def send(message: Message) -> ReplyMessage:
+    async def send(message: Message, reply_timeout: float) -> ReplyMessage:
         sent.append(message)
         raise RuntimeError("stop")
 
@@ -691,7 +691,7 @@ async def test_a_new_subscribe_drops_an_earlier_failure_but_keeps_presence_event
     await channel.unsubscribe()
     channel._fail(RealtimeError("old"))
 
-    async def send(message: Message) -> ReplyMessage:
+    async def send(message: Message, reply_timeout: float) -> ReplyMessage:
         raise RuntimeError("stop")
 
     monkeypatch.setattr(channel.socket, "_send", send)

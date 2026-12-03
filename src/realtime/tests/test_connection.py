@@ -16,6 +16,7 @@ from yarl import URL
 
 from realtime import (
     BroadcastPersistence,
+    ChannelJoinError,
     ChannelNotJoinedError,
     ChannelStateChange,
     ChannelStates,
@@ -447,6 +448,54 @@ async def test_postgres_changes_with_a_typed_filter_and_columns(
     row = Messages.__table__.decode_partial(second.payload.record)
     assert row[Messages.id] == created_id
     assert row[Messages.title] == title
+
+
+@pytest.mark.asyncio
+async def test_postgres_changes_can_wait_for_the_server_to_stream_them(
+    socket: RealtimeClient,
+) -> None:
+    token = await access_token()
+    await socket.set_auth(token)
+    options = (
+        RealtimeChannelOptions()
+        .postgres_changes(RealtimePostgresChangesListenEvent.Insert, table="todos")
+        .wait_for_postgres_changes()
+    )
+
+    async with socket.channel("test-postgres-changes-wait", options) as channel:
+        created_todo_id = await create_todo(
+            token, {"description": "Right after subscribing", "is_completed": False}
+        )
+        async with asyncio.timeout(10):
+            insert = await anext(
+                message
+                async for message in channel.messages
+                if isinstance(message, PostgresChangesMessage)
+            )
+
+    assert insert.payload.record is not None
+    assert insert.payload.record["id"] == created_todo_id
+
+
+@pytest.mark.asyncio
+async def test_waiting_for_postgres_changes_raises_the_reason_of_the_server(
+    socket: RealtimeClient,
+) -> None:
+    await socket.set_auth(await access_token())
+    options = (
+        RealtimeChannelOptions()
+        .postgres_changes(
+            RealtimePostgresChangesListenEvent.Insert, table="does_not_exist"
+        )
+        .wait_for_postgres_changes()
+    )
+    channel = socket.channel("test-postgres-changes-wait-missing-table", options)
+
+    with pytest.raises(ChannelJoinError) as error:
+        await channel.subscribe()
+
+    assert error.value.code == "RealtimeDisabledForConfiguration"
+    assert channel.state == ChannelStates.CLOSED
 
 
 class CreateTodoResponse(BaseModel):
