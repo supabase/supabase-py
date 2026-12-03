@@ -12,4 +12,4 @@ permissions:
 
 jobs:
   validate:
-    uses: supabase/sdk/.github/workflows/validate-sdk-compliance-python.yml@aa7e3f17acba856279450434a8a49c46f59211a9 # capability-matrix/v2.5.0
+    uses: supabase/sdk/.github/workflows/validate-sdk-compliance-python.yml@94614aedc4a208c3489b5d3cec13f636540bd497 # capability-matrix/v2.6.0
