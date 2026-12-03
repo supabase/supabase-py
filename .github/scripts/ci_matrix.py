@@ -37,7 +37,7 @@ DEPENDENTS = {
     "storage": {"supabase"},
     "auth": {"supabase"},
     "postgrest": {"realtime", "supabase", "typegen"},
-    "supabase": set(),
+    "supabase": {"typegen"},
     "typegen": set(),
 }
 IGNORED_PATTERNS = [

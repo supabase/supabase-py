@@ -36,7 +36,7 @@ gets a trailing underscore.
 Add it as a development dependency. The module it writes imports from
 `supabase`, `pydantic` and the standard library only, so declare both packages
 as dependencies of the project. It requires the `supabase` release of its own
-version, so the module always matches the installed client:
+version, so a project resolves both to the same release:
 
 ```sh
 uv add --dev supabase_typegen
