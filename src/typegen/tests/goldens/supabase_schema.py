@@ -9,11 +9,12 @@ from __future__ import annotations
 import datetime
 import decimal
 import uuid
-from collections.abc import Mapping
 from enum import StrEnum
-from typing import Annotated, Literal, Never, NotRequired, TypedDict
+from typing import TYPE_CHECKING, Annotated, Literal, Never, NotRequired, TypedDict
 
-from postgrest import (
+from pydantic import AllowInfNan, BaseModel, JsonValue
+
+from supabase import (
     Bytea,
     Column,
     ComputedField,
@@ -24,8 +25,11 @@ from postgrest import (
     ToManyRelation,
     ToOneRelation,
 )
-from pydantic import AllowInfNan, BaseModel, JsonValue
-from supabase_utils.types import JSON
+
+if TYPE_CHECKING:
+    from collections.abc import Mapping
+
+    from supabase import JSON
 
 
 class InventoryCondition(StrEnum):

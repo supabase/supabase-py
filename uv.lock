@@ -2705,6 +2705,7 @@ dev = [
     { name = "python-lsp-ruff" },
     { name = "python-lsp-server" },
     { name = "ruff" },
+    { name = "supabase" },
     { name = "supabase-utils", extra = ["all"] },
 ]
 lints = [
@@ -2719,6 +2720,7 @@ tests = [
     { name = "postgrest" },
     { name = "pytest" },
     { name = "pytest-cov" },
+    { name = "supabase" },
     { name = "supabase-utils", extra = ["all"] },
 ]
 
@@ -2736,6 +2738,7 @@ dev = [
     { name = "python-lsp-ruff", specifier = ">=2.2.2,<3.0.0" },
     { name = "python-lsp-server", specifier = ">=1.12.2,<2.0.0" },
     { name = "ruff", specifier = ">=0.12.1" },
+    { name = "supabase", editable = "src/supabase" },
     { name = "supabase-utils", extras = ["all"], editable = "src/utils" },
 ]
 lints = [
@@ -2750,6 +2753,7 @@ tests = [
     { name = "postgrest", editable = "src/postgrest" },
     { name = "pytest", specifier = ">=9.0.3" },
     { name = "pytest-cov", specifier = ">=6.2.1" },
+    { name = "supabase", editable = "src/supabase" },
     { name = "supabase-utils", extras = ["all"], editable = "src/utils" },
 ]
 

@@ -1,6 +1,6 @@
 """The modules generated from the shared `GeneratorMetadata` fixture and the
 hostile fixture match the committed goldens, are formatted and lint clean,
-and import.
+and import. Imports that only annotations use go under `TYPE_CHECKING`.
 
 Run with `UPDATE_GOLDENS=1` to rewrite the goldens after an intended change
 of the output, then review their diff.
@@ -12,6 +12,7 @@ import importlib
 import json
 import os
 import re
+import runpy
 import subprocess
 import sys
 from pathlib import Path
@@ -22,7 +23,12 @@ from pydantic import BaseModel
 from supabase_typegen import __version__, generate, parse_generator_metadata
 from supabase_typegen._generator import _BASE_MODEL_ATTRIBUTES
 
-from .hostile_fixture import hostile_metadata
+from .hostile_fixture import (
+    argument,
+    builtin_reference,
+    hostile_metadata,
+    overload,
+)
 
 TESTS = Path(__file__).parent
 GOLDENS = TESTS / "goldens"
@@ -52,9 +58,26 @@ def test_generated_module_matches_the_golden(name: str) -> None:
     assert without_version(generated) == without_version(golden.read_text())
 
 
-def ruff(*arguments: str) -> subprocess.CompletedProcess[str]:
+LINT = (
+    "check",
+    "--target-version",
+    "py312",
+    "--select",
+    "E4,E7,E9,F,I,UP,B,TC",
+    "--config",
+    "lint.flake8-type-checking.strict = true",
+    "--config",
+    'lint.flake8-type-checking.runtime-evaluated-base-classes = ["pydantic.BaseModel"]',
+    "--config",
+    'lint.isort.known-first-party = ["supabase"]',
+)
+"""Ruff's default rules, isort, pyupgrade, bugbear and the type checking
+rules in strict mode, set up for a Supabase project that uses pydantic."""
+
+
+def ruff(*arguments: str, path: Path = GOLDENS) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
-        [sys.executable, "-m", "ruff", *arguments, "--isolated", str(GOLDENS)],
+        [sys.executable, "-m", "ruff", *arguments, "--isolated", str(path)],
         capture_output=True,
         text=True,
         check=False,
@@ -68,9 +91,45 @@ def test_goldens_are_formatted() -> None:
 
 
 def test_goldens_are_lint_clean() -> None:
-    result = ruff("check", "--target-version", "py312", "--select", "F,I,UP,B")
+    result = ruff(*LINT)
 
     assert result.returncode == 0, result.stdout + result.stderr
+
+
+def test_modules_only_annotations_use_are_imported_for_type_checking(
+    tmp_path: Path,
+) -> None:
+    document: dict[str, object] = {
+        **hostile_metadata(),
+        "columns": [],
+        "types": [],
+        "rpcFunctions": [
+            {
+                "schema": "public",
+                "name": "touch",
+                "overloads": [
+                    overload(
+                        304,
+                        [
+                            argument("id", builtin_reference("uuid")),
+                            argument(
+                                "at", builtin_reference("timestamptz"), default=True
+                            ),
+                        ],
+                        builtin_reference("void"),
+                    )
+                ],
+            }
+        ],
+    }
+    module = generate(parse_generator_metadata(json.dumps(document)))
+    path = tmp_path / "supabase_schema.py"
+    path.write_text(module)
+
+    assert "\nif TYPE_CHECKING:\n    import datetime\n    import uuid\n" in module
+    result = ruff(*LINT, path=path)
+    assert result.returncode == 0, result.stdout + result.stderr
+    runpy.run_path(str(path))
 
 
 @pytest.mark.parametrize("name", FIXTURES)
