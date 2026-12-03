@@ -435,7 +435,7 @@ class RealtimeChannel(Generic[Change]):
         self._closed: asyncio.Future[Message] | None = None
         self._system_error: str | None = None
         self._dropping_messages = False
-        self._postgres_changes_tables: dict[int, TableDefinition[Any, Any, Any]] = {}
+        self._tables_by_binding_id: dict[int, TableDefinition[Any, Any, Any]] = {}
         self.message_stream: asyncio.Queue[QueuedMessage] = asyncio.Queue(
             maxsize=socket.max_queued_messages
         )
@@ -689,7 +689,7 @@ class RealtimeChannel(Generic[Change]):
             raise RealtimeError(
                 "mismatch between server and client bindings for postgres changes"
             )
-        self._postgres_changes_tables = {
+        self._tables_by_binding_id = {
             server.id: table
             for server, table in zip(
                 server_bindings or (),
@@ -856,7 +856,7 @@ class RealtimeChannel(Generic[Change]):
     def _postgres_changes_table(
         self, ids: Sequence[int]
     ) -> TableDefinition[Any, Any, Any] | None:
-        tables = self._postgres_changes_tables
+        tables = self._tables_by_binding_id
         return next((tables[id] for id in ids if id in tables), None)
 
     def presence_events(self) -> AsyncIterator[PresenceEvent]:
