@@ -118,6 +118,31 @@ def test_writes_send_now_as_is() -> None:
     assert body(updated) == {"createdAt": "now"}
 
 
+def test_json_values_are_sent_as_given() -> None:
+    settings: dict[str, list[str]] = {"tags": ["a", "b"]}
+    row: ClassInsert = {"name": "Ada", "created_at": "now", "json_": settings}
+    changes: ClassUpdate = {"json_": ("a", 1)}
+
+    inserted = send(lambda client: client.insert(Class).values(row).execute())
+    updated = send(lambda client: client.update(Class).values(changes).all().execute())
+    called = send(
+        lambda client: client.rpc(
+            Functions_.merge_settings(settings=settings, layers=[settings, None])
+        ).execute()
+    )
+
+    assert body(inserted) == {
+        "name": "Ada",
+        "createdAt": "now",
+        "json": {"tags": ["a", "b"]},
+    }
+    assert body(updated) == {"json": ["a", 1]}
+    assert body(called) == {
+        "settings": {"tags": ["a", "b"]},
+        "layers": [{"tags": ["a", "b"]}, None],
+    }
+
+
 def test_select_decodes_columns_into_the_row_model() -> None:
     record = {
         "2fa": False,

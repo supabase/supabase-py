@@ -176,7 +176,7 @@ class ClassInsert(TypedDict):
     holidays: NotRequired[list[datetime.date | Literal["now"]] | None]
     id: NotRequired[uuid.UUID]
     ip: NotRequired[str | None]
-    json_: NotRequired[Annotated[JsonValue | None, Field(alias="json")]]
+    json_: NotRequired[Annotated[JSON | None, Field(alias="json")]]
     model_config_: NotRequired[Annotated[str | None, Field(alias="model_config")]]
     mystery: NotRequired[Any | None]
     name: str
@@ -213,7 +213,7 @@ class ClassUpdate(TypedDict, total=False):
     holidays: list[datetime.date | Literal["now"]] | None
     id: uuid.UUID
     ip: str | None
-    json_: Annotated[JsonValue | None, Field(alias="json")]
+    json_: Annotated[JSON | None, Field(alias="json")]
     model_config_: Annotated[str | None, Field(alias="model_config")]
     mystery: Any | None
     name: str
@@ -856,6 +856,25 @@ class Functions_:
             "locate",
             str,
             arguments={"place": place.model_dump(mode="json", by_alias=True)},
+            schema="public",
+        )
+
+    @staticmethod
+    def merge_settings(
+        *,
+        settings: JSON,
+        layers: list[JSON] | None = None,
+    ) -> FunctionCall[Never, object]:
+        """Calls the `merge_settings` function. An argument left out, or `None`, takes
+        its default.
+        """
+        arguments: dict[str, JSON] = {"settings": settings}
+        if layers is not None:
+            arguments["layers"] = layers
+        return FunctionCall.value(
+            "merge_settings",
+            object,
+            arguments=arguments,
             schema="public",
         )
 

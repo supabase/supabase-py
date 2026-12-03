@@ -19,9 +19,12 @@ For each table, view and materialized view, for example `books`:
 
 Enums become `StrEnum`s and composite types become pydantic models. A `bytea`
 column reads as `supabase.Bytea`. A `numeric` is a `decimal.Decimal`, which also
-reads and writes `NaN` and the infinities. A type that PostgREST sends as text,
-such as `tsvector` or `inet`, is a `str`. A `Functions` class has one static
-method per database function, which returns the `FunctionCall` that
+reads and writes `NaN` and the infinities. A `json` or `jsonb` value reads as
+pydantic's `JsonValue`, of `dict` and `list`, and is written and passed as
+`supabase.JSON`, of `Mapping` and `Sequence`, which takes any JSON value, such
+as a `dict[str, list[str]]` or a value read from a row. A type that PostgREST
+sends as text, such as `tsvector` or `inet`, is a `str`. A `Functions` class has
+one static method per database function, which returns the `FunctionCall` that
 `client.rpc()` runs.
 
 Objects outside the `public` schema get the schema as a prefix:
