@@ -1,6 +1,8 @@
 from collections.abc import Mapping
-from typing import Annotated, Literal
+from dataclasses import dataclass
+from typing import Annotated, Any, Literal
 
+from postgrest import PartialRow, TableDefinition
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, field_validator
 from supabase_utils.types import JSON
 
@@ -12,6 +14,7 @@ from .types import (
     RawPresenceState,
     RealtimeChannelOptionsPayload,
     RealtimePostgresChangesListenEvent,
+    TableChangesPayload,
 )
 
 
@@ -127,6 +130,42 @@ class PostgresChangesMessage(BaseModel):
             if isinstance(data, Mapping):
                 return {**data, "ids": value.get("ids", [])}
         return value
+
+
+@dataclass(frozen=True)
+class TableChangesMessage[Row]:
+    """A postgres change that matched a binding given a `Table` subclass,
+    yielded by `RealtimeChannel.messages` in place of a
+    `PostgresChangesMessage`."""
+
+    topic: str
+    payload: TableChangesPayload[Row]
+
+
+def _table_changes[Row](
+    message: PostgresChangesMessage, table: TableDefinition[Row, Any, Any]
+) -> TableChangesMessage[Row]:
+    change = message.payload
+    return TableChangesMessage(
+        topic=message.topic,
+        payload=TableChangesPayload(
+            event=change.event,
+            schema=change.schema_,
+            table=change.table,
+            commit_timestamp=change.commit_timestamp,
+            columns=change.columns,
+            record=_partial(table, change.record),
+            old_record=_partial(table, change.old_record),
+            errors=change.errors,
+            ids=change.ids,
+        ),
+    )
+
+
+def _partial[Row](
+    table: TableDefinition[Row, Any, Any], record: Mapping[str, Any] | None
+) -> PartialRow[Row] | None:
+    return None if record is None else table.decode_partial(record)
 
 
 class BroadcastMessage(BaseModel):

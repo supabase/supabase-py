@@ -1,6 +1,7 @@
 import asyncio
 from collections.abc import AsyncGenerator, Awaitable, Callable, Generator, Mapping
 from types import TracebackType
+from typing import Any, overload
 from warnings import warn
 
 import websockets
@@ -279,7 +280,7 @@ class RealtimeClient:
         self._heartbeat_listeners: set[asyncio.Queue[HeartbeatStatus]] = set()
 
         self.ref = 0
-        self.channels: dict[str, RealtimeChannel] = {}
+        self.channels: dict[str, RealtimeChannel[Any]] = {}
         self.message_refs: dict[str, asyncio.Future[Message]] = {}
 
         self.heartbeat_interval = heartbeat_interval
@@ -548,7 +549,7 @@ class RealtimeClient:
                 self._reconnect(wait_first=wait_first)
             )
 
-    def _channels_to_rejoin(self) -> list[RealtimeChannel]:
+    def _channels_to_rejoin(self) -> list[RealtimeChannel[Any]]:
         return [
             channel for channel in self.channels.values() if channel._rejoin_pending
         ]
@@ -673,9 +674,17 @@ class RealtimeClient:
                     type(exception).__name__,
                 )
 
+    @overload
+    def channel(self, topic: str, options: None = None) -> RealtimeChannel: ...
+
+    @overload
+    def channel[Change](
+        self, topic: str, options: RealtimeChannelOptions[Change]
+    ) -> RealtimeChannel[Change]: ...
+
     def channel(
-        self, topic: str, options: RealtimeChannelOptions | None = None
-    ) -> RealtimeChannel:
+        self, topic: str, options: RealtimeChannelOptions[Any] | None = None
+    ) -> RealtimeChannel[Any]:
         """
         Initialize a channel and create a two-way association with the socket.
 
@@ -703,14 +712,14 @@ class RealtimeClient:
         self.channels[topic] = chan
         return chan
 
-    def get_channels(self) -> list[RealtimeChannel]:
+    def get_channels(self) -> list[RealtimeChannel[Any]]:
         return list(self.channels.values())
 
-    def _remove_channel(self, channel: RealtimeChannel) -> None:
+    def _remove_channel(self, channel: RealtimeChannel[Any]) -> None:
         if self.channels.get(channel.topic) is channel:
             del self.channels[channel.topic]
 
-    async def remove_channel(self, channel: RealtimeChannel) -> None:
+    async def remove_channel(self, channel: RealtimeChannel[Any]) -> None:
         if self.channels.get(channel.topic) is channel:
             await channel.unsubscribe()
 
@@ -790,7 +799,7 @@ class RealtimeClient:
         self.last_token = token
 
     async def _send_token_if_changed(
-        self, channel: RealtimeChannel, joined_with: str | None
+        self, channel: RealtimeChannel[Any], joined_with: str | None
     ) -> None:
         async with self._auth_lock:
             token = self.last_token

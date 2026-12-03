@@ -1,15 +1,34 @@
 import re
+from collections.abc import AsyncIterator, Sequence
 from datetime import UTC, datetime
-from typing import Any
+from typing import Any, assert_type
 
 import pytest
 from postgrest import Column, Filter, NullableColumn, Table
-from pydantic import BaseModel
+from pydantic import BaseModel, ValidationError
+from supabase_utils.types import JSON
+from websockets.asyncio.server import Server, ServerConnection, serve
 
+from realtime import (
+    ChannelMessage,
+    PostgresChangesMessage,
+    RealtimeChannel,
+    RealtimeClient,
+    TableChangesMessage,
+    connect_once,
+)
+from realtime._serializer import decode, encode
 from realtime.channel import RealtimeChannelOptions
-from realtime.types import PostgresChangesBinding, RealtimePostgresChangesListenEvent
+from realtime.message import Message
+from realtime.types import (
+    ChannelEvents,
+    PostgresChangesBinding,
+    RealtimePostgresChangesListenEvent,
+)
 
 INSERT = RealtimePostgresChangesListenEvent.Insert
+DELETE = RealtimePostgresChangesListenEvent.Delete
+HOST = "127.0.0.1"
 
 
 class BooksRow(BaseModel):
@@ -239,3 +258,274 @@ class TestSelect:
         )
 
         assert options.postgres_changes_bindings[0].select == ("title",)
+
+
+class AuthorsRow(BaseModel):
+    id: int
+    name: str
+
+
+class Authors(Table[AuthorsRow]):
+    __tablename__ = "authors"
+    id = Column[AuthorsRow, int]("id")
+    name = Column[AuthorsRow, str]("name")
+    __primary_key__ = (id,)
+
+
+BOOK: dict[str, JSON] = {
+    "id": 1,
+    "title": "Dune",
+    "subtitle": None,
+    "pages": 412,
+    "is_done": False,
+    "tags": ["sf"],
+    "published_at": "1965-08-01T00:00:00+00:00",
+}
+
+
+async def get_token() -> str:
+    return "my-publishable-key"
+
+
+def change(
+    ids: list[int],
+    event: str = "INSERT",
+    record: JSON = None,
+    old_record: JSON = None,
+    table: str = "books",
+) -> dict[str, JSON]:
+    return {
+        "ids": list[JSON](ids),
+        "data": {
+            "schema": "library",
+            "table": table,
+            "commit_timestamp": "2026-12-03T12:30:00Z",
+            "type": event,
+            "errors": None,
+            "columns": [{"name": "id", "type": "int8"}],
+            "record": record,
+            "old_record": old_record,
+        },
+    }
+
+
+class ChangesServer:
+    """Replies to the join with an id for each binding, in the order of
+    `ids`, then sends `changes`."""
+
+    def __init__(self, ids: Sequence[int], changes: Sequence[JSON]) -> None:
+        self.ids = ids
+        self.changes = changes
+        self.ws_server: Server | None = None
+        self.url = ""
+
+    async def __aenter__(self) -> "ChangesServer":
+        self.ws_server = await serve(self.handler, HOST, 0)
+        port = next(iter(self.ws_server.sockets)).getsockname()[1]
+        self.url = f"http://{HOST}:{port}"
+        await self.ws_server.start_serving()
+        return self
+
+    async def __aexit__(self, *exc: object) -> None:
+        assert self.ws_server is not None
+        self.ws_server.close()
+        await self.ws_server.wait_closed()
+
+    async def handler(self, connection: ServerConnection) -> None:
+        async for frame in connection:
+            message = decode(frame)
+            if message.ref is None:
+                continue
+            joined = message.event == ChannelEvents.join
+            response: dict[str, JSON] = {}
+            if joined:
+                response = {"postgres_changes": self.bindings(message)}
+            await connection.send(
+                encode(
+                    Message(
+                        event=ChannelEvents.reply,
+                        topic=message.topic,
+                        ref=message.ref,
+                        payload={"status": "ok", "response": response},
+                    )
+                )
+            )
+            if joined:
+                for payload in self.changes:
+                    await connection.send(self.change(message.topic, payload))
+
+    def bindings(self, join: Message) -> list[JSON]:
+        config = join.payload["config"]
+        assert isinstance(config, dict)
+        sent = config["postgres_changes"]
+        assert isinstance(sent, list)
+        bindings: list[JSON] = []
+        for id, binding in zip(self.ids, sent, strict=True):
+            assert isinstance(binding, dict)
+            bindings.append({"id": id, **binding})
+        return bindings
+
+    def change(self, topic: str, payload: JSON) -> str | bytes:
+        assert isinstance(payload, dict)
+        return encode(
+            Message(event=ChannelEvents.postgres_changes, topic=topic, payload=payload)
+        )
+
+
+async def received[Change](
+    options: RealtimeChannelOptions[Change],
+    ids: Sequence[int],
+    changes: Sequence[JSON],
+) -> list[ChannelMessage | Change]:
+    async with (
+        ChangesServer(ids, changes) as server,
+        connect_once(server.url, get_token) as client,
+        client.channel("room", options) as channel,
+    ):
+        messages: AsyncIterator[ChannelMessage | Change] = channel.messages
+        return [await anext(messages) for _ in changes]
+
+
+class TestTypes:
+    def test_each_typed_binding_adds_its_message_type(self) -> None:
+        options = (
+            RealtimeChannelOptions()
+            .postgres_changes(INSERT, Books)
+            .postgres_changes(INSERT, "notes")
+            .postgres_changes(DELETE, Authors)
+            .private(True)
+        )
+
+        assert_type(
+            options,
+            RealtimeChannelOptions[
+                TableChangesMessage[BooksRow] | TableChangesMessage[AuthorsRow]
+            ],
+        )
+
+    async def test_the_channel_carries_the_message_types_of_its_options(
+        self,
+    ) -> None:
+        options = RealtimeChannelOptions().postgres_changes(INSERT, Books)
+        client = RealtimeClient("http://127.0.0.1:1", get_token)
+
+        channel = client.channel("typed", options)
+        plain = client.channel("plain")
+
+        assert_type(channel, RealtimeChannel[TableChangesMessage[BooksRow]])
+        assert_type(plain, RealtimeChannel)
+
+    def test_a_typed_binding_makes_the_options_differ_from_a_named_one(
+        self,
+    ) -> None:
+        typed = RealtimeChannelOptions().postgres_changes(INSERT, Books)
+        named = RealtimeChannelOptions().postgres_changes(
+            INSERT, "books", schema="library"
+        )
+
+        assert typed.postgres_changes_bindings == named.postgres_changes_bindings
+        assert typed != named
+
+
+class TestMessages:
+    async def test_a_change_of_a_typed_binding_reads_typed_columns(self) -> None:
+        options = RealtimeChannelOptions().postgres_changes(INSERT, Books)
+
+        (message,) = await received(options, [11], [change([11], record=BOOK)])
+
+        assert isinstance(message, TableChangesMessage)
+        assert_type(message, TableChangesMessage[BooksRow])
+        change_ = message.payload
+        assert (change_.event, change_.schema, change_.table) == (
+            INSERT,
+            "library",
+            "books",
+        )
+        assert change_.old_record is None
+        assert change_.record is not None
+        assert change_.record[Books.published_at] == datetime(1965, 8, 1, tzinfo=UTC)
+        assert change_.record.to_row() == BooksRow.model_validate(BOOK)
+
+    async def test_a_delete_reads_the_primary_key_of_the_old_record(self) -> None:
+        options = RealtimeChannelOptions().postgres_changes(DELETE, Books)
+
+        (message,) = await received(
+            options, [11], [change([11], "DELETE", old_record={"id": 1})]
+        )
+
+        assert isinstance(message, TableChangesMessage)
+        assert message.payload.record is None
+        assert message.payload.old_record is not None
+        assert message.payload.old_record[Books.id] == 1
+        with pytest.raises(KeyError):
+            message.payload.old_record[Books.title]
+
+    async def test_a_record_with_a_column_list_reads_its_columns(self) -> None:
+        options = RealtimeChannelOptions().postgres_changes(
+            INSERT, Books, select=[Books.title]
+        )
+
+        (message,) = await received(
+            options, [11], [change([11], record={"id": 1, "title": "Dune"})]
+        )
+
+        assert isinstance(message, TableChangesMessage)
+        record = message.payload.record
+        assert record is not None
+        assert record[Books.title] == "Dune"
+        with pytest.raises(ValidationError):
+            record.to_row()
+
+    async def test_a_change_of_a_named_binding_stays_untyped(self) -> None:
+        options = (
+            RealtimeChannelOptions()
+            .postgres_changes(INSERT, Books)
+            .postgres_changes(INSERT, "authors")
+        )
+        author = {"id": 2, "name": "Frank Herbert"}
+
+        typed, named = await received(
+            options,
+            [11, 22],
+            [change([11], record=BOOK), change([22], record=author, table="authors")],
+        )
+
+        assert isinstance(typed, TableChangesMessage)
+        assert isinstance(named, PostgresChangesMessage)
+        assert named.payload.record == author
+
+    async def test_a_change_of_both_bindings_is_typed(self) -> None:
+        options = (
+            RealtimeChannelOptions()
+            .postgres_changes(RealtimePostgresChangesListenEvent.All)
+            .postgres_changes(INSERT, Books)
+        )
+
+        (message,) = await received(options, [11, 22], [change([11, 22], record=BOOK)])
+
+        assert isinstance(message, TableChangesMessage)
+
+    async def test_a_change_of_an_unknown_binding_stays_untyped(self) -> None:
+        options = RealtimeChannelOptions().postgres_changes(INSERT, Books)
+
+        (message,) = await received(options, [11], [change([99], record=BOOK)])
+
+        assert isinstance(message, PostgresChangesMessage)
+
+    async def test_a_binding_given_directly_keeps_the_typed_one_in_place(
+        self,
+    ) -> None:
+        named = PostgresChangesBinding(event=INSERT, table="authors")
+        options = RealtimeChannelOptions(
+            postgres_changes_bindings=[named]
+        ).postgres_changes(INSERT, Books)
+        author = {"id": 2, "name": "Frank Herbert"}
+
+        first, second = await received(
+            options,
+            [11, 22],
+            [change([11], record=author, table="authors"), change([22], record=BOOK)],
+        )
+
+        assert isinstance(first, PostgresChangesMessage)
+        assert isinstance(second, TableChangesMessage)

@@ -2223,6 +2223,7 @@ dependencies = [
     { name = "postgrest" },
     { name = "pydantic" },
     { name = "supabase-utils" },
+    { name = "typing-extensions" },
     { name = "websockets" },
     { name = "yarl" },
 ]
@@ -2262,6 +2263,7 @@ requires-dist = [
     { name = "postgrest", editable = "src/postgrest" },
     { name = "pydantic", specifier = ">=2.11.7,<3.0.0" },
     { name = "supabase-utils", editable = "src/utils" },
+    { name = "typing-extensions", specifier = ">=4.12.0" },
     { name = "websockets", specifier = ">=14,<18" },
     { name = "yarl", specifier = ">=1.22.0" },
 ]

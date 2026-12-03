@@ -26,6 +26,7 @@ dependencies = [
   "supabase_utils==3.0.0-a1", # x-release-please-version
   "websockets >=14,<18",
   "pydantic (>=2.11.7,<3.0.0)",
+  "typing-extensions>=4.12.0",
   "yarl>=1.22.0",
 ]
 

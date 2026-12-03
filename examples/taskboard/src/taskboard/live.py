@@ -7,9 +7,9 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from realtime import (
-    PostgresChangesMessage,
     RealtimeChannelOptions,
     RealtimePostgresChangesListenEvent,
+    TableChangesMessage,
 )
 
 from .supabase_schema import Tasks, TasksRow
@@ -17,7 +17,7 @@ from .supabase_schema import Tasks, TasksRow
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator, AsyncIterator
 
-    from realtime.channel import ChannelMessage
+    from realtime import ChannelMessage
     from supabase import AsyncClient
 
 
@@ -68,15 +68,14 @@ async def task_changes(
 
 
 async def _decoded(
-    messages: AsyncIterator[ChannelMessage],
+    messages: AsyncIterator[ChannelMessage | TableChangesMessage[TasksRow]],
 ) -> AsyncGenerator[TaskChange]:
     async for message in messages:
-        if not isinstance(message, PostgresChangesMessage):
+        if not isinstance(message, TableChangesMessage):
             continue
         change = message.payload
-        if change.record:
-            task = Tasks.__table__.decode_row(change.record)
+        if change.record is not None:
+            task = change.record.to_row()
             yield TaskChange(change.event, task, task.id)
-        elif change.old_record:
-            old = Tasks.__table__.decode_partial(change.old_record)
-            yield TaskChange(change.event, None, old[Tasks.id])
+        elif change.old_record is not None:
+            yield TaskChange(change.event, None, change.old_record[Tasks.id])

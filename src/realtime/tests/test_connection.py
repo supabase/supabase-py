@@ -24,6 +24,7 @@ from realtime import (
     RealtimeClient,
     RealtimeError,
     RealtimePostgresChangesListenEvent,
+    TableChangesMessage,
 )
 from realtime._serializer import decode
 from realtime.channel import RealtimeChannelOptions
@@ -439,15 +440,14 @@ async def test_postgres_changes_with_a_typed_filter_and_columns(
             first = await message_stream.__anext__()
             second = await message_stream.__anext__()
 
-    assert isinstance(first, PostgresChangesMessage)
-    assert isinstance(second, PostgresChangesMessage)
+    assert isinstance(first, TableChangesMessage)
+    assert isinstance(second, TableChangesMessage)
     assert first.payload.record is not None
-    assert first.payload.record.keys() == {"id", "title"}
-    assert first.payload.record["id"] == first_id
+    assert first.payload.record.to_dict().keys() == {"id", "title"}
+    assert first.payload.record[Messages.id] == first_id
     assert second.payload.record is not None
-    row = Messages.__table__.decode_partial(second.payload.record)
-    assert row[Messages.id] == created_id
-    assert row[Messages.title] == title
+    assert second.payload.record[Messages.id] == created_id
+    assert second.payload.record[Messages.title] == title
 
 
 @pytest.mark.asyncio
