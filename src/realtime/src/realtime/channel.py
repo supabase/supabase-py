@@ -103,18 +103,13 @@ class RealtimeChannelOptions(Generic[Change]):
     postgres_changes_bindings: Sequence[PostgresChangesBinding] = ()
     postgres_changes_wait: bool = False
     postgres_changes_wait_timeout: float | None = None
-    _postgres_changes_tables: tuple[TableDefinition[Any, Any, Any] | None, ...] = field(
-        default=(), repr=False
-    )
+    _postgres_changes_tables: tuple[
+        tuple[PostgresChangesBinding, TableDefinition[Any, Any, Any]], ...
+    ] = field(default=(), repr=False)
 
     def __post_init__(self) -> None:
-        bindings = tuple(self.postgres_changes_bindings)
-        tables = self._postgres_changes_tables[: len(bindings)]
-        object.__setattr__(self, "postgres_changes_bindings", bindings)
         object.__setattr__(
-            self,
-            "_postgres_changes_tables",
-            (*tables, *(None,) * (len(bindings) - len(tables))),
+            self, "postgres_changes_bindings", tuple(self.postgres_changes_bindings)
         )
 
     def broadcast(
@@ -275,10 +270,13 @@ class RealtimeChannelOptions(Generic[Change]):
             select=names,
             id=id,
         )
+        tables = self._postgres_changes_tables
+        if definition is not None:
+            tables = (*tables, (binding, definition))
         return replace(
             self,
             postgres_changes_bindings=(*self.postgres_changes_bindings, binding),
-            _postgres_changes_tables=(*self._postgres_changes_tables, definition),
+            _postgres_changes_tables=tables,
         )
 
     def wait_for_postgres_changes(self, timeout: float | None = None) -> Self:
@@ -689,15 +687,7 @@ class RealtimeChannel(Generic[Change]):
             raise RealtimeError(
                 "mismatch between server and client bindings for postgres changes"
             )
-        self._tables_by_binding_id = {
-            server.id: table
-            for server, table in zip(
-                server_bindings or (),
-                self.options._postgres_changes_tables,
-                strict=False,
-            )
-            if table is not None
-        }
+        self._map_binding_ids(server_bindings or ())
         if self.state == ChannelStates.JOINING:
             self.state = ChannelStates.JOINED
         try:
@@ -744,6 +734,16 @@ class RealtimeChannel(Generic[Change]):
         self._fail_pending_pushes()
         self._emit_presence(self.presence._on_unsubscribe())
         self._fail(error)
+
+    def _map_binding_ids(self, server_bindings: Sequence[PostgresRowChange]) -> None:
+        tables = dict(self.options._postgres_changes_tables)
+        self._tables_by_binding_id = {
+            server.id: tables[client]
+            for client, server in zip(
+                self.options.postgres_changes_bindings, server_bindings, strict=False
+            )
+            if client in tables
+        }
 
     def _postgres_changes_match(
         self, server_bindings: Sequence[PostgresRowChange] | None

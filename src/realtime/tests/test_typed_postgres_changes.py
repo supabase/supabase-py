@@ -1,5 +1,7 @@
+import asyncio
 import re
 from collections.abc import AsyncIterator, Sequence
+from dataclasses import replace
 from datetime import UTC, datetime
 from typing import Any, assert_type
 
@@ -7,7 +9,6 @@ import pytest
 from postgrest import Column, Filter, NullableColumn, Table
 from pydantic import BaseModel, ValidationError
 from supabase_utils.types import JSON
-from websockets.asyncio.server import Server, ServerConnection, serve
 
 from realtime import (
     ChannelMessage,
@@ -15,6 +16,7 @@ from realtime import (
     RealtimeChannel,
     RealtimeClient,
     TableChangesMessage,
+    WebSocketConnection,
     connect_once,
 )
 from realtime._serializer import decode, encode
@@ -28,7 +30,7 @@ from realtime.types import (
 
 INSERT = RealtimePostgresChangesListenEvent.Insert
 DELETE = RealtimePostgresChangesListenEvent.Delete
-HOST = "127.0.0.1"
+URL = "wss://example.supabase.co/realtime/v1"
 
 
 class BooksRow(BaseModel):
@@ -283,10 +285,6 @@ BOOK: dict[str, JSON] = {
 }
 
 
-async def get_token() -> str:
-    return "my-publishable-key"
-
-
 def change(
     ids: list[int],
     event: str = "INSERT",
@@ -309,50 +307,43 @@ def change(
     }
 
 
-class ChangesServer:
+class ChangesConnection:
     """Replies to the join with an id for each binding, in the order of
-    `ids`, then sends `changes`."""
+    `ids`, and sends `changes` along with the reply, so the client reads
+    them in one go."""
 
     def __init__(self, ids: Sequence[int], changes: Sequence[JSON]) -> None:
         self.ids = ids
         self.changes = changes
-        self.ws_server: Server | None = None
-        self.url = ""
+        self.frames: asyncio.Queue[str | bytes | None] = asyncio.Queue()
 
-    async def __aenter__(self) -> "ChangesServer":
-        self.ws_server = await serve(self.handler, HOST, 0)
-        port = next(iter(self.ws_server.sockets)).getsockname()[1]
-        self.url = f"http://{HOST}:{port}"
-        await self.ws_server.start_serving()
-        return self
+    async def send(self, frame: str | bytes, /) -> None:
+        message = decode(frame)
+        if message.ref is None or message.event == ChannelEvents.access_token:
+            return
+        joined = message.event == ChannelEvents.join
+        response: dict[str, JSON] = {}
+        if joined:
+            response = {"postgres_changes": self.bindings(message)}
+        reply = Message(
+            event=ChannelEvents.reply,
+            topic=message.topic,
+            ref=message.ref,
+            payload={"status": "ok", "response": response},
+        )
+        self.frames.put_nowait(encode(reply))
+        if joined:
+            for payload in self.changes:
+                self.frames.put_nowait(self.change(message.topic, payload))
 
-    async def __aexit__(self, *exc: object) -> None:
-        assert self.ws_server is not None
-        self.ws_server.close()
-        await self.ws_server.wait_closed()
+    async def recv(self) -> str | bytes:
+        frame = await self.frames.get()
+        if frame is None:
+            raise ConnectionError("the connection is closed")
+        return frame
 
-    async def handler(self, connection: ServerConnection) -> None:
-        async for frame in connection:
-            message = decode(frame)
-            if message.ref is None:
-                continue
-            joined = message.event == ChannelEvents.join
-            response: dict[str, JSON] = {}
-            if joined:
-                response = {"postgres_changes": self.bindings(message)}
-            await connection.send(
-                encode(
-                    Message(
-                        event=ChannelEvents.reply,
-                        topic=message.topic,
-                        ref=message.ref,
-                        payload={"status": "ok", "response": response},
-                    )
-                )
-            )
-            if joined:
-                for payload in self.changes:
-                    await connection.send(self.change(message.topic, payload))
+    async def close(self) -> None:
+        self.frames.put_nowait(None)
 
     def bindings(self, join: Message) -> list[JSON]:
         config = join.payload["config"]
@@ -371,15 +362,18 @@ class ChangesServer:
             Message(event=ChannelEvents.postgres_changes, topic=topic, payload=payload)
         )
 
+    async def __call__(self, url: str) -> WebSocketConnection:
+        return self
+
 
 async def received[Change](
     options: RealtimeChannelOptions[Change],
     ids: Sequence[int],
     changes: Sequence[JSON],
 ) -> list[ChannelMessage | Change]:
+    transport = ChangesConnection(ids, changes)
     async with (
-        ChangesServer(ids, changes) as server,
-        connect_once(server.url, get_token) as client,
+        connect_once(URL, transport=transport) as client,
         client.channel("room", options) as channel,
     ):
         messages: AsyncIterator[ChannelMessage | Change] = channel.messages
@@ -407,7 +401,7 @@ class TestTypes:
         self,
     ) -> None:
         options = RealtimeChannelOptions().postgres_changes(INSERT, Books)
-        client = RealtimeClient("http://127.0.0.1:1", get_token)
+        client = RealtimeClient(URL)
 
         channel = client.channel("typed", options)
         plain = client.channel("plain")
@@ -529,3 +523,36 @@ class TestMessages:
 
         assert isinstance(first, PostgresChangesMessage)
         assert isinstance(second, TableChangesMessage)
+
+    async def test_dropping_a_typed_binding_drops_its_table(self) -> None:
+        typed = (
+            RealtimeChannelOptions()
+            .postgres_changes(INSERT, Authors)
+            .postgres_changes(INSERT, "books", schema="library")
+        )
+        options = replace(
+            typed, postgres_changes_bindings=typed.postgres_changes_bindings[1:]
+        )
+
+        (message,) = await received(options, [11], [change([11], record=BOOK)])
+
+        assert isinstance(message, PostgresChangesMessage)
+
+    async def test_a_change_read_while_joining_is_typed(self) -> None:
+        options = RealtimeChannelOptions().postgres_changes(INSERT, Books)
+
+        transport = ChangesConnection([11], [change([11], record=BOOK)])
+
+        async with connect_once(URL, transport=transport) as client:
+            channel = client.channel("room", options)
+            reader = asyncio.create_task(first(channel.messages))
+            await asyncio.sleep(0)
+            await channel.subscribe()
+            message = await reader
+            await channel.unsubscribe()
+
+        assert isinstance(message, TableChangesMessage)
+
+
+async def first[T](messages: AsyncIterator[T]) -> T:
+    return await anext(messages)
