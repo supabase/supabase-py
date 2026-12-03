@@ -1,9 +1,13 @@
 import re
-from collections.abc import AsyncGenerator, AsyncIterator
+from collections import UserDict, UserList, UserString
+from collections.abc import AsyncGenerator, AsyncIterator, Mapping, Sequence
 from contextlib import asynccontextmanager
-from types import TracebackType
+from datetime import UTC, date, datetime
+from types import MappingProxyType, TracebackType
+from uuid import UUID
 
 import pytest
+from pydantic import BaseModel, Field
 from supabase_utils.http.headers import Headers
 from supabase_utils.http.io import AsyncHttpIO
 
@@ -115,6 +119,7 @@ async def test_invoke_success_json() -> None:
     client = client_returning(content=b'{"message": "success"}', status=200)
     response = await client.invoke("test-function", body={"test": "data"})
     assert response.content == b'{"message": "success"}'
+    assert response.json() == {"message": "success"}
     assert response.request.headers["Content-Type"] == "application/json"
 
 
@@ -194,6 +199,102 @@ async def test_invoke_with_json_body() -> None:
     client = client_returning(content=b'{"message": "success"}', status=200)
     response = await client.invoke("test-function", body={"key": "value"})
     assert response.request.headers["Content-Type"] == "application/json"
+
+
+class Task(BaseModel):
+    title: str
+    due_on: date | None
+
+
+async def test_invoke_sends_dates_and_uuids_as_strings() -> None:
+    client = client_returning(content=b"{}", status=200)
+    response = await client.invoke(
+        "test-function",
+        body={
+            "id": UUID("6f1c2a4e-8d3b-4c5a-9e7f-0a1b2c3d4e5f"),
+            "due_on": date(2026, 12, 3),
+            "at": datetime(2026, 12, 3, 12, 30, tzinfo=UTC),
+        },
+    )
+    assert response.request.headers["Content-Type"] == "application/json"
+    assert response.request.content == (
+        b'{"id":"6f1c2a4e-8d3b-4c5a-9e7f-0a1b2c3d4e5f","due_on":"2026-12-03",'
+        b'"at":"2026-12-03T12:30:00Z"}'
+    )
+
+
+@pytest.mark.parametrize(
+    ("body", "content"),
+    [
+        (
+            Task(title="Ship", due_on=date(2026, 12, 3)),
+            b'{"title":"Ship","due_on":"2026-12-03"}',
+        ),
+        (
+            [Task(title="Ship", due_on=None)],
+            b'[{"title":"Ship","due_on":null}]',
+        ),
+    ],
+    ids=["model", "list-of-models"],
+)
+async def test_invoke_sends_models_as_json(
+    body: Task | list[Task], content: bytes
+) -> None:
+    client = client_returning(content=b"{}", status=200)
+    response = await client.invoke("test-function", body=body)
+    assert response.request.headers["Content-Type"] == "application/json"
+    assert response.request.content == content
+
+
+@pytest.mark.parametrize(
+    ("body", "content"),
+    [
+        (UserDict({"due_on": date(2026, 12, 3)}), b'{"due_on":"2026-12-03"}'),
+        (MappingProxyType({"n": range(2)}), b'{"n":[0,1]}'),
+        (UserList([UserString("Ship"), memoryview(b"x")]), b'["Ship","x"]'),
+    ],
+    ids=["user-dict", "mapping-proxy", "user-list"],
+)
+async def test_invoke_sends_any_mapping_or_sequence_as_json(
+    body: Mapping[str, object] | Sequence[object], content: bytes
+) -> None:
+    client = client_returning(content=b"{}", status=200)
+    response = await client.invoke("test-function", body=body)
+    assert response.request.headers["Content-Type"] == "application/json"
+    assert response.request.content == content
+
+
+class Note(BaseModel):
+    text: str = Field(alias="body")
+
+
+async def test_invoke_sends_a_model_by_field_name_as_model_dump_json_does() -> None:
+    client = client_returning(content=b"{}", status=200)
+    note = Note.model_validate({"body": "Hi"})
+    response = await client.invoke("test-function", body=note)
+    assert response.request.content == note.model_dump_json().encode()
+    assert response.request.content == b'{"text":"Hi"}'
+
+
+async def test_invoke_with_a_value_that_is_not_json_raises() -> None:
+    client = client_returning(content=b"{}", status=200)
+    with pytest.raises(TypeError, match="does not serialize to JSON"):
+        await client.invoke("test-function", body={"value": object()})
+
+
+async def test_invoke_with_a_circular_body_raises() -> None:
+    client = client_returning(content=b"{}", status=200)
+    body: dict[str, object] = {}
+    body["self"] = body
+    with pytest.raises(TypeError, match="does not serialize to JSON"):
+        await client.invoke("test-function", body=body)
+
+
+async def test_invoke_with_memoryview_body_sends_bytes() -> None:
+    client = client_returning(content=b"{}", status=200)
+    response = await client.invoke("test-function", body=memoryview(b"\x00binary"))
+    assert response.request.headers["Content-Type"] == "application/octet-stream"
+    assert response.request.content == b"\x00binary"
 
 
 async def test_invoke_does_not_leak_per_call_headers() -> None:

@@ -1,4 +1,5 @@
-from collections.abc import AsyncGenerator, Generator, Mapping
+from collections import UserString
+from collections.abc import AsyncGenerator, Generator, Mapping, Sequence
 from contextlib import (
     AbstractAsyncContextManager,
     AbstractContextManager,
@@ -8,6 +9,8 @@ from contextlib import (
 from typing import Any, Literal, cast, overload
 from urllib.parse import parse_qsl
 
+from pydantic import BaseModel, TypeAdapter
+from pydantic_core import PydanticSerializationError
 from supabase_utils.http.headers import Headers
 from supabase_utils.http.io import (
     AsyncHttpIO,
@@ -22,22 +25,23 @@ from supabase_utils.http.request import (
     BytesRequest,
     EmptyRequest,
     HTTPRequestMethod,
-    JSONRequest,
     Response,
     TextRequest,
     ToRequest,
 )
 from supabase_utils.http.retry import RetryPolicy
-from supabase_utils.types import JSON
 from yarl import URL
 
 from .errors import _is_relay_error, _on_error_response
 from .stream import AsyncFunctionResponseStream, FunctionResponseStream
 from .utils import (
     FunctionRegion,
+    InvokeBody,
     is_valid_string_argument,
 )
 from .version import __version__
+
+_ANY: TypeAdapter[Any] = TypeAdapter(Any)
 
 
 class FunctionsClient[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
@@ -67,7 +71,7 @@ class FunctionsClient[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
     def _invoke_options_to_request(
         self,
         function_name: str,
-        body: bytes | bytearray | str | dict[str, JSON] | list[JSON] | None,
+        body: InvokeBody | None,
         region: FunctionRegion | str | None,
         headers: dict[str, str] | None,
         method: HTTPRequestMethod,
@@ -112,7 +116,7 @@ class FunctionsClient[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
                 timeout=request_timeout,
                 retry=retry,
             )
-        if isinstance(body, (bytes, bytearray)):
+        if isinstance(body, (bytes, bytearray, memoryview)):
             return BytesRequest(
                 body=bytes(body),
                 method=method,
@@ -122,9 +126,11 @@ class FunctionsClient[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
                 timeout=request_timeout,
                 retry=retry,
             )
-        if isinstance(body, (dict, list)):
-            return JSONRequest(
-                body=body,
+        if isinstance(body, (Mapping, Sequence, BaseModel)):
+            if "content-type" not in new_headers:
+                new_headers = new_headers.set("Content-Type", "application/json")
+            return BytesRequest(
+                body=_json(body),
                 method=method,
                 path=path,
                 headers=new_headers,
@@ -133,14 +139,15 @@ class FunctionsClient[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
                 retry=retry,
             )
         raise TypeError(
-            f"body must be str, bytes, dict, list or None, not {type(body).__name__}"
+            "body must be str, bytes, a mapping, a sequence, a pydantic model or "
+            f"None, not {type(body).__name__}"
         )
 
     @handle_http_io
     def invoke(
         self,
         function_name: str,
-        body: bytes | bytearray | str | dict[str, JSON] | list[JSON] | None = None,
+        body: InvokeBody | None = None,
         region: FunctionRegion | str | None = None,
         headers: dict[str, str] | None = None,
         method: HTTPRequestMethod = "POST",
@@ -153,8 +160,10 @@ class FunctionsClient[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
             function_name: the name of the function to invoke. It may carry a
                 query string, as in `hello?name=bob`, whose parameters are sent
                 with the request. A `#fragment` is dropped.
-            body: the request body. A str is sent as text, bytes as binary data,
-                and a dict or list as JSON.
+            body: the request body. A str is sent as text and bytes as binary
+                data. A mapping, a sequence or a pydantic model is sent as JSON,
+                serialized as `model_dump_json()` serializes a model, so a
+                `date`, `datetime` or `UUID` in it is sent as its string.
             region: the region to invoke the function in, a FunctionRegion or
                 any region name as a string
             headers: extra headers to send with the request
@@ -176,7 +185,9 @@ class FunctionsClient[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
             FunctionsRelayError: If the relay in front of the function answers
                 with an error.
             ValueError: If `function_name` is not a valid name.
-            TypeError: If `body` is of another type.
+            TypeError: If `body` is of another type, or does not serialize to
+                JSON, as when it holds an object pydantic cannot serialize or
+                a circular reference.
         """
         response = yield self._invoke_options_to_request(
             function_name, body, region, headers, method, request_timeout, retry
@@ -189,7 +200,7 @@ class FunctionsClient[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
     def invoke_stream(
         self: "FunctionsClient[SyncHttpIO]",
         function_name: str,
-        body: bytes | bytearray | str | dict[str, JSON] | list[JSON] | None = None,
+        body: InvokeBody | None = None,
         region: FunctionRegion | str | None = None,
         headers: dict[str, str] | None = None,
         method: HTTPRequestMethod = "POST",
@@ -201,7 +212,7 @@ class FunctionsClient[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
     def invoke_stream(
         self: "FunctionsClient[AsyncHttpIO]",
         function_name: str,
-        body: bytes | bytearray | str | dict[str, JSON] | list[JSON] | None = None,
+        body: InvokeBody | None = None,
         region: FunctionRegion | str | None = None,
         headers: dict[str, str] | None = None,
         method: HTTPRequestMethod = "POST",
@@ -212,7 +223,7 @@ class FunctionsClient[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
     def invoke_stream(
         self: "FunctionsClient[Any]",
         function_name: str,
-        body: bytes | bytearray | str | dict[str, JSON] | list[JSON] | None = None,
+        body: InvokeBody | None = None,
         region: FunctionRegion | str | None = None,
         headers: dict[str, str] | None = None,
         method: HTTPRequestMethod = "POST",
@@ -255,6 +266,31 @@ class FunctionsClient[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
         return _sync_invoke_stream(
             self.executor, self.base_url, self.default_headers, request
         )
+
+
+def _json(body: object) -> bytes:
+    try:
+        return _ANY.dump_json(body, fallback=_as_known_type)
+    except PydanticSerializationError as error:
+        raise TypeError(f"body does not serialize to JSON: {error}") from error
+
+
+def _as_known_type(value: object) -> object:
+    """`value`, which pydantic cannot serialize, as a type it can: a
+    `memoryview` as bytes, a `UserString` as a str, another mapping, such as
+    a `UserDict`, as a dict and another sequence, such as a `range`, as a
+    list."""
+    match value:
+        case memoryview():
+            return value.tobytes()
+        case UserString():
+            return str(value)
+        case Mapping():
+            return dict(value)
+        case Sequence():
+            return list(value)
+        case _:
+            raise TypeError(f"Unable to serialize unknown type: {type(value)}")
 
 
 @contextmanager

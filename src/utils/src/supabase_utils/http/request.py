@@ -1,3 +1,4 @@
+import json
 import math
 import os
 from collections.abc import AsyncIterator, Iterator
@@ -54,6 +55,18 @@ class Response:
     @property
     def is_error(self) -> bool:
         return 400 <= self.status <= 599
+
+    def json(self) -> JSON:
+        """Decodes the body as JSON.
+
+        Returns:
+            The value the body holds.
+
+        Raises:
+            json.JSONDecodeError: If the body is not valid JSON.
+        """
+        value: JSON = json.loads(self.content)
+        return value
 
 
 @dataclass
