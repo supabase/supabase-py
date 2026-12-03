@@ -266,7 +266,7 @@ jobs:
         run: zstd -d --stdout /tmp/docker-images/images.tar.zst | docker image load
 
       - name: Install dependencies
-        run: uv sync --package taskboard
+        run: uv sync --locked --package taskboard
 
       - name: Start the local stack
         run: make start

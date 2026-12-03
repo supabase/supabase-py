@@ -41,5 +41,5 @@ on <http://127.0.0.1:58323>.
    type checker then points at the code the change breaks.
 
 `make check-types` fails when the committed types differ from what the database
-generates. CI runs it and `make tests` on every change to the examples or the
-packages.
+generates. CI runs it and `make tests` when the example code or a package
+changes.
