@@ -3,3 +3,6 @@
 # supabase_typegen is a development-time code generator, not SDK client
 # surface, so its public symbols are not capability-matrix symbols.
 src/typegen/
+
+# The example apps use the SDK; their symbols are not SDK surface.
+examples/
