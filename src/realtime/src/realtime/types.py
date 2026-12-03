@@ -287,10 +287,17 @@ class RealtimeChannelPresenceConfig(BaseModel):
     enabled: bool
 
 
+class RealtimeChannelPostgresChangesOptions(BaseModel):
+    wait: bool
+    timeout: int | None = None
+    """Milliseconds the server waits for the subscription, or None for its default."""
+
+
 class RealtimeChannelConfig(BaseModel):
     broadcast: RealtimeChannelBroadcastConfig
     presence: RealtimeChannelPresenceConfig
     postgres_changes: list[PostgresChangesBinding]
+    postgres_changes_options: RealtimeChannelPostgresChangesOptions | None = None
     private: bool
 
 

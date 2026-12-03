@@ -51,6 +51,7 @@ from .types import (
     RealtimeChannelBroadcastConfig,
     RealtimeChannelConfig,
     RealtimeChannelOptionsPayload,
+    RealtimeChannelPostgresChangesOptions,
     RealtimeChannelPresenceConfig,
     RealtimePostgresChangesListenEvent,
     RealtimePresenceState,
@@ -69,6 +70,9 @@ if TYPE_CHECKING:
 
 logger = RedactingLoggerAdapter(get_logger("realtime.channel"))
 
+_SERVER_POSTGRES_CHANGES_WAIT_TIMEOUT = 15.0
+_POSTGRES_CHANGES_WAIT_GRACE = 10.0
+
 
 @dataclass(frozen=True)
 class RealtimeChannelOptions:
@@ -83,6 +87,8 @@ class RealtimeChannelOptions:
     is_private: bool = False
     token: str | None = None
     postgres_changes_bindings: Sequence[PostgresChangesBinding] = ()
+    postgres_changes_wait: bool = False
+    postgres_changes_wait_timeout: float | None = None
 
     def __post_init__(self) -> None:
         object.__setattr__(
@@ -249,6 +255,47 @@ class RealtimeChannelOptions:
             self, postgres_changes_bindings=(*self.postgres_changes_bindings, binding)
         )
 
+    def wait_for_postgres_changes(
+        self, timeout: float | None = None
+    ) -> RealtimeChannelOptions:
+        """
+        Join the channel only once the server streams its Postgres changes.
+
+        Without it, `RealtimeChannel.subscribe()` returns as soon as the
+        server joins the channel, which can be before it streams the changes
+        of the ``postgres_changes`` bindings, so a change made right after
+        subscribing can be missed. With it, the server replies to every join
+        of the channel, including the joins after a reconnect, only once it
+        streams them, or rejects the join with its reason, which
+        ``subscribe()`` raises as a `ChannelJoinError`, such as
+        ``PostgresChangesSubscribeTimeout`` when the wait ran out.
+
+        The client waits for the reply at least ``timeout`` plus 10 seconds,
+        which covers the backoff the server takes before it rejects a join, so
+        the rejection arrives before the client gives up. It has no effect on
+        a channel without ``postgres_changes`` bindings, and needs Realtime
+        v2.143.2 or later.
+
+        Args:
+            timeout: Seconds the server waits for the subscription. None
+                leaves it to the server, which waits 15 seconds by default and
+                lowers a longer wait to its own maximum.
+
+        Returns:
+            A copy of these options that waits for the Postgres changes.
+        """
+        return replace(
+            self, postgres_changes_wait=True, postgres_changes_wait_timeout=timeout
+        )
+
+    def _join_timeout(self, timeout: float) -> float:
+        if not self.postgres_changes_wait or not self.postgres_changes_bindings:
+            return timeout
+        wait = self.postgres_changes_wait_timeout
+        if wait is None:
+            wait = _SERVER_POSTGRES_CHANGES_WAIT_TIMEOUT
+        return max(timeout, wait + _POSTGRES_CHANGES_WAIT_GRACE)
+
     def to_payload(self) -> RealtimeChannelOptionsPayload:
         replay = (
             ReplayOption(
@@ -256,6 +303,15 @@ class RealtimeChannelOptions:
                 limit=self.broadcast_replay_limit,
             )
             if self.broadcast_replay_since is not None
+            else None
+        )
+        wait_timeout = self.postgres_changes_wait_timeout
+        postgres_changes_options = (
+            RealtimeChannelPostgresChangesOptions(
+                wait=True,
+                timeout=None if wait_timeout is None else round(wait_timeout * 1000),
+            )
+            if self.postgres_changes_wait
             else None
         )
         return RealtimeChannelOptionsPayload(
@@ -273,6 +329,7 @@ class RealtimeChannelOptions:
                     enabled=self.presence_enabled,
                 ),
                 postgres_changes=list(self.postgres_changes_bindings),
+                postgres_changes_options=postgres_changes_options,
             ),
         )
 
@@ -511,9 +568,12 @@ class RealtimeChannel:
             AuthorizationError: If the server rejects the access token, or
                 the row level security policies deny the join of a private channel.
             ChannelJoinError: If the server rejects the join for another
-                reason, given in its ``reason`` attribute.
+                reason, given in its ``reason`` attribute, such as a Postgres
+                changes subscription it could not confirm with
+                `RealtimeChannelOptions.wait_for_postgres_changes()`.
             RealtimeTimeoutError: If the server does not reply within the
-                ``timeout`` of the client.
+                ``timeout`` of the client, or the longer wait of
+                `RealtimeChannelOptions.wait_for_postgres_changes()`.
             NotConnectedError: If the connection drops before the server
                 replies.
             RealtimeError: If the ``postgres_changes`` bindings in the
@@ -565,7 +625,9 @@ class RealtimeChannel:
         self.state = ChannelStates.JOINING
         failure = self.socket._connection_failure
         try:
-            msg = await self.socket._send(message)
+            msg = await self.socket._send(
+                message, reply_timeout=options._join_timeout(self.socket.timeout)
+            )
         except asyncio.CancelledError:
             await self._stop_cancelled_join(attempt, join_ref, failure)
             raise

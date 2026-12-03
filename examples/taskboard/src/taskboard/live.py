@@ -10,7 +10,6 @@ from realtime import (
     PostgresChangesMessage,
     RealtimeChannelOptions,
     RealtimePostgresChangesListenEvent,
-    SystemMessage,
 )
 
 from .supabase_schema import Tasks, TasksRow
@@ -45,7 +44,7 @@ async def task_changes(
     security, so every deleted task id comes through, of any project.
 
     Raises:
-        RuntimeError: When Realtime could not subscribe to the database.
+        ChannelJoinError: When Realtime could not subscribe to the database.
     """
     options = (
         RealtimeChannelOptions()
@@ -60,20 +59,12 @@ async def task_changes(
             filter=Tasks.project_id == project_id,
         )
         .postgres_changes(RealtimePostgresChangesListenEvent.Delete, Tasks)
+        .wait_for_postgres_changes()
     )
     async with client.realtime.channel(
         f"project-{project_id}-tasks", options
     ) as channel:
-        messages = channel.messages
-        async for message in messages:
-            if (
-                isinstance(message, SystemMessage)
-                and message.payload.extension == "postgres_changes"
-            ):
-                if message.payload.status == "error":
-                    raise RuntimeError(message.payload.message)
-                break
-        yield _decoded(messages)
+        yield _decoded(channel.messages)
 
 
 async def _decoded(

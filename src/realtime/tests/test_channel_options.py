@@ -14,6 +14,7 @@ def test_builders_return_new_options_and_keep_the_original() -> None:
         .presence(key="user", enabled=True)
         .private(True)
         .postgres_changes(RealtimePostgresChangesListenEvent.Insert, table="todos")
+        .wait_for_postgres_changes(timeout=2.5)
     )
 
     assert options == RealtimeChannelOptions()
@@ -24,6 +25,8 @@ def test_builders_return_new_options_and_keep_the_original() -> None:
     assert [binding.table for binding in configured.postgres_changes_bindings] == [
         "todos"
     ]
+    assert configured.postgres_changes_wait
+    assert configured.postgres_changes_wait_timeout == 2.5
 
 
 def test_postgres_changes_do_not_leak_between_copies() -> None:

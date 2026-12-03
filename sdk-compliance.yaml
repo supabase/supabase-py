@@ -1266,7 +1266,7 @@ features:
 
   realtime.channel.subscribe:
     status: implemented
-    note: "subscribe() waits for the join reply at most the client's timeout (10 seconds by default), then raises RealtimeTimeoutError and leaves the join. A rejected join raises ChannelJoinError with the server's reason and code, or AuthorizationError for a rejected token or an RLS denial; a dropped connection raises NotConnectedError."
+    note: "subscribe() waits for the join reply at most the client's timeout (10 seconds by default), or longer with wait_for_postgres_changes() (see postgres_changes_wait), then raises RealtimeTimeoutError and leaves the join. A rejected join raises ChannelJoinError with the server's reason and code, or AuthorizationError for a rejected token or an RLS denial; a dropped connection raises NotConnectedError."
     symbols:
       - RealtimeChannel.subscribe
     supporting_symbols:
@@ -1384,6 +1384,13 @@ features:
       - RealtimeChannelOptions.postgres_changes
     supporting_symbols:
       - Filter
+  realtime.subscriptions.postgres_changes_wait:
+    status: implemented
+    note: "RealtimeChannelOptions.wait_for_postgres_changes(timeout=None) sends postgres_changes_options with wait on every join of the channel, including the joins after a reconnect. timeout is in seconds and sent in milliseconds; None leaves the wait to the server (15 seconds by default). subscribe() then waits for the join reply at least timeout plus 10 seconds, so the server's rejection arrives first; a subscription the server cannot confirm raises ChannelJoinError with its reason and code, such as PostgresChangesSubscribeTimeout."
+    symbols:
+      - RealtimeChannelOptions.wait_for_postgres_changes
+    supporting_symbols:
+      - RealtimeChannelPostgresChangesOptions
 
   realtime.presence.track:
     status: implemented
