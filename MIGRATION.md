@@ -96,7 +96,7 @@ The storage response models name their fields in snake_case, and
 `VectorIndexScope.query()` takes `top_k`.
 
 | Before                                       | After                                           |
-| -------------------------------------------- | ---------------------------------------------- |
+| -------------------------------------------- | ----------------------------------------------- |
 | `page.hasNext`, `page.nextCursor`            | `page.has_next`, `page.next_cursor`             |
 | `response.nextToken`                         | `response.next_token`                           |
 | `item.indexName`                             | `item.index_name`                               |
