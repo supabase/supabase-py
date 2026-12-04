@@ -28,12 +28,16 @@ USER: dict[str, object] = {
 
 EC_KEY = ec.generate_private_key(ec.SECP256R1())
 OTHER_EC_KEY = ec.generate_private_key(ec.SECP256R1())
+P384_KEY = ec.generate_private_key(ec.SECP384R1())
+P521_KEY = ec.generate_private_key(ec.SECP521R1())
 RSA_KEY = rsa.generate_private_key(public_exponent=65537, key_size=2048)
 ED25519_KEY = ed25519.Ed25519PrivateKey.generate()
 
 
-def ec_jwk(kid: str, **extra: object) -> dict[str, Any]:
-    jwk = ECAlgorithm.to_jwk(EC_KEY.public_key(), as_dict=True)
+def ec_jwk(
+    kid: str, key: ec.EllipticCurvePrivateKey = EC_KEY, **extra: object
+) -> dict[str, Any]:
+    jwk = ECAlgorithm.to_jwk(key.public_key(), as_dict=True)
     return {**jwk, "kid": kid, **extra}
 
 
@@ -123,11 +127,13 @@ def test_get_claims_raises_auth_error_for_malformed_jwt(token: str) -> None:
     ("jwt", "jwk"),
     [
         (token(EC_KEY, "ES256"), ec_jwk("key")),
+        (token(P384_KEY, "ES384"), ec_jwk("key", P384_KEY)),
+        (token(P521_KEY, "ES512"), ec_jwk("key", P521_KEY)),
         (token(RSA_KEY, "RS256"), rsa_jwk("key")),
         (ed25519_token("EdDSA"), ed25519_jwk("key")),
         (ed25519_token("Ed25519"), ed25519_jwk("key")),
     ],
-    ids=["ES256", "RS256", "EdDSA", "Ed25519"],
+    ids=["ES256", "ES384", "ES512", "RS256", "EdDSA", "Ed25519"],
 )
 def test_get_claims_verifies_asymmetric_tokens_locally(
     jwt: str, jwk: dict[str, Any]
@@ -150,11 +156,26 @@ def test_get_claims_rejects_a_header_alg_that_does_not_name_the_jwk_algorithm() 
     assert "/user" not in server.requests
 
 
-def test_get_claims_rejects_an_invalid_signature() -> None:
-    server = Server()
+@pytest.mark.parametrize(
+    ("jwt", "jwk"),
+    [
+        (token(OTHER_EC_KEY, "ES256"), ec_jwk("key")),
+        (
+            token(ec.generate_private_key(ec.SECP384R1()), "ES384"),
+            ec_jwk("key", P384_KEY),
+        ),
+        (
+            token(ec.generate_private_key(ec.SECP521R1()), "ES512"),
+            ec_jwk("key", P521_KEY),
+        ),
+    ],
+    ids=["ES256", "ES384", "ES512"],
+)
+def test_get_claims_rejects_an_invalid_signature(jwt: str, jwk: dict[str, Any]) -> None:
+    server = Server(jwks=jwks(jwk))
 
     with pytest.raises(AuthInvalidJwtError, match="Invalid JWT signature"):
-        server.client().get_claims(token(OTHER_EC_KEY))
+        server.client().get_claims(jwt)
 
     assert "/user" not in server.requests
 
@@ -164,7 +185,7 @@ def test_get_claims_rejects_an_invalid_signature() -> None:
     [
         token("a-shared-secret-of-at-least-32-bytes", "HS256"),
         token(kid=None),
-        token(ec.generate_private_key(ec.SECP384R1()), "ES384"),
+        token(RSA_KEY, "PS256"),
         f"{base64url_segment({'kid': 'key'})}.{PAYLOAD}.sig",
     ],
     ids=["HS256", "no-kid", "unsupported-alg", "no-alg"],
@@ -185,8 +206,7 @@ def test_get_claims_falls_back_to_get_user_without_fetching_jwks(
     [
         [],
         [ec_jwk("other")],
-        [ec_jwk("key", alg="ES384")],
-        [{"kty": "EC", "crv": "P-384", "kid": "key", "x": "AA", "y": "AA"}],
+        [{"kty": "EC", "crv": "secp256k1", "kid": "key", "x": "AA", "y": "AA"}],
         [{"kty": "unknown", "kid": "key"}],
         [{"kty": "EC", "crv": "P-256", "kid": "key"}],
         [{"kty": "EC", "crv": "P-256", "kid": "key", "x": "AA", "y": "AA"}],
@@ -194,7 +214,6 @@ def test_get_claims_falls_back_to_get_user_without_fetching_jwks(
     ids=[
         "empty",
         "unknown-kid",
-        "unsupported-jwk-alg",
         "unsupported-crv",
         "kty",
         "missing-coordinates",
@@ -210,6 +229,26 @@ def test_get_claims_falls_back_to_get_user_when_no_key_binds(
 
     assert response is not None
     assert response.claims.sub == "user"
+    assert server.requests == ["/.well-known/jwks.json", "/user"]
+
+
+@pytest.mark.parametrize(
+    ("jwt", "jwk"),
+    [
+        (token(EC_KEY, "ES256"), ec_jwk("key", alg="ES384")),
+        (token(P384_KEY, "ES384"), ec_jwk("key", P384_KEY, alg="ES512")),
+        (token(P521_KEY, "ES512"), ec_jwk("key", P521_KEY, alg="ES256")),
+    ],
+    ids=["P-256-ES384", "P-384-ES512", "P-521-ES256"],
+)
+def test_get_claims_falls_back_to_get_user_when_jwk_alg_and_crv_disagree(
+    jwt: str, jwk: dict[str, Any]
+) -> None:
+    server = Server(jwks=jwks(jwk))
+
+    response = server.client().get_claims(jwt)
+
+    assert response is not None
     assert server.requests == ["/.well-known/jwks.json", "/user"]
 
 
