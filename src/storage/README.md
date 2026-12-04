@@ -173,7 +173,7 @@ one. Moving a version to its own path restores it. `remove` takes a
 `FileVersion` to delete one version:
 
 ```python
-from storage3.types import FileVersion
+from storage3 import FileVersion
 
 documents = storage_client.from_("documents")
 old = await documents.download("reports/q3.pdf", version_id="<version id>")

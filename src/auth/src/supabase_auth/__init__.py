@@ -1,7 +1,18 @@
 from __future__ import annotations
 
-from .admin_api import AsyncSupabaseAuthAdmin, SyncSupabaseAuthAdmin
-from .client import AsyncSupabaseAuthClient, SyncSupabaseAuthClient
+from .admin_api import (
+    AsyncSupabaseAuthAdmin,
+    SupabaseAuthAdminCustomProviders,
+    SupabaseAuthAdminMFA,
+    SupabaseAuthAdminOAuth,
+    SupabaseAuthAdminSSO,
+    SyncSupabaseAuthAdmin,
+)
+from .client import (
+    AsyncSupabaseAuthClient,
+    SupabaseAuthHttpClient,
+    SyncSupabaseAuthClient,
+)
 from .errors import (
     AuthApiError,
     AuthError,
@@ -16,6 +27,11 @@ from .errors import (
     AuthWeakPasswordError,
     ErrorCode,
     UserDoesNotExistError,
+)
+from .mfa import AsyncSupabaseAuthMFAClient, SyncSupabaseAuthMFAClient
+from .oauth_server import (
+    AsyncSupabaseAuthOAuthServerClient,
+    SyncSupabaseAuthOAuthServerClient,
 )
 from .session import (
     AsyncMemoryStorage,
@@ -146,6 +162,8 @@ __all__ = [
     "AsyncMemoryStorage",
     "AsyncSupabaseAuthAdmin",
     "AsyncSupabaseAuthClient",
+    "AsyncSupabaseAuthMFAClient",
+    "AsyncSupabaseAuthOAuthServerClient",
     "AsyncSupportedStorage",
     "AuthApiError",
     "AuthChangeEvent",
@@ -251,9 +269,16 @@ __all__ = [
     "SignUpWithPhoneAndPasswordBody",
     "SignUpWithPhoneAndPasswordCredentials",
     "Subscription",
+    "SupabaseAuthAdminCustomProviders",
+    "SupabaseAuthAdminMFA",
+    "SupabaseAuthAdminOAuth",
+    "SupabaseAuthAdminSSO",
+    "SupabaseAuthHttpClient",
     "SyncMemoryStorage",
     "SyncSupabaseAuthAdmin",
     "SyncSupabaseAuthClient",
+    "SyncSupabaseAuthMFAClient",
+    "SyncSupabaseAuthOAuthServerClient",
     "SyncSupportedStorage",
     "UpdateCustomProviderParams",
     "UpdateOAuthClientParams",

@@ -286,8 +286,8 @@ async def test_initialize_recovers_storage_when_code_exchange_fails() -> None:
     stored = Session.model_validate(
         {**SESSION, "access_token": "stored", "expires_at": round(time.time()) + 3600}
     )
-    await client.session_manager.storage.set_item(
-        client.session_manager.storage_key, stored.model_dump_json()
+    await client._session_manager.storage.set_item(
+        client._session_manager.storage_key, stored.model_dump_json()
     )
     await start_oauth_flow(client)
 
@@ -306,7 +306,7 @@ async def test_initialize_from_url_error_redirect_keeps_stored_session() -> None
     stored = Session.model_validate(
         {**SESSION, "access_token": "stored", "expires_at": round(time.time()) + 3600}
     )
-    await client.session_manager.save_session(stored)
+    await client._session_manager.save_session(stored)
     changes: list[AuthStateChange] = []
     client.on_auth_state_change(changes.append)
 
@@ -326,7 +326,7 @@ async def test_initialize_from_url_rejects_implicit_tokens_with_pkce(
     stored = Session.model_validate(
         {**SESSION, "access_token": "stored", "expires_at": round(time.time()) + 3600}
     )
-    await client.session_manager.save_session(stored)
+    await client._session_manager.save_session(stored)
     changes: list[AuthStateChange] = []
     client.on_auth_state_change(changes.append)
 
@@ -359,8 +359,8 @@ async def test_initialize_with_pkce_recovers_storage_when_sign_in_fails(
     stored = Session.model_validate(
         {**SESSION, "access_token": "stored", "expires_at": round(time.time()) + 3600}
     )
-    await client.session_manager.storage.set_item(
-        client.session_manager.storage_key, stored.model_dump_json()
+    await client._session_manager.storage.set_item(
+        client._session_manager.storage_key, stored.model_dump_json()
     )
 
     with pytest.raises(error):
@@ -397,8 +397,8 @@ async def test_initialize_recovers_storage_when_implicit_redirect_fails() -> Non
     stored = Session.model_validate(
         {**SESSION, "access_token": "stored", "expires_at": round(time.time()) + 3600}
     )
-    await client.session_manager.storage.set_item(
-        client.session_manager.storage_key, stored.model_dump_json()
+    await client._session_manager.storage.set_item(
+        client._session_manager.storage_key, stored.model_dump_json()
     )
 
     with pytest.raises(AuthImplicitGrantRedirectError):

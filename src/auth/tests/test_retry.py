@@ -30,7 +30,7 @@ def test_sync_clients_pass_the_retry_policy_to_their_executor() -> None:
         admin = SyncSupabaseAuthAdmin(URL, session, retry=policy)
         assert client.executor.retry_policy is policy
         assert client.mfa.executor.retry_policy is policy
-        assert client.session_manager.executor.retry_policy is policy
+        assert client._session_manager.executor.retry_policy is policy
         assert admin.executor.retry_policy is policy
 
 
@@ -42,5 +42,5 @@ async def test_async_clients_pass_the_retry_policy_to_their_executor() -> None:
         admin = AsyncSupabaseAuthAdmin(URL, session, retry=policy)
         assert client.executor.retry_policy is policy
         assert client.mfa.executor.retry_policy is policy
-        assert client.session_manager.executor.retry_policy is policy
+        assert client._session_manager.executor.retry_policy is policy
         assert admin.executor.retry_policy is policy

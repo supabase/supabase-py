@@ -1,6 +1,11 @@
 from __future__ import annotations
 
-from .client import AsyncFunctionsClient, SyncFunctionsClient, create_client
+from .client import (
+    AsyncFunctionsClient,
+    FunctionsClient,
+    SyncFunctionsClient,
+    create_client,
+)
 from .errors import (
     FunctionsError,
     FunctionsHttpError,
@@ -15,6 +20,7 @@ __all__ = [
     "AsyncFunctionsClient",
     "FunctionRegion",
     "FunctionResponseStream",
+    "FunctionsClient",
     "FunctionsError",
     "FunctionsHttpError",
     "FunctionsRelayError",

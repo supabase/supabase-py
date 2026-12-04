@@ -118,7 +118,7 @@ def test_auth_events_with_a_session_use_its_access_token(
         functions = client.functions
         session = MagicMock(access_token="secretuserjwt")
 
-        client.auth.session_manager.notify_all_subscribers(
+        client.auth._session_manager.notify_all_subscribers(
             AuthStateChange(event, session)
         )
 
@@ -138,13 +138,13 @@ def test_auth_events_without_a_session_use_the_key(
     create_client: SyncClientCallable,
 ) -> None:
     with create_client(url, key) as client:
-        client.auth.session_manager.notify_all_subscribers(
+        client.auth._session_manager.notify_all_subscribers(
             AuthStateChange(
                 AuthChangeEvent.SIGNED_IN, MagicMock(access_token="secretuserjwt")
             )
         )
 
-        client.auth.session_manager.notify_all_subscribers(
+        client.auth._session_manager.notify_all_subscribers(
             AuthStateChange(AuthChangeEvent.SIGNED_OUT)
         )
 

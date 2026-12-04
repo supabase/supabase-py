@@ -63,7 +63,7 @@ def mock_client(
 
 
 def legacy_verifier_key(client: AsyncSupabaseAuthClient) -> str:
-    return f"{client.session_manager.storage_key}-code-verifier"
+    return f"{client._session_manager.storage_key}-code-verifier"
 
 
 def request_body(requests: list[Request]) -> dict[str, Any]:
@@ -73,21 +73,21 @@ def request_body(requests: list[Request]) -> dict[str, Any]:
 
 
 async def legacy_verifier(client: AsyncSupabaseAuthClient) -> str | None:
-    return await client.session_manager.storage.get_item(legacy_verifier_key(client))
+    return await client._session_manager.storage.get_item(legacy_verifier_key(client))
 
 
 async def flow_verifier(client: AsyncSupabaseAuthClient, flow_id: str) -> str | None:
-    return await client.session_manager.storage.get_item(
-        f"{client.session_manager.storage_key}-flow-{flow_id}-code-verifier"
+    return await client._session_manager.storage.get_item(
+        f"{client._session_manager.storage_key}-flow-{flow_id}-code-verifier"
     )
 
 
 def flow_index_key(client: AsyncSupabaseAuthClient) -> str:
-    return f"{client.session_manager.storage_key}-flows-code-verifier"
+    return f"{client._session_manager.storage_key}-flows-code-verifier"
 
 
 async def pending_flows(client: AsyncSupabaseAuthClient) -> list[str]:
-    raw = await client.session_manager.storage.get_item(flow_index_key(client))
+    raw = await client._session_manager.storage.get_item(flow_index_key(client))
     flows: list[str] = json.loads(raw) if raw else []
     return flows
 
@@ -107,8 +107,8 @@ async def store_session(client: AsyncSupabaseAuthClient) -> None:
     session = Session.model_validate(
         {**SESSION, "expires_at": round(time.time()) + 3600}
     )
-    await client.session_manager.storage.set_item(
-        client.session_manager.storage_key, session.model_dump_json()
+    await client._session_manager.storage.set_item(
+        client._session_manager.storage_key, session.model_dump_json()
     )
 
 
@@ -226,8 +226,8 @@ async def test_update_user_email_pkce_sends_code_challenge() -> None:
     session = Session.model_validate(
         {**SESSION, "expires_at": round(time.time()) + 3600}
     )
-    await client.session_manager.storage.set_item(
-        client.session_manager.storage_key, session.model_dump_json()
+    await client._session_manager.storage.set_item(
+        client._session_manager.storage_key, session.model_dump_json()
     )
     await client.update_user(UserAttributes(email="new@example.com"))
 
@@ -245,8 +245,8 @@ async def test_update_user_without_email_omits_code_challenge() -> None:
     session = Session.model_validate(
         {**SESSION, "expires_at": round(time.time()) + 3600}
     )
-    await client.session_manager.storage.set_item(
-        client.session_manager.storage_key, session.model_dump_json()
+    await client._session_manager.storage.set_item(
+        client._session_manager.storage_key, session.model_dump_json()
     )
     await client.update_user(UserAttributes(data={"name": "test"}))
 
@@ -275,7 +275,7 @@ async def test_exchange_code_uses_and_removes_stored_verifier() -> None:
     client = mock_client(SESSION, requests)
     changes: list[AuthStateChange] = []
     client.on_auth_state_change(changes.append)
-    await client.session_manager.storage.set_item(
+    await client._session_manager.storage.set_item(
         legacy_verifier_key(client), "stored-verifier/PASSWORD_RECOVERY"
     )
     await client.exchange_code_for_session("auth-code")
@@ -331,8 +331,8 @@ async def test_exchange_code_saves_session_and_signs_in() -> None:
     client.on_auth_state_change(changes.append)
     await client.exchange_code_for_session("auth-code", code_verifier="verifier")
 
-    assert await client.session_manager.storage.get_item(
-        client.session_manager.storage_key
+    assert await client._session_manager.storage.get_item(
+        client._session_manager.storage_key
     )
     assert [change.event for change in changes] == [
         AuthChangeEvent.INITIAL_SESSION,
@@ -355,7 +355,7 @@ async def test_failed_exchange_keeps_stored_verifier() -> None:
         return Response(400, json={"code": "bad_code", "msg": "invalid code"})
 
     client = client_with_handler(handler)
-    await client.session_manager.storage.set_item(
+    await client._session_manager.storage.set_item(
         legacy_verifier_key(client), "verifier"
     )
     with pytest.raises(AuthError):
@@ -367,7 +367,7 @@ async def test_failed_exchange_keeps_stored_verifier() -> None:
 async def test_sign_out_removes_stored_verifier() -> None:
     requests: list[Request] = []
     client = mock_client({}, requests)
-    await client.session_manager.storage.set_item(
+    await client._session_manager.storage.set_item(
         legacy_verifier_key(client), "verifier"
     )
     await client.sign_out()
@@ -550,14 +550,14 @@ async def test_sixth_flow_evicts_oldest() -> None:
 async def test_flow_index_ignores_invalid_entries() -> None:
     requests: list[Request] = []
     client = mock_client({}, requests)
-    await client.session_manager.storage.set_item(
+    await client._session_manager.storage.set_item(
         flow_index_key(client), json.dumps(["../session", 1, None])
     )
     flow_id = await start_oauth_flow(client)
 
     assert await pending_flows(client) == [flow_id]
 
-    await client.session_manager.storage.set_item(flow_index_key(client), "{not json")
+    await client._session_manager.storage.set_item(flow_index_key(client), "{not json")
     second = await start_oauth_flow(client)
 
     assert await pending_flows(client) == [second]
@@ -635,7 +635,7 @@ async def test_exchange_without_flow_id_skips_flows_without_verifier() -> None:
     client = mock_client(SESSION, requests)
     first = await start_oauth_flow(client)
     first_verifier = await flow_verifier(client, first)
-    await client.session_manager.storage.set_item(
+    await client._session_manager.storage.set_item(
         flow_index_key(client), json.dumps([first, "0123456789abcdef"])
     )
 

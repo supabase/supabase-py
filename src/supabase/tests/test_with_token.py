@@ -73,7 +73,7 @@ async def test_async_with_token_sends_the_token_to_every_service() -> None:
 def test_sync_with_token_keeps_the_client_unchanged() -> None:
     with SyncHttpxClient() as http_client:
         client = Client(URL, KEY, HttpxSession(client=http_client))
-        client.auth.session_manager.notify_all_subscribers(
+        client.auth._session_manager.notify_all_subscribers(
             AuthStateChange(
                 AuthChangeEvent.SIGNED_IN, MagicMock(access_token="userjwt")
             )
@@ -88,7 +88,7 @@ def test_sync_with_token_keeps_the_client_unchanged() -> None:
 async def test_async_with_token_keeps_the_client_unchanged() -> None:
     async with AsyncHttpxClient() as http_client:
         client = AsyncClient(URL, KEY, AsyncHttpxSession(client=http_client))
-        client.auth.session_manager.notify_all_subscribers(
+        client.auth._session_manager.notify_all_subscribers(
             AuthStateChange(
                 AuthChangeEvent.SIGNED_IN, MagicMock(access_token="userjwt")
             )
@@ -104,7 +104,7 @@ def test_sync_with_token_keeps_the_token_when_the_client_signs_out() -> None:
     with SyncHttpxClient() as http_client:
         client = Client(URL, KEY, HttpxSession(client=http_client))
         scoped = client.with_token(TOKEN)
-        client.auth.session_manager.notify_all_subscribers(
+        client.auth._session_manager.notify_all_subscribers(
             AuthStateChange(AuthChangeEvent.SIGNED_OUT)
         )
 
@@ -116,7 +116,7 @@ async def test_async_with_token_keeps_the_token_when_the_client_signs_out() -> N
     async with AsyncHttpxClient() as http_client:
         client = AsyncClient(URL, KEY, AsyncHttpxSession(client=http_client))
         scoped = client.with_token(TOKEN)
-        client.auth.session_manager.notify_all_subscribers(
+        client.auth._session_manager.notify_all_subscribers(
             AuthStateChange(AuthChangeEvent.SIGNED_OUT)
         )
 

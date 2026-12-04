@@ -56,7 +56,7 @@ def auth_client(
         auto_refresh_token=False,
     )
     if signed_in:
-        client.session_manager.save_session(Session.model_validate(SESSION))
+        client._session_manager.save_session(Session.model_validate(SESSION))
     return client, requests
 
 

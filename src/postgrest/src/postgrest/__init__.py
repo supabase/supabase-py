@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from .bytea import Bytea
-from .client import AsyncPostgrestClient, SyncPostgrestClient
+from .client import AsyncPostgrestClient, PostgrestClient, SyncPostgrestClient
 from .column_expression import Column, ComputedField, NullableColumn
 from .exceptions import APIError
 from .filter import (
@@ -29,7 +29,23 @@ from .relation import (
     ToOneEmbed,
     ToOneRelation,
 )
-from .request_builder import APIResponse, RPCResponse, TextAPIResponse
+from .request_builder import (
+    APIResponse,
+    ExplainRequestBuilder,
+    MaybeSingleRequestBuilder,
+    MutationRequestBuilder,
+    QueryRequestBuilder,
+    RequestBuilder,
+    RPCCountRequestBuilder,
+    RPCFilterRequestBuilder,
+    RPCMaybeSingleRequestBuilder,
+    RPCResponse,
+    SelectRequestBuilder,
+    SingleAPIResponse,
+    SingleRequestBuilder,
+    TextAPIResponse,
+    TextRequestBuilder,
+)
 from .table import Projection, Table, TableDefinition
 from .table_executor import (
     AsyncHttpTableExecutor,
@@ -60,6 +76,7 @@ from .types import (
     CountMethod,
     Filters,
     Mutation,
+    RequestBody,
     ResponseShape,
     ReturnMethod,
     TextSearchType,
@@ -84,6 +101,7 @@ __all__ = [
     "EmbeddedCount",
     "EmbeddedScope",
     "ExplainOptions",
+    "ExplainRequestBuilder",
     "Expression",
     "Filter",
     "FilterOperator",
@@ -91,21 +109,33 @@ __all__ = [
     "FunctionCall",
     "HttpTableExecutor",
     "JsonPath",
+    "MaybeSingleRequestBuilder",
     "Mutation",
+    "MutationRequestBuilder",
     "NullableColumn",
     "Numeric",
     "Ordering",
     "PartialRow",
+    "PostgrestClient",
     "Projection",
+    "QueryRequestBuilder",
+    "RPCCountRequestBuilder",
+    "RPCFilterRequestBuilder",
+    "RPCMaybeSingleRequestBuilder",
     "RPCResponse",
     "Range",
     "RangeBounds",
     "Relation",
+    "RequestBody",
+    "RequestBuilder",
     "RequestOptions",
     "ResponseShape",
     "ResultShape",
     "ReturnMethod",
+    "SelectRequestBuilder",
     "Selectable",
+    "SingleAPIResponse",
+    "SingleRequestBuilder",
     "SyncPostgrestClient",
     "Table",
     "TableDefinition",
@@ -114,6 +144,7 @@ __all__ = [
     "TableRequest",
     "TableResult",
     "TextAPIResponse",
+    "TextRequestBuilder",
     "TextSearchType",
     "ToManyEmbed",
     "ToManyRelation",

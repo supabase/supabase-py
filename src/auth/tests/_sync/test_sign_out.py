@@ -118,7 +118,7 @@ def signed_in_client(
         ),
         auto_refresh_token=False,
     )
-    manager = client.session_manager
+    manager = client._session_manager
     if session is not None:
         manager.storage.set_item(manager.storage_key, session.model_dump_json())
     manager.storage.set_item(client._code_verifier_storage_key, "verifier")
@@ -128,13 +128,13 @@ def signed_in_client(
 
 
 def stored_access_token(client: SyncSupabaseAuthClient) -> str | None:
-    manager = client.session_manager
+    manager = client._session_manager
     raw = manager.storage.get_item(manager.storage_key)
     return Session.model_validate_json(raw).access_token if raw else None
 
 
 def stored_verifier(client: SyncSupabaseAuthClient) -> str | None:
-    return client.session_manager.storage.get_item(client._code_verifier_storage_key)
+    return client._session_manager.storage.get_item(client._code_verifier_storage_key)
 
 
 def after_initial(changes: list[AuthStateChange]) -> list[AuthStateChange]:
@@ -285,12 +285,12 @@ def test_local_signs_the_device_out_before_the_request() -> None:
     client, changes = signed_in_client(endpoints, stored_session())
     stored_during_request: list[str | None] = []
 
-    storage = client.session_manager.storage
+    storage = client._session_manager.storage
     assert isinstance(storage, SyncMemoryStorage)
 
     def logout(request: Request) -> Response:
         stored_during_request.append(
-            storage.storage.get(client.session_manager.storage_key)
+            storage.storage.get(client._session_manager.storage_key)
         )
         return no_content(request)
 

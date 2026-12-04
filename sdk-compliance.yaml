@@ -194,8 +194,10 @@ features:
       - AuthChangeEvent
   auth.session.auto_refresh:
     status: implemented
-    note: "Token refresh runs automatically as an internal background task controlled by the auto_refresh_token constructor option."
-    no_public_symbols: true
+    note: "Token refresh runs automatically as an internal background task controlled by the auto_refresh_token constructor option. stop_auto_refresh() stops it for the lifetime of the client."
+    symbols:
+      - AsyncSupabaseAuthClient.stop_auto_refresh
+      - SyncSupabaseAuthClient.stop_auto_refresh
   auth.session.sign_out_reason:
     status: implemented
     note: "SIGNED_OUT changes carry a SignOutReason in AuthStateChange.sign_out_reason."

@@ -121,7 +121,7 @@ async def client_with_expired_session(
         ),
         auto_refresh_token=auto_refresh_token,
     )
-    manager = client.session_manager
+    manager = client._session_manager
     await manager.storage.set_item(
         manager.storage_key, expired_session().model_dump_json()
     )
@@ -131,7 +131,7 @@ async def client_with_expired_session(
 
 
 async def stored_access_token(client: AsyncSupabaseAuthClient) -> str | None:
-    manager = client.session_manager
+    manager = client._session_manager
     raw = await manager.storage.get_item(manager.storage_key)
     return Session.model_validate_json(raw).access_token if raw else None
 
@@ -201,7 +201,7 @@ async def test_refresh_session_of_an_expired_session_sends_one_request() -> None
 
 async def test_an_unreadable_stored_session_is_removed_as_missing() -> None:
     client, _changes = await client_with_expired_session(refreshed_session)
-    manager = client.session_manager
+    manager = client._session_manager
     await manager.storage.set_item(manager.storage_key, "not a session")
     changes: list[AuthStateChange] = []
     client.on_auth_state_change(changes.append)
@@ -227,7 +227,7 @@ async def test_initialize_from_storage_signs_out_on_a_rejected_refresh() -> None
         AuthChangeEvent.SIGNED_OUT,
         sign_out_reason=SignOutReason.SESSION_EXPIRED,
     )
-    assert client.session_manager.refresh_token_timer is None
+    assert client._session_manager.refresh_token_timer is None
 
 
 async def test_initialize_from_storage_retries_a_failed_refresh_later() -> None:
@@ -239,7 +239,7 @@ async def test_initialize_from_storage_retries_a_failed_refresh_later() -> None:
 
     assert await stored_access_token(client) == "old-access"
     assert events(changes) == [AuthChangeEvent.INITIAL_SESSION]
-    timer = client.session_manager.refresh_token_timer
+    timer = client._session_manager.refresh_token_timer
     assert timer is not None
     timer.cancel()
 
@@ -266,7 +266,7 @@ async def test_initialize_from_storage_removes_a_session_without_refresh_token()
     None
 ):
     client, changes = await client_with_expired_session(refreshed_session)
-    manager = client.session_manager
+    manager = client._session_manager
     session = expired_session()
     session.refresh_token = ""
     await manager.storage.set_item(manager.storage_key, session.model_dump_json())
@@ -289,7 +289,7 @@ async def test_a_rejected_refresh_is_an_auth_error() -> None:
 
 async def test_get_session_removes_an_expired_session_without_refresh_token() -> None:
     client, changes = await client_with_expired_session(refreshed_session)
-    manager = client.session_manager
+    manager = client._session_manager
     session = expired_session()
     session.refresh_token = ""
     await manager.storage.set_item(manager.storage_key, session.model_dump_json())

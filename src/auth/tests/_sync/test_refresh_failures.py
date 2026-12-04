@@ -119,7 +119,7 @@ def client_with_expired_session(
         http_session=HttpxSession(client=Client(transport=MockTransport(recording))),
         auto_refresh_token=auto_refresh_token,
     )
-    manager = client.session_manager
+    manager = client._session_manager
     manager.storage.set_item(manager.storage_key, expired_session().model_dump_json())
     changes: list[AuthStateChange] = []
     client.on_auth_state_change(changes.append)
@@ -127,7 +127,7 @@ def client_with_expired_session(
 
 
 def stored_access_token(client: SyncSupabaseAuthClient) -> str | None:
-    manager = client.session_manager
+    manager = client._session_manager
     raw = manager.storage.get_item(manager.storage_key)
     return Session.model_validate_json(raw).access_token if raw else None
 
@@ -197,7 +197,7 @@ def test_refresh_session_of_an_expired_session_sends_one_request() -> None:
 
 def test_an_unreadable_stored_session_is_removed_as_missing() -> None:
     client, _changes = client_with_expired_session(refreshed_session)
-    manager = client.session_manager
+    manager = client._session_manager
     manager.storage.set_item(manager.storage_key, "not a session")
     changes: list[AuthStateChange] = []
     client.on_auth_state_change(changes.append)
@@ -221,7 +221,7 @@ def test_initialize_from_storage_signs_out_on_a_rejected_refresh() -> None:
         AuthChangeEvent.SIGNED_OUT,
         sign_out_reason=SignOutReason.SESSION_EXPIRED,
     )
-    assert client.session_manager.refresh_token_timer is None
+    assert client._session_manager.refresh_token_timer is None
 
 
 def test_initialize_from_storage_retries_a_failed_refresh_later() -> None:
@@ -231,7 +231,7 @@ def test_initialize_from_storage_retries_a_failed_refresh_later() -> None:
 
     assert stored_access_token(client) == "old-access"
     assert events(changes) == [AuthChangeEvent.INITIAL_SESSION]
-    timer = client.session_manager.refresh_token_timer
+    timer = client._session_manager.refresh_token_timer
     assert timer is not None
     timer.cancel()
 
@@ -256,7 +256,7 @@ def test_initialize_from_storage_keeps_an_expired_session_without_auto_refresh()
 
 def test_initialize_from_storage_removes_a_session_without_refresh_token() -> None:
     client, changes = client_with_expired_session(refreshed_session)
-    manager = client.session_manager
+    manager = client._session_manager
     session = expired_session()
     session.refresh_token = ""
     manager.storage.set_item(manager.storage_key, session.model_dump_json())
@@ -279,7 +279,7 @@ def test_a_rejected_refresh_is_an_auth_error() -> None:
 
 def test_get_session_removes_an_expired_session_without_refresh_token() -> None:
     client, changes = client_with_expired_session(refreshed_session)
-    manager = client.session_manager
+    manager = client._session_manager
     session = expired_session()
     session.refresh_token = ""
     manager.storage.set_item(manager.storage_key, session.model_dump_json())

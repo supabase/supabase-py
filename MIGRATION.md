@@ -94,7 +94,7 @@ a folder is `photos/2024/` instead of `2024`. Without `with_delimiter=True`,
 `list()` returns every object at every depth below the prefix and no folders.
 
 ```python
-from storage3.types import SortBy
+from storage3 import SortBy
 
 bucket = client.storage.from_("photos")
 sort_by = SortBy(column="created_at")

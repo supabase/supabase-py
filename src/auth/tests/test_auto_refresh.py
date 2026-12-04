@@ -82,7 +82,7 @@ async def test_async_auto_refresh_tick_refreshes_the_session_once() -> None:
             client=AsyncClient(transport=MockTransport(endpoint.handle))
         ),
     )
-    manager = client.session_manager
+    manager = client._session_manager
     changes: list[AuthStateChange] = []
     client.on_auth_state_change(changes.append)
 
@@ -116,7 +116,7 @@ async def test_async_auto_refresh_retries_a_failed_refresh_and_keeps_the_session
             client=AsyncClient(transport=MockTransport(endpoint.handle))
         ),
     )
-    manager = client.session_manager
+    manager = client._session_manager
     changes: list[AuthStateChange] = []
     client.on_auth_state_change(changes.append)
 
@@ -156,7 +156,7 @@ async def test_async_auto_refresh_persists_the_rotated_session_with_a_suspending
         ),
         storage=storage,
     )
-    manager = client.session_manager
+    manager = client._session_manager
     changes: list[AuthStateChange] = []
     client.on_auth_state_change(changes.append)
 
@@ -184,7 +184,7 @@ def test_sync_auto_refresh_tick_refreshes_the_session_once() -> None:
             client=Client(transport=MockTransport(endpoint.handle))
         ),
     )
-    manager = client.session_manager
+    manager = client._session_manager
     changes: list[AuthStateChange] = []
     client.on_auth_state_change(changes.append)
 
@@ -216,7 +216,7 @@ def test_sync_auto_refresh_retries_a_failed_refresh_and_keeps_the_session() -> N
             client=Client(transport=MockTransport(endpoint.handle))
         ),
     )
-    manager = client.session_manager
+    manager = client._session_manager
     changes: list[AuthStateChange] = []
     client.on_auth_state_change(changes.append)
 
@@ -235,3 +235,43 @@ def test_sync_auto_refresh_retries_a_failed_refresh_and_keeps_the_session() -> N
         ]
     finally:
         manager._cancel_refresh_timer()
+
+
+async def test_async_stop_auto_refresh_cancels_the_scheduled_refresh() -> None:
+    endpoint = RefreshEndpoint(refreshed)
+    client = AsyncSupabaseAuthClient(
+        url="http://auth.test",
+        http_session=AsyncHttpxSession(
+            client=AsyncClient(transport=MockTransport(endpoint.handle))
+        ),
+    )
+    manager = client._session_manager
+    await manager.save_session(session_expiring_in(3600))
+    assert manager.refresh_token_timer is not None
+
+    client.stop_auto_refresh()
+
+    assert manager.refresh_token_timer is None
+    await manager.save_session(session_expiring_in(3600))
+    assert manager.refresh_token_timer is None
+    assert endpoint.requests == []
+
+
+def test_sync_stop_auto_refresh_cancels_the_scheduled_refresh() -> None:
+    endpoint = RefreshEndpoint(refreshed)
+    client = SyncSupabaseAuthClient(
+        url="http://auth.test",
+        http_session=HttpxSession(
+            client=Client(transport=MockTransport(endpoint.handle))
+        ),
+    )
+    manager = client._session_manager
+    manager.save_session(session_expiring_in(3600))
+    assert manager.refresh_token_timer is not None
+
+    client.stop_auto_refresh()
+
+    assert manager.refresh_token_timer is None
+    manager.save_session(session_expiring_in(3600))
+    assert manager.refresh_token_timer is None
+    assert endpoint.requests == []
