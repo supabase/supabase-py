@@ -1560,7 +1560,6 @@ features:
       - StorageFileApiClient.create_signed_url
     supporting_symbols:
       - CreateSignedUrlBody
-      - CreateSignedUrlResponse
       - SignedUrlJsonResponse
   storage.file_buckets.create_signed_urls:
     status: implemented
@@ -1568,6 +1567,7 @@ features:
       - StorageFileApiClient.create_signed_urls
     supporting_symbols:
       - CreateSignedUrlsBody
+      - CreateSignedUrlResponse
       - SignedUrlsJsonItem
   storage.file_buckets.create_signed_upload_url:
     status: implemented
