@@ -175,6 +175,30 @@ What the legacy endpoint offered and `list()` does not:
 - **Old storage servers.** `POST /object/list-v2` first shipped in Supabase
   Storage v1.19.0. Older self-hosted servers cannot be listed.
 
+## Storage vector and analytics buckets match file buckets
+
+Analytics buckets use the verbs of file and vector buckets, and `delete_bucket`
+returns the `MessageResponse` of file buckets. The vector methods take keys as a
+list, `query` takes `top_k`, and the listing options are keyword-only.
+
+| Before                              | After                                             |
+| ----------------------------------- | ------------------------------------------------- |
+| `analytics().create(name)`          | `analytics().create_bucket(name)`                 |
+| `analytics().list(limit, offset)`   | `analytics().list_buckets(limit=..., offset=...)` |
+| `analytics().delete(name)`          | `analytics().delete_bucket(name)`                 |
+| `AnalyticsBucketDeleteResponse`     | `MessageResponse`                                 |
+| `index(name).get("a", "b")`         | `index(name).get(["a", "b"])`                     |
+| `index(name).query(vector, topK=3)` | `index(name).query(vector, top_k=3)`              |
+| `from_(bucket).list_indexes(token)` | `from_(bucket).list_indexes(next_token=token)`    |
+| `vectors().list_buckets(prefix)`    | `vectors().list_buckets(prefix=prefix)`           |
+
+Vector `get_bucket` and `get_index` return `None` only when the bucket or the
+index does not exist. Any other error, such as an expired token, raises
+`StorageApiError` instead of returning `None`.
+
+`vectors().bucket_pages()`, `from_(bucket).index_pages()` and
+`index(name).pages()` iterate over every page, following `nextToken`.
+
 ## One implementation for `AsyncClient` and `Client`
 
 `AsyncClient` and `Client` are defined in `supabase.client` over a shared base.

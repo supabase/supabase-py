@@ -76,13 +76,13 @@ PageCall = Callable[[Any], Any]
 PAGE_CALLS: dict[str, tuple[str, PageCall]] = {
     "bucket_pages": (
         "vectorBuckets",
-        lambda client: client.vectors().bucket_pages("cat", max_results=1),
+        lambda client: client.vectors().bucket_pages(prefix="cat", max_results=1),
     ),
     "index_pages": (
         "indexes",
         lambda client: client.vectors()
         .from_("catalog")
-        .index_pages("prod", max_results=1),
+        .index_pages(prefix="prod", max_results=1),
     ),
     "pages": (
         "vectors",
@@ -170,7 +170,7 @@ async def test_get_vectors_sends_the_keys(use_async: bool) -> None:
         lambda client: client.vectors()
         .from_("catalog")
         .index("products")
-        .get(("a", "b"), return_data=False),
+        .get(["a", "b"], return_data=False),
     )
 
     assert bodies[0]["keys"] == ["a", "b"]

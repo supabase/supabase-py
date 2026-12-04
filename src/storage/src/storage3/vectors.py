@@ -35,6 +35,7 @@ from .types import (
 )
 
 if TYPE_CHECKING:
+    import builtins
     from collections.abc import (
         AsyncIterator,
         Awaitable,
@@ -189,23 +190,23 @@ class VectorBucketScope[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
     @overload
     def index_pages(
         self: VectorBucketScope[SyncHttpIO],
-        prefix: str | None = None,
         *,
+        prefix: str | None = None,
         max_results: int | None = None,
     ) -> Iterator[ListVectorIndexesResponse]: ...
 
     @overload
     def index_pages(
         self: VectorBucketScope[AsyncHttpIO],
-        prefix: str | None = None,
         *,
+        prefix: str | None = None,
         max_results: int | None = None,
     ) -> AsyncIterator[ListVectorIndexesResponse]: ...
 
     def index_pages(
         self: VectorBucketScope[Any],
-        prefix: str | None = None,
         *,
+        prefix: str | None = None,
         max_results: int | None = None,
     ) -> Iterator[ListVectorIndexesResponse] | AsyncIterator[ListVectorIndexesResponse]:
         """Lists the indexes of the bucket page by page, following the token of
@@ -213,9 +214,7 @@ class VectorBucketScope[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
 
         Iterate with `for` on the sync client and with `async for` on the async
         client. Each page is fetched only when the loop reaches it. The
-        parameters are those of `list_indexes`. Raises `StorageException` when a
-        page returns the token it was fetched with, instead of fetching it
-        forever.
+        parameters are those of `list_indexes`.
 
         Args:
             prefix: Only lists the indexes whose name starts with this text.
@@ -223,19 +222,23 @@ class VectorBucketScope[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
 
         Returns:
             The pages of the indexes.
+
+        Raises:
+            StorageException: If a page returns the token it was fetched with,
+                instead of fetching it forever.
         """
 
         if isinstance(self.executor, AsyncHttpIO):
             async_client: VectorBucketScope[AsyncHttpIO] = self
             return _async_pages(
                 lambda token: async_client.list_indexes(
-                    prefix, max_results=max_results, next_token=token
+                    prefix=prefix, max_results=max_results, next_token=token
                 )
             )
         sync_client: VectorBucketScope[SyncHttpIO] = self
         return _sync_pages(
             lambda token: sync_client.list_indexes(
-                prefix, max_results=max_results, next_token=token
+                prefix=prefix, max_results=max_results, next_token=token
             )
         )
 
@@ -287,13 +290,13 @@ class VectorIndexScope[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
     @handle_http_io
     def get(
         self,
-        keys: Sequence[str],
+        keys: builtins.list[str],
         *,
         return_data: bool = True,
         return_metadata: bool = True,
     ) -> HttpMethod[GetVectorsResponse]:
         body = self._with_metadata(
-            keys=list(keys),
+            keys=keys,
             returnData=return_data,
             returnMetadata=return_metadata,
         )
@@ -381,8 +384,7 @@ class VectorIndexScope[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
 
         Iterate with `for` on the sync client and with `async for` on the async
         client. Each page is fetched only when the loop reaches it. The
-        parameters are those of `list`. Raises `StorageException` when a page
-        returns the token it was fetched with, instead of fetching it forever.
+        parameters are those of `list`.
 
         Args:
             max_results: The page size.
@@ -394,6 +396,10 @@ class VectorIndexScope[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
 
         Returns:
             The pages of the vectors.
+
+        Raises:
+            StorageException: If a page returns the token it was fetched with,
+                instead of fetching it forever.
         """
 
         if isinstance(self.executor, AsyncHttpIO):
@@ -445,10 +451,10 @@ class VectorIndexScope[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
         return _validate_model(response, QueryVectorsResponse)
 
     @handle_http_io
-    def delete(self, keys: Sequence[str]) -> HttpMethod[None]:
+    def delete(self, keys: builtins.list[str]) -> HttpMethod[None]:
         if len(keys) < 1 or len(keys) > 500:
             raise VectorBucketException("Keys batch size must be between 1 and 500.")
-        body = self._with_metadata(keys=list(keys))
+        body = self._with_metadata(keys=keys)
         response = yield JSONRequest(
             method="POST",
             path=["DeleteVectors"],
@@ -514,7 +520,6 @@ class StorageVectorsClient[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
         self,
         *,
         prefix: str | None = None,
-        *,
         max_results: int | None = None,
         next_token: str | None = None,
     ) -> HttpMethod[ListVectorBucketsResponse]:
@@ -541,23 +546,23 @@ class StorageVectorsClient[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
     @overload
     def bucket_pages(
         self: StorageVectorsClient[SyncHttpIO],
-        prefix: str | None = None,
         *,
+        prefix: str | None = None,
         max_results: int | None = None,
     ) -> Iterator[ListVectorBucketsResponse]: ...
 
     @overload
     def bucket_pages(
         self: StorageVectorsClient[AsyncHttpIO],
-        prefix: str | None = None,
         *,
+        prefix: str | None = None,
         max_results: int | None = None,
     ) -> AsyncIterator[ListVectorBucketsResponse]: ...
 
     def bucket_pages(
         self: StorageVectorsClient[Any],
-        prefix: str | None = None,
         *,
+        prefix: str | None = None,
         max_results: int | None = None,
     ) -> Iterator[ListVectorBucketsResponse] | AsyncIterator[ListVectorBucketsResponse]:
         """Lists the vector buckets page by page, following the token of each
@@ -565,9 +570,7 @@ class StorageVectorsClient[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
 
         Iterate with `for` on the sync client and with `async for` on the async
         client. Each page is fetched only when the loop reaches it. The
-        parameters are those of `list_buckets`. Raises `StorageException` when a
-        page returns the token it was fetched with, instead of fetching it
-        forever.
+        parameters are those of `list_buckets`.
 
         Args:
             prefix: Only lists the buckets whose name starts with this text.
@@ -575,19 +578,23 @@ class StorageVectorsClient[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
 
         Returns:
             The pages of the buckets.
+
+        Raises:
+            StorageException: If a page returns the token it was fetched with,
+                instead of fetching it forever.
         """
 
         if isinstance(self.executor, AsyncHttpIO):
             async_client: StorageVectorsClient[AsyncHttpIO] = self
             return _async_pages(
                 lambda token: async_client.list_buckets(
-                    prefix, max_results=max_results, next_token=token
+                    prefix=prefix, max_results=max_results, next_token=token
                 )
             )
         sync_client: StorageVectorsClient[SyncHttpIO] = self
         return _sync_pages(
             lambda token: sync_client.list_buckets(
-                prefix, max_results=max_results, next_token=token
+                prefix=prefix, max_results=max_results, next_token=token
             )
         )
 
