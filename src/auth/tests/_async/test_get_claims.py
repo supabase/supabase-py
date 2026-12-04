@@ -29,7 +29,9 @@ USER: dict[str, object] = {
 EC_KEY = ec.generate_private_key(ec.SECP256R1())
 OTHER_EC_KEY = ec.generate_private_key(ec.SECP256R1())
 P384_KEY = ec.generate_private_key(ec.SECP384R1())
+OTHER_P384_KEY = ec.generate_private_key(ec.SECP384R1())
 P521_KEY = ec.generate_private_key(ec.SECP521R1())
+OTHER_P521_KEY = ec.generate_private_key(ec.SECP521R1())
 RSA_KEY = rsa.generate_private_key(public_exponent=65537, key_size=2048)
 ED25519_KEY = ed25519.Ed25519PrivateKey.generate()
 
@@ -147,13 +149,22 @@ async def test_get_claims_verifies_asymmetric_tokens_locally(
     assert server.requests == ["/.well-known/jwks.json"]
 
 
-async def test_get_claims_rejects_a_header_alg_that_does_not_name_the_jwk_algorithm() -> (
-    None
-):
-    server = Server(jwks=jwks(rsa_jwk("key")))
+@pytest.mark.parametrize(
+    ("jwt", "jwk"),
+    [
+        (token(EC_KEY, "ES256"), rsa_jwk("key")),
+        (token(P521_KEY, "ES512"), ec_jwk("key", P384_KEY)),
+        (token(P384_KEY, "ES384"), ec_jwk("key", P521_KEY)),
+    ],
+    ids=["ES256-RSA", "ES512-P-384", "ES384-P-521"],
+)
+async def test_get_claims_rejects_a_header_alg_that_does_not_name_the_jwk_algorithm(
+    jwt: str, jwk: dict[str, Any]
+) -> None:
+    server = Server(jwks=jwks(jwk))
 
     with pytest.raises(AuthInvalidJwtError, match="Invalid JWT signature"):
-        await server.client().get_claims(token(EC_KEY, "ES256"))
+        await server.client().get_claims(jwt)
 
     assert "/user" not in server.requests
 
@@ -162,14 +173,8 @@ async def test_get_claims_rejects_a_header_alg_that_does_not_name_the_jwk_algori
     ("jwt", "jwk"),
     [
         (token(OTHER_EC_KEY, "ES256"), ec_jwk("key")),
-        (
-            token(ec.generate_private_key(ec.SECP384R1()), "ES384"),
-            ec_jwk("key", P384_KEY),
-        ),
-        (
-            token(ec.generate_private_key(ec.SECP521R1()), "ES512"),
-            ec_jwk("key", P521_KEY),
-        ),
+        (token(OTHER_P384_KEY, "ES384"), ec_jwk("key", P384_KEY)),
+        (token(OTHER_P521_KEY, "ES512"), ec_jwk("key", P521_KEY)),
     ],
     ids=["ES256", "ES384", "ES512"],
 )
