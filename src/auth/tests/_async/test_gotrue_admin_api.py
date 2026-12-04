@@ -10,12 +10,9 @@ from supabase_auth.types import (
     CreateSSOProviderParams,
     GenerateLinkParams,
     MFAEnroll,
-    Resend,
     SAMLAttribute,
     SAMLAttributeMapping,
     SAMLNameIDFormat,
-    SignInWithPassword,
-    SignUpWithPassword,
     UpdateOAuthClientParams,
     UpdateSSOProviderParams,
     User,
@@ -167,7 +164,7 @@ async def test_modify_confirm_email_using_update_user_by_id(
 async def test_resend(
     auth_client: AsyncSupabaseAuthClient,
 ) -> None:
-    await auth_client.resend(Resend.phone(phone="+112345678", type="sms"))
+    await auth_client.resend(phone="+112345678", type="sms")
 
 
 async def test_reauthenticate(
@@ -193,7 +190,7 @@ async def test_resend_missing_credentials(
     auth_client: AsyncSupabaseAuthClient,
 ) -> None:
     credentials = mock_user_credentials()
-    await auth_client.resend(Resend.email(type="email_change", email=credentials.email))
+    await auth_client.resend(type="email_change", email=credentials.email)
 
 
 async def test_sign_in_anonymously(
@@ -298,18 +295,10 @@ async def test_get_item_from_memory_storage(
     auth_client: AsyncSupabaseAuthClient,
 ) -> None:
     credentials = mock_user_credentials()
-    await auth_client.sign_up(
-        SignUpWithPassword.email(
-            email=credentials.email,
-            password=credentials.password,
-        )
-    )
+    await auth_client.sign_up(email=credentials.email, password=credentials.password)
 
     await auth_client.sign_in_with_password(
-        SignInWithPassword.email(
-            email=credentials.email,
-            password=credentials.password,
-        )
+        email=credentials.email, password=credentials.password
     )
     assert (
         await auth_client._session_manager.storage.get_item(
@@ -322,18 +311,10 @@ async def test_get_item_from_memory_storage(
 async def test_recover_and_refresh(auth_client: AsyncSupabaseAuthClient) -> None:
     credentials = mock_user_credentials()
     auth_client._session_manager.auto_refresh_token = True
-    await auth_client.sign_up(
-        SignUpWithPassword.email(
-            email=credentials.email,
-            password=credentials.password,
-        )
-    )
+    await auth_client.sign_up(email=credentials.email, password=credentials.password)
 
     await auth_client.sign_in_with_password(
-        SignInWithPassword.email(
-            email=credentials.email,
-            password=credentials.password,
-        )
+        email=credentials.email, password=credentials.password
     )
     await auth_client._session_manager.recover_and_refresh()
     assert (await auth_client.get_user_identities()).identities[0].identity_data[
@@ -344,19 +325,9 @@ async def test_recover_and_refresh(auth_client: AsyncSupabaseAuthClient) -> None
 async def test_update_user(auth_client: AsyncSupabaseAuthClient) -> None:
     credentials = mock_user_credentials()
     auth_client._session_manager.auto_refresh_token = True
-    await auth_client.sign_up(
-        SignUpWithPassword.email(
-            email=credentials.email,
-            password=credentials.password,
-        )
-    )
+    await auth_client.sign_up(email=credentials.email, password=credentials.password)
     await auth_client.update_user(UserAttributes(password="123e5a"))
-    await auth_client.sign_in_with_password(
-        SignInWithPassword.email(
-            email=credentials.email,
-            password="123e5a",
-        )
-    )
+    await auth_client.sign_in_with_password(email=credentials.email, password="123e5a")
 
 
 async def test_create_user_with_app_metadata(
@@ -383,18 +354,10 @@ async def test_admin_list_factors(
     import pyotp
 
     credentials = mock_user_credentials()
-    await auth_client.sign_up(
-        SignUpWithPassword.email(
-            email=credentials.email,
-            password=credentials.password,
-        )
-    )
+    await auth_client.sign_up(email=credentials.email, password=credentials.password)
 
     auth_response = await auth_client.sign_in_with_password(
-        SignInWithPassword.email(
-            email=credentials.email,
-            password=credentials.password,
-        )
+        email=credentials.email, password=credentials.password
     )
     assert auth_response.user
     enroll_response = await auth_client.mfa.enroll(

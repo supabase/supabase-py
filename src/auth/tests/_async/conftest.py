@@ -12,8 +12,6 @@ from jwt import encode
 from supabase_auth import AsyncSupabaseAuthAdmin, AsyncSupabaseAuthClient
 from supabase_auth.types import (
     AdminUserAttributes,
-    SignInWithPassword,
-    SignUpWithPassword,
     User,
 )
 
@@ -116,15 +114,9 @@ async def auth_client_with_session(
         http_session=request.param(),
     ) as client:
         credentials = mock_user_credentials()
-        await client.sign_up(
-            SignUpWithPassword.email(
-                email=credentials.email, password=credentials.password
-            )
-        )
+        await client.sign_up(email=credentials.email, password=credentials.password)
         await client.sign_in_with_password(
-            SignInWithPassword.email(
-                email=credentials.email, password=credentials.password
-            )
+            email=credentials.email, password=credentials.password
         )
         yield client
         await client.sign_out()

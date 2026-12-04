@@ -13,24 +13,12 @@ features:
       - AsyncSupabaseAuthClient.sign_up
       - SyncSupabaseAuthClient.sign_up
     supporting_symbols:
-      - SignUpWithPassword
-      - SignUpWithPassword.email
-      - SignUpWithPassword.phone
-      - SignUpWithEmailAndPasswordBody
-      - SignUpWithEmailAndPasswordCredentials
-      - SignUpWithPhoneAndPasswordBody
-      - SignUpWithPhoneAndPasswordCredentials
+      - OtpChannel
   auth.sign_in.sign_in_with_password:
     status: implemented
     symbols:
       - AsyncSupabaseAuthClient.sign_in_with_password
       - SyncSupabaseAuthClient.sign_in_with_password
-    supporting_symbols:
-      - SignInWithPassword
-      - SignInWithPassword.email
-      - SignInWithPassword.phone
-      - SignInWithEmailAndPasswordCredentials
-      - SignInWithPhoneAndPasswordCredentials
   auth.sign_in.sign_in_with_oauth:
     status: implemented
     note: "provider also accepts the identifier of a custom OIDC or OAuth provider, like custom:mycompany."
@@ -45,13 +33,7 @@ features:
       - AsyncSupabaseAuthClient.sign_in_with_otp
       - SyncSupabaseAuthClient.sign_in_with_otp
     supporting_symbols:
-      - SignInWithPasswordless
-      - SignInWithPasswordless.email
-      - SignInWithPasswordless.phone
-      - SignInWithEmailAndPasswordlessBody
-      - SignInWithEmailAndPasswordlessCredentials
-      - SignInWithPhoneAndPasswordlessBody
-      - SignInWithPhoneAndPasswordlessCredentials
+      - OtpChannel
       - AuthOtpResponse
   auth.sign_in.sign_in_with_sso:
     status: implemented
@@ -59,11 +41,6 @@ features:
       - AsyncSupabaseAuthClient.sign_in_with_sso
       - SyncSupabaseAuthClient.sign_in_with_sso
     supporting_symbols:
-      - SignInWithSSO
-      - SignInWithSSO.domain
-      - SignInWithSSO.provider_id
-      - SignInWithSSODomain
-      - SignInWithSSOProvider
       - SSOResponse
   auth.sign_in.sign_in_with_id_token:
     status: implemented
@@ -83,29 +60,12 @@ features:
       - AsyncSupabaseAuthClient.verify_otp
       - SyncSupabaseAuthClient.verify_otp
     supporting_symbols:
-      - VerifyOtp
-      - VerifyOtp.email
-      - VerifyOtp.mobile
-      - VerifyOtp.token_hash
-      - VerifyEmailOtpBody
-      - VerifyEmailOtpParams
-      - VerifyMobileOtpBody
-      - VerifyMobileOtpParams
-      - VerifyTokenHashBody
-      - VerifyTokenHashParams
+      - OtpType
   auth.sign_in.resend_confirmation:
     status: implemented
     symbols:
       - AsyncSupabaseAuthClient.resend
       - SyncSupabaseAuthClient.resend
-    supporting_symbols:
-      - Resend
-      - Resend.email
-      - Resend.phone
-      - ResendEmailBody
-      - ResendEmailCredentials
-      - ResendPhoneBody
-      - ResendPhoneCredentials
   auth.sign_in.send_password_reset_email:
     status: implemented
     symbols:
@@ -1996,8 +1956,6 @@ supporting_symbols:
   - SupabaseAuthAdminOAuth
   - SupabaseAuthAdminSSO
   - AuthResponse
-  - CaptchaToken
-  - WithCaptchaToken
   - AuthError
   - AuthApiError
   - AuthInvalidCredentialsError

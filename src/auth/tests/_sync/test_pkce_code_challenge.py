@@ -17,11 +17,7 @@ from supabase_auth.types import (
     AuthChangeEvent,
     AuthFlowType,
     AuthStateChange,
-    Resend,
     Session,
-    SignInWithPasswordless,
-    SignInWithSSO,
-    SignUpWithPassword,
     UserAttributes,
 )
 
@@ -96,7 +92,7 @@ def stored_verifier(client: SyncSupabaseAuthClient) -> str | None:
 
 
 def start_oauth_flow(client: SyncSupabaseAuthClient) -> str:
-    response = client.sign_in_with_oauth("github")
+    response = client.sign_in_with_oauth(provider="github")
     assert response.flow_id
     return response.flow_id
 
@@ -129,16 +125,14 @@ def assert_sends_challenge(
 def test_email_sign_up_pkce_sends_code_challenge() -> None:
     assert_sends_challenge(
         USER,
-        lambda client: client.sign_up(
-            SignUpWithPassword.email(email="a@example.com", password="password")
-        ),
+        lambda client: client.sign_up(email="a@example.com", password="password"),
     )
 
 
 def test_email_sign_up_implicit_omits_code_challenge() -> None:
     requests: list[Request] = []
     client = mock_client(USER, requests, flow_type="implicit")
-    client.sign_up(SignUpWithPassword.email(email="a@example.com", password="password"))
+    client.sign_up(email="a@example.com", password="password")
 
     assert "code_challenge" not in request_body(requests)
     assert stored_verifier(client) is None
@@ -147,7 +141,7 @@ def test_email_sign_up_implicit_omits_code_challenge() -> None:
 def test_phone_sign_up_pkce_omits_code_challenge() -> None:
     requests: list[Request] = []
     client = mock_client(USER, requests)
-    client.sign_up(SignUpWithPassword.phone(phone="+15555550100", password="password"))
+    client.sign_up(phone="+15555550100", password="password")
 
     assert "code_challenge" not in request_body(requests)
     assert stored_verifier(client) is None
@@ -156,36 +150,45 @@ def test_phone_sign_up_pkce_omits_code_challenge() -> None:
 def test_email_otp_pkce_sends_code_challenge() -> None:
     assert_sends_challenge(
         {},
-        lambda client: client.sign_in_with_otp(
-            SignInWithPasswordless.email(email="a@example.com")
-        ),
+        lambda client: client.sign_in_with_otp(email="a@example.com"),
     )
 
 
 def test_email_resend_pkce_sends_code_challenge() -> None:
     assert_sends_challenge(
         {},
-        lambda client: client.resend(
-            Resend.email(email="a@example.com", type="email_change")
-        ),
+        lambda client: client.resend(email="a@example.com", type="email_change"),
     )
 
 
 def test_phone_resend_pkce_omits_code_challenge() -> None:
     requests: list[Request] = []
     client = mock_client({}, requests)
-    client.resend(Resend.phone(phone="+15555550100", type="sms"))
+    client.resend(phone="+15555550100", type="sms")
 
     assert "code_challenge" not in request_body(requests)
     assert stored_verifier(client) is None
 
 
+def test_phone_otp_sends_only_the_given_fields() -> None:
+    requests: list[Request] = []
+    client = mock_client({}, requests)
+    client.sign_in_with_otp(
+        phone="+15555550100", channel="whatsapp", captcha_token="captcha"
+    )
+
+    assert request_body(requests) == {
+        "phone": "+15555550100",
+        "create_user": True,
+        "channel": "whatsapp",
+        "gotrue_meta_security": {"captcha_token": "captcha"},
+    }
+
+
 def test_sso_pkce_sends_code_challenge() -> None:
     body = assert_sends_challenge(
         {"url": "https://idp.example/sso"},
-        lambda client: client.sign_in_with_sso(
-            SignInWithSSO.domain(domain="example.com")
-        ),
+        lambda client: client.sign_in_with_sso(domain="example.com"),
     )
     assert body["domain"] == "example.com"
 
@@ -194,7 +197,7 @@ def test_sso_pkce_sends_the_provider_id_of_a_provider() -> None:
     provider_id = UUID("6f9df04a-7e61-4b36-a67c-de4d5044e04e")
     body = assert_sends_challenge(
         {"url": "https://idp.example/sso"},
-        lambda client: client.sign_in_with_sso(SignInWithSSO.provider_id(provider_id)),
+        lambda client: client.sign_in_with_sso(provider_id=provider_id),
     )
     assert body["provider_id"] == str(provider_id)
 
@@ -202,7 +205,7 @@ def test_sso_pkce_sends_the_provider_id_of_a_provider() -> None:
 def test_reset_password_pkce_stores_recovery_verifier() -> None:
     requests: list[Request] = []
     client = mock_client({}, requests)
-    client.reset_password_for_email("a@example.com")
+    client.reset_password_for_email(email="a@example.com")
 
     stored = stored_verifier(client)
     assert stored
@@ -287,7 +290,7 @@ def test_exchange_code_of_recovery_flow_notifies_password_recovery() -> None:
     client = mock_client(SESSION, requests)
     changes: list[AuthStateChange] = []
     client.on_auth_state_change(changes.append)
-    client.reset_password_for_email("a@example.com")
+    client.reset_password_for_email(email="a@example.com")
     stored = stored_verifier(client)
     assert stored
 
@@ -335,7 +338,7 @@ def test_exchange_code_saves_session_and_signs_in() -> None:
 def test_autoconfirmed_email_sign_up_removes_verifier() -> None:
     requests: list[Request] = []
     client = mock_client(SESSION, requests)
-    client.sign_up(SignUpWithPassword.email(email="a@example.com", password="password"))
+    client.sign_up(email="a@example.com", password="password")
 
     assert stored_verifier(client) is None
 
@@ -382,7 +385,7 @@ def test_raising_listener_does_not_stop_other_listeners() -> None:
 def test_oauth_pkce_returns_flow_id_of_stored_verifier() -> None:
     requests: list[Request] = []
     client = mock_client({}, requests)
-    response = client.sign_in_with_oauth("github")
+    response = client.sign_in_with_oauth(provider="github")
 
     assert response.flow_id
     verifier = flow_verifier(client, response.flow_id)
@@ -397,7 +400,7 @@ def test_oauth_pkce_returns_flow_id_of_stored_verifier() -> None:
 def test_oauth_implicit_returns_no_flow_id() -> None:
     requests: list[Request] = []
     client = mock_client({}, requests, flow_type="implicit")
-    response = client.sign_in_with_oauth("github")
+    response = client.sign_in_with_oauth(provider="github")
 
     assert response.flow_id is None
     assert pending_flows(client) == []
@@ -406,7 +409,7 @@ def test_oauth_implicit_returns_no_flow_id() -> None:
 def test_sso_pkce_returns_flow_id() -> None:
     requests: list[Request] = []
     client = mock_client({"url": "https://idp.example/sso"}, requests)
-    response = client.sign_in_with_sso(SignInWithSSO.domain(domain="example.com"))
+    response = client.sign_in_with_sso(domain="example.com")
 
     assert response.url == "https://idp.example/sso"
     assert response.flow_id
@@ -419,7 +422,7 @@ def test_link_identity_pkce_returns_flow_id() -> None:
     requests: list[Request] = []
     client = mock_client({"url": "https://github.com/login"}, requests)
     store_session(client)
-    response = client.link_identity("github")
+    response = client.link_identity(provider="github")
 
     assert response.flow_id
     verifier = flow_verifier(client, response.flow_id)
@@ -467,7 +470,7 @@ def test_exchange_without_flow_id_keeps_older_flows() -> None:
 def test_exchange_with_flow_id_strips_recovery_suffix() -> None:
     requests: list[Request] = []
     client = mock_client(SESSION, requests)
-    client.reset_password_for_email("a@example.com")
+    client.reset_password_for_email(email="a@example.com")
     [flow_id] = pending_flows(client)
     verifier = flow_verifier(client, flow_id)
     assert verifier
@@ -580,7 +583,7 @@ def test_autoconfirmed_sign_up_keeps_other_flows() -> None:
     requests: list[Request] = []
     client = mock_client(SESSION, requests)
     pending = start_oauth_flow(client)
-    client.sign_up(SignUpWithPassword.email(email="a@example.com", password="password"))
+    client.sign_up(email="a@example.com", password="password")
 
     assert pending_flows(client) == [pending]
     assert flow_verifier(client, pending)
@@ -600,7 +603,7 @@ def test_exchange_without_stored_verifier_raises_without_request() -> None:
 def test_exchange_without_flow_id_after_newer_flow_completed() -> None:
     requests: list[Request] = []
     client = mock_client(SESSION, requests)
-    client.reset_password_for_email("a@example.com")
+    client.reset_password_for_email(email="a@example.com")
     [reset_flow] = pending_flows(client)
     reset_verifier = flow_verifier(client, reset_flow)
     assert reset_verifier
@@ -640,56 +643,44 @@ def flow_id_of(redirect_to: str | None) -> str | None:
 
 
 def oauth_redirect(client: SyncSupabaseAuthClient) -> str | None:
-    response = client.sign_in_with_oauth("github", redirect_to=CALLBACK)
+    response = client.sign_in_with_oauth(provider="github", redirect_to=CALLBACK)
     return URL(response.url).query.get("redirect_to")
 
 
 def link_identity_redirect(client: SyncSupabaseAuthClient) -> str | None:
     store_session(client)
-    client.link_identity("github", redirect_to=CALLBACK)
+    client.link_identity(provider="github", redirect_to=CALLBACK)
     return None
 
 
 def sso_redirect(client: SyncSupabaseAuthClient) -> str | None:
-    client.sign_in_with_sso(
-        SignInWithSSO.domain(domain="example.com", redirect_to=CALLBACK)
-    )
+    client.sign_in_with_sso(domain="example.com", redirect_to=CALLBACK)
     return None
 
 
 def otp_redirect(client: SyncSupabaseAuthClient) -> str | None:
-    client.sign_in_with_otp(
-        SignInWithPasswordless.email(email="a@example.com", email_redirect_to=CALLBACK)
-    )
+    client.sign_in_with_otp(email="a@example.com", redirect_to=CALLBACK)
     return None
 
 
 def sign_up_redirect(client: SyncSupabaseAuthClient) -> str | None:
-    client.sign_up(
-        SignUpWithPassword.email(
-            email="a@example.com", password="password", redirect_to=CALLBACK
-        )
-    )
+    client.sign_up(email="a@example.com", password="password", redirect_to=CALLBACK)
     return None
 
 
 def resend_redirect(client: SyncSupabaseAuthClient) -> str | None:
-    client.resend(
-        Resend.email(email="a@example.com", type="signup", email_redirect_to=CALLBACK)
-    )
+    client.resend(email="a@example.com", type="signup", redirect_to=CALLBACK)
     return None
 
 
 def reset_password_redirect(client: SyncSupabaseAuthClient) -> str | None:
-    client.reset_password_for_email("a@example.com", redirect_to=CALLBACK)
+    client.reset_password_for_email(email="a@example.com", redirect_to=CALLBACK)
     return None
 
 
 def update_user_redirect(client: SyncSupabaseAuthClient) -> str | None:
     store_session(client)
-    client.update_user(
-        UserAttributes(email="new@example.com"), email_redirect_to=CALLBACK
-    )
+    client.update_user(UserAttributes(email="new@example.com"), redirect_to=CALLBACK)
     return None
 
 
@@ -749,7 +740,7 @@ def test_redirect_has_no_flow_id_with_implicit_flow() -> None:
 def test_no_redirect_is_added_without_redirect_to() -> None:
     requests: list[Request] = []
     client = mock_client({}, requests, append_flow_id_to_redirects=True)
-    client.sign_in_with_otp(SignInWithPasswordless.email(email="a@example.com"))
+    client.sign_in_with_otp(email="a@example.com")
 
     assert "redirect_to" not in requests[0].url.params
 
@@ -757,7 +748,7 @@ def test_no_redirect_is_added_without_redirect_to() -> None:
 def test_callback_flow_id_selects_its_flow() -> None:
     requests: list[Request] = []
     client = mock_client(SESSION, requests, append_flow_id_to_redirects=True)
-    client.reset_password_for_email("a@example.com", redirect_to=CALLBACK)
+    client.reset_password_for_email(email="a@example.com", redirect_to=CALLBACK)
     reset_flow = flow_id_of(sent_redirect(requests))
     assert reset_flow
     reset_verifier = flow_verifier(client, reset_flow)

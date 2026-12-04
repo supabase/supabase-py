@@ -21,9 +21,7 @@ from supabase_auth.types import (
     AuthStateChange,
     MFAEnroll,
     Session,
-    SignInWithPassword,
     SignOutReason,
-    SignUpWithPassword,
     User,
 )
 
@@ -48,11 +46,9 @@ def test_get_claims_calls_get_user_if_symmetric_jwt(
     mocker: MockerFixture, auth_client: SyncSupabaseAuthClient
 ) -> None:
     credentials = mock_user_credentials()
-    options = SignUpWithPassword.email(
-        email=credentials.email,
-        password=credentials.password,
+    response = auth_client.sign_up(
+        email=credentials.email, password=credentials.password
     )
-    response = auth_client.sign_up(options)
     assert response.user is not None
     assert response.session is not None
     payload = decode_jwt(response.session.access_token).payload
@@ -74,11 +70,9 @@ def test_get_claims_fetches_jwks_to_verify_asymmetric_jwt(
     mocker: MockerFixture, auth_client: SyncSupabaseAuthClient
 ) -> None:
     credentials = mock_user_credentials()
-    options = SignUpWithPassword.email(
-        email=credentials.email,
-        password=credentials.password,
-    )
-    user = (auth_client.sign_up(options)).user
+    user = (
+        auth_client.sign_up(email=credentials.email, password=credentials.password)
+    ).user
     assert user is not None
 
     response = auth_client.get_claims()
@@ -100,11 +94,9 @@ def test_jwks_ttl_cache_behavior(
 
     # First call should fetch JWKS from endpoint
     credentials = mock_user_credentials()
-    options = SignUpWithPassword.email(
-        email=credentials.email,
-        password=credentials.password,
-    )
-    user = (auth_client.sign_up(options)).user
+    user = (
+        auth_client.sign_up(email=credentials.email, password=credentials.password)
+    ).user
     assert user is not None
 
     auth_client.get_claims()
@@ -136,7 +128,7 @@ def test_set_session_with_valid_tokens(
 
     # First sign up to get valid tokens
     signup_response = auth_client.sign_up(
-        SignUpWithPassword.email(email=credentials.email, password=credentials.password)
+        email=credentials.email, password=credentials.password
     )
     assert signup_response.session is not None
 
@@ -165,7 +157,7 @@ def test_set_session_with_expired_token(
 
     # First sign up to get valid tokens
     signup_response = auth_client.sign_up(
-        SignUpWithPassword.email(email=credentials.email, password=credentials.password)
+        email=credentials.email, password=credentials.password
     )
     assert signup_response.session is not None
 
@@ -203,7 +195,7 @@ def test_set_session_without_refresh_token(
 
     # First sign up to get valid tokens
     signup_response = auth_client.sign_up(
-        SignUpWithPassword.email(email=credentials.email, password=credentials.password)
+        email=credentials.email, password=credentials.password
     )
     assert signup_response.session is not None
 
@@ -240,7 +232,7 @@ def test_mfa_enroll(auth_client_with_session: SyncSupabaseAuthClient) -> None:
 
     # First sign up to get a valid session
     _signup_response = auth_client_with_session.sign_up(
-        SignUpWithPassword.email(email=credentials.email, password=credentials.password)
+        email=credentials.email, password=credentials.password
     )
     # Test MFA enrollment
     enroll_response = auth_client_with_session.mfa.enroll(
@@ -259,7 +251,7 @@ def test_mfa_challenge(auth_client: SyncSupabaseAuthClient) -> None:
 
     # First sign up to get a valid session
     signup_response = auth_client.sign_up(
-        SignUpWithPassword.email(email=credentials.email, password=credentials.password)
+        email=credentials.email, password=credentials.password
     )
     assert signup_response.session is not None
 
@@ -279,7 +271,7 @@ def test_mfa_unenroll(auth_client: SyncSupabaseAuthClient) -> None:
 
     # First sign up to get a valid session
     signup_response = auth_client.sign_up(
-        SignUpWithPassword.email(email=credentials.email, password=credentials.password)
+        email=credentials.email, password=credentials.password
     )
     assert signup_response.session is not None
 
@@ -298,7 +290,7 @@ def test_mfa_list_factors(auth_client: SyncSupabaseAuthClient) -> None:
 
     # First sign up to get a valid session
     signup_response = auth_client.sign_up(
-        SignUpWithPassword.email(email=credentials.email, password=credentials.password)
+        email=credentials.email, password=credentials.password
     )
     assert signup_response.session is not None
 
@@ -325,7 +317,7 @@ def test_get_authenticator_assurance_level(
 
     # Sign up to get a valid session
     signup_response = auth_client.sign_up(
-        SignUpWithPassword.email(email=credentials.email, password=credentials.password)
+        email=credentials.email, password=credentials.password
     )
     assert signup_response.session is not None
 
@@ -340,7 +332,7 @@ def test_get_user_identities(auth_client: SyncSupabaseAuthClient) -> None:
 
     # Sign up to get a valid session
     signup_response = auth_client.sign_up(
-        SignUpWithPassword.email(email=credentials.email, password=credentials.password)
+        email=credentials.email, password=credentials.password
     )
     assert signup_response.session is not None
 
@@ -356,16 +348,13 @@ def test_sign_in_with_password(auth_client: SyncSupabaseAuthClient) -> None:
 
     # First create a user we can sign in with
     signup_response = auth_client.sign_up(
-        SignUpWithPassword.email(email=credentials.email, password=credentials.password)
+        email=credentials.email, password=credentials.password
     )
     assert signup_response.session is not None
 
     # Test signing in with the same credentials (email)
     signin_response = auth_client.sign_in_with_password(
-        SignInWithPassword.email(
-            email=credentials.email,
-            password=credentials.password,
-        )
+        email=credentials.email, password=credentials.password
     )
 
     # Verify the response has a valid session and user
@@ -375,10 +364,7 @@ def test_sign_in_with_password(auth_client: SyncSupabaseAuthClient) -> None:
 
     try:
         auth_client.sign_in_with_password(
-            SignInWithPassword.email(
-                email=credentials.email,
-                password="wrong_password",
-            )
+            email=credentials.email, password="wrong_password"
         )
         raise AssertionError("Expected AuthApiError for wrong password")
     except AuthApiError:
@@ -389,15 +375,12 @@ def test_sign_out(auth_client: SyncSupabaseAuthClient) -> None:
     credentials = mock_user_credentials()
 
     signup_response = auth_client.sign_up(
-        SignUpWithPassword.email(email=credentials.email, password=credentials.password)
+        email=credentials.email, password=credentials.password
     )
     assert signup_response.session is not None
 
     signin_response = auth_client.sign_in_with_password(
-        SignInWithPassword.email(
-            email=credentials.email,
-            password=credentials.password,
-        )
+        email=credentials.email, password=credentials.password
     )
 
     # Verify the response has a valid session and user
@@ -433,7 +416,7 @@ def test_sign_in_with_oauth_does_not_mutate_query_params(
     query_params = {"prompt": "consent"}
 
     response = auth_client.sign_in_with_oauth(
-        "github",
+        provider="github",
         redirect_to="https://example.com/callback",
         query_params=query_params,
     )
