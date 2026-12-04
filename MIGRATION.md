@@ -14,7 +14,6 @@ change.
 | `realtime`           | `RealtimeClient.channel(topic, params=...)`                      | `RealtimeClient.channel(topic, options=...)`                                         |
 | `realtime`           | `RealtimeChannel(socket, topic, params=...)`                     | `RealtimeChannel(socket, topic, options=...)`                                        |
 | `realtime`           | `RealtimeChannel.params`                                         | `RealtimeChannel.options`                                                            |
-| `realtime`           | `PresenceOpts`                                                   | `PresenceOptions`                                                                    |
 | `realtime`           | `VSN`                                                            | `PROTOCOL_VERSION`                                                                   |
 | `supabase`           | `RealtimeClientOptions` keys `hb_interval`, `hb_timeout`         | `heartbeat_interval`, `heartbeat_timeout`                                            |
 | `supabase`           | `AClient`                                                        | `AsyncClient`                                                                        |
@@ -596,6 +595,10 @@ channel is not joined, `PushRejectedError` when the server replies with an
 error, and `ChannelClosedError` when the channel closes before the server
 replies. `presence_state()` returns a copy, and `unsubscribe()` clears the
 presence state and yields a `PresenceLeave` for every key.
+
+`PresenceOpts`, `PresenceEvents`, `PresenceDiff`, `RealtimePresenceJoinPayload`,
+`RealtimePresenceLeavePayload` and `RealtimePresenceListenEvents` are removed.
+Nothing used them; `presence_events()` yields the presence events.
 
 ## Realtime `close()` is `aclose()`
 
