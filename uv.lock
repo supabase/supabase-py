@@ -1456,7 +1456,7 @@ wheels = [
 
 [[package]]
 name = "postgrest"
-version = "3.0.0a2"
+version = "3.0.0a1"
 source = { editable = "src/postgrest" }
 dependencies = [
     { name = "pydantic" },
@@ -2217,7 +2217,7 @@ wheels = [
 
 [[package]]
 name = "realtime"
-version = "3.0.0a2"
+version = "3.0.0a1"
 source = { editable = "src/realtime" }
 dependencies = [
     { name = "postgrest" },
@@ -2385,7 +2385,7 @@ wheels = [
 
 [[package]]
 name = "storage3"
-version = "3.0.0a2"
+version = "3.0.0a1"
 source = { editable = "src/storage" }
 dependencies = [
     { name = "pydantic" },
@@ -2489,7 +2489,7 @@ wheels = [
 
 [[package]]
 name = "supabase"
-version = "3.0.0a2"
+version = "3.0.0a1"
 source = { editable = "src/supabase" }
 dependencies = [
     { name = "postgrest" },
@@ -2581,7 +2581,7 @@ tests = [
 
 [[package]]
 name = "supabase-auth"
-version = "3.0.0a2"
+version = "3.0.0a1"
 source = { editable = "src/auth" }
 dependencies = [
     { name = "pydantic" },
@@ -2670,7 +2670,7 @@ tests = [
 
 [[package]]
 name = "supabase-functions"
-version = "3.0.0a2"
+version = "3.0.0a1"
 source = { editable = "src/functions" }
 dependencies = [
     { name = "pydantic" },
@@ -2743,7 +2743,7 @@ tests = [
 
 [[package]]
 name = "supabase-typegen"
-version = "3.0.0a2"
+version = "3.0.0a1"
 source = { editable = "src/typegen" }
 dependencies = [
     { name = "pydantic" },
@@ -2814,7 +2814,7 @@ tests = [
 
 [[package]]
 name = "supabase-utils"
-version = "3.0.0a2"
+version = "3.0.0a1"
 source = { editable = "src/utils" }
 dependencies = [
     { name = "pydantic" },
