@@ -24,7 +24,6 @@ from storage3.resumable import (
 )
 from storage3.types import (
     AnalyticsBucket,
-    AnalyticsBucketDeleteResponse,
     Bucket,
     BucketName,
     CreateSignedUrlResponse,
@@ -65,7 +64,6 @@ __all__ = [
     "DEFAULT_CHUNK_SIZE",
     "DEFAULT_RESUMABLE_RETRY",
     "AnalyticsBucket",
-    "AnalyticsBucketDeleteResponse",
     "AsyncResumableUpload",
     "AsyncStorageClient",
     "AsyncStorageDownload",

@@ -54,7 +54,7 @@ async def test_list_indexes_sends_camel_case_pagination(use_async: bool) -> None
         handler,
         lambda client: client.vectors()
         .from_("my-bucket")
-        .list_indexes(next_token="cursor-1", max_results=10, prefix="idx-"),
+        .list_indexes(prefix="idx-", max_results=10, next_token="cursor-1"),
     )
 
     assert captured["url"].endswith("/vector/ListIndexes")

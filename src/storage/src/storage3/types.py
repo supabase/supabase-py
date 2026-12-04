@@ -349,10 +349,6 @@ SortOrder = Literal["asc", "desc"]
 AnalyticsBucketsParser = TypeAdapter(list[AnalyticsBucket])
 
 
-class AnalyticsBucketDeleteResponse(BaseModel, extra="ignore"):
-    message: str
-
-
 class VectorBucketEncryptionConfiguration(
     BaseModel, extra="ignore", validate_by_name=True
 ):

@@ -1793,6 +1793,7 @@ features:
     status: implemented
     symbols:
       - StorageVectorsClient.list_buckets
+      - StorageVectorsClient.bucket_pages
     supporting_symbols:
       - ListVectorBucketsItem
       - ListVectorBucketsResponse
@@ -1839,6 +1840,7 @@ features:
     status: implemented
     symbols:
       - VectorBucketScope.list_indexes
+      - VectorBucketScope.index_pages
     supporting_symbols:
       - ListIndexesResponseItem
       - ListVectorIndexesResponse
@@ -1863,6 +1865,7 @@ features:
     status: implemented
     symbols:
       - VectorIndexScope.list
+      - VectorIndexScope.pages
     supporting_symbols:
       - ListVectorsResponse
   storage.vector_buckets.query_vectors:
@@ -1883,7 +1886,7 @@ features:
   storage.analytics.create_analytics_bucket:
     status: implemented
     symbols:
-      - StorageAnalyticsClient.create
+      - StorageAnalyticsClient.create_bucket
     supporting_symbols:
       - StorageClient.analytics
       - StorageAnalyticsClient
@@ -1891,13 +1894,13 @@ features:
   storage.analytics.list_analytics_buckets:
     status: implemented
     symbols:
-      - StorageAnalyticsClient.list
+      - StorageAnalyticsClient.list_buckets
   storage.analytics.delete_analytics_bucket:
     status: implemented
     symbols:
-      - StorageAnalyticsClient.delete
+      - StorageAnalyticsClient.delete_bucket
     supporting_symbols:
-      - AnalyticsBucketDeleteResponse
+      - MessageResponse
   storage.analytics.access_catalog:
     status: implemented
     note: "catalog() returns a pyiceberg RestCatalog scoped to the analytics bucket's REST Catalog."

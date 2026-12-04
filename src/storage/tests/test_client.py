@@ -287,7 +287,7 @@ BUCKET_ACTIONS: dict[str, BucketAction] = {
     ),
     "delete_bucket_lifecycle": lambda client, id: client.delete_bucket_lifecycle(id),
     "purge_bucket_cache": lambda client, id: client.purge_bucket_cache(id),
-    "analytics_delete": lambda client, id: client.analytics().delete(id),
+    "analytics_delete_bucket": lambda client, id: client.analytics().delete_bucket(id),
 }
 
 
