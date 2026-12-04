@@ -28,8 +28,8 @@ from realtime.types import (
     RealtimePostgresChangesListenEvent,
 )
 
-INSERT = RealtimePostgresChangesListenEvent.Insert
-DELETE = RealtimePostgresChangesListenEvent.Delete
+INSERT = RealtimePostgresChangesListenEvent.INSERT
+DELETE = RealtimePostgresChangesListenEvent.DELETE
 URL = "wss://example.supabase.co/realtime/v1"
 
 
@@ -319,14 +319,14 @@ class ChangesConnection:
 
     async def send(self, frame: str | bytes, /) -> None:
         message = decode(frame)
-        if message.ref is None or message.event == ChannelEvents.access_token:
+        if message.ref is None or message.event == ChannelEvents.ACCESS_TOKEN:
             return
-        joined = message.event == ChannelEvents.join
+        joined = message.event == ChannelEvents.JOIN
         response: dict[str, JSON] = {}
         if joined:
             response = {"postgres_changes": self.bindings(message)}
         reply = Message(
-            event=ChannelEvents.reply,
+            event=ChannelEvents.REPLY,
             topic=message.topic,
             ref=message.ref,
             payload={"status": "ok", "response": response},
@@ -359,7 +359,7 @@ class ChangesConnection:
     def change(self, topic: str, payload: JSON) -> str | bytes:
         assert isinstance(payload, dict)
         return encode(
-            Message(event=ChannelEvents.postgres_changes, topic=topic, payload=payload)
+            Message(event=ChannelEvents.POSTGRES_CHANGES, topic=topic, payload=payload)
         )
 
     async def __call__(self, url: str) -> WebSocketConnection:
@@ -491,7 +491,7 @@ class TestMessages:
     async def test_a_change_of_both_bindings_is_typed(self) -> None:
         options = (
             RealtimeChannelOptions()
-            .postgres_changes(RealtimePostgresChangesListenEvent.All)
+            .postgres_changes(RealtimePostgresChangesListenEvent.ALL)
             .postgres_changes(INSERT, Books)
         )
 

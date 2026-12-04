@@ -29,9 +29,9 @@ class InMemoryConnection:
             raise ConnectionError("the connection is closed")
         sent = decode(message)
         self.sent.append(sent)
-        if sent.ref is not None and sent.event != ChannelEvents.access_token:
+        if sent.ref is not None and sent.event != ChannelEvents.ACCESS_TOKEN:
             reply = Message(
-                event=ChannelEvents.reply,
+                event=ChannelEvents.REPLY,
                 topic=sent.topic,
                 ref=sent.ref,
                 payload={"status": "ok", "response": {"postgres_changes": []}},
@@ -72,7 +72,7 @@ async def test_the_client_connects_with_the_transport() -> None:
         await channel.subscribe()
         transport.connections[0].push(
             Message(
-                event=ChannelEvents.broadcast,
+                event=ChannelEvents.BROADCAST,
                 topic=channel.topic,
                 payload={"type": "broadcast", "event": "ping", "payload": {}},
             )
@@ -81,7 +81,7 @@ async def test_the_client_connects_with_the_transport() -> None:
 
     assert isinstance(message, BroadcastMessage)
     assert transport.urls == [f"{URL}/websocket?vsn=2.0.0"]
-    assert transport.connections[0].sent[0].event == ChannelEvents.join
+    assert transport.connections[0].sent[0].event == ChannelEvents.JOIN
     assert transport.connections[0].closed
 
 

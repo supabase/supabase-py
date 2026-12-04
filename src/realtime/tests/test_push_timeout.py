@@ -61,20 +61,20 @@ class FakeServer:
         async for raw in connection:
             message = decode(raw)
             self.received.append(message)
-            if message.event == ChannelEvents.presence:
+            if message.event == ChannelEvents.PRESENCE:
                 self.presence_received.set()
-            if message.event == ChannelEvents.broadcast:
+            if message.event == ChannelEvents.BROADCAST:
                 self.broadcast_received.set()
             if message.ref is None or message.event in self.silent_events:
                 continue
-            if message.event == ChannelEvents.join and self.drop_on_join:
+            if message.event == ChannelEvents.JOIN and self.drop_on_join:
                 await connection.close()
                 return
             payload: dict[str, JSON] = {"status": "ok", "response": {}}
-            if message.event == ChannelEvents.join:
+            if message.event == ChannelEvents.JOIN:
                 payload = self.join_reply
             reply = Message(
-                event=ChannelEvents.reply,
+                event=ChannelEvents.REPLY,
                 topic=message.topic,
                 ref=message.ref,
                 payload=payload,
@@ -106,7 +106,7 @@ async def server() -> AsyncIterator[FakeServer]:
 async def test_a_join_without_a_reply_times_out_and_is_left(
     server: FakeServer,
 ) -> None:
-    server.silent_events = {ChannelEvents.join}
+    server.silent_events = {ChannelEvents.JOIN}
     async with connect_once(server.url, timeout=0.1) as client:
         channel = client.channel("room")
         with pytest.raises(RealtimeTimeoutError) as error:
@@ -114,20 +114,20 @@ async def test_a_join_without_a_reply_times_out_and_is_left(
         await asyncio.sleep(0.05)
         connected = client._is_connected()
 
-    assert error.value.event == ChannelEvents.join
+    assert error.value.event == ChannelEvents.JOIN
     assert error.value.topic == channel.topic
     assert error.value.timeout == 0.1
     assert channel.state == ChannelStates.CLOSED
     assert connected
-    (join,) = server.sent(ChannelEvents.join)
-    (leave,) = server.sent(ChannelEvents.leave)
+    (join,) = server.sent(ChannelEvents.JOIN)
+    (leave,) = server.sent(ChannelEvents.LEAVE)
     assert leave.join_ref == join.ref
 
 
 async def test_a_presence_update_without_a_reply_times_out(
     server: FakeServer,
 ) -> None:
-    server.silent_events = {ChannelEvents.presence}
+    server.silent_events = {ChannelEvents.PRESENCE}
     async with connect_once(server.url, timeout=0.1) as client:
         channel = client.channel("room")
         await channel.subscribe()
@@ -142,7 +142,7 @@ async def test_a_presence_update_without_a_reply_times_out(
 async def test_a_presence_update_can_be_given_a_shorter_timeout(
     server: FakeServer,
 ) -> None:
-    server.silent_events = {ChannelEvents.presence}
+    server.silent_events = {ChannelEvents.PRESENCE}
     async with connect_once(server.url, timeout=10) as client:
         channel = client.channel("room")
         await channel.subscribe()
@@ -159,12 +159,12 @@ async def send_to_client(server: FakeServer, message: Message) -> None:
     await server.connections[-1].send(encode(message))
 
 
-@pytest.mark.parametrize("event", [ChannelEvents.close, ChannelEvents.error])
+@pytest.mark.parametrize("event", [ChannelEvents.CLOSE, ChannelEvents.ERROR])
 @pytest.mark.parametrize("untrack", [False, True], ids=["track", "untrack"])
 async def test_a_presence_update_fails_at_once_when_the_channel_closes(
     server: FakeServer, event: ChannelEvents, untrack: bool
 ) -> None:
-    server.silent_events = {ChannelEvents.presence}
+    server.silent_events = {ChannelEvents.PRESENCE}
     async with connect_once(server.url, timeout=10) as client:
         channel = client.channel("room")
         await channel.subscribe()
@@ -192,7 +192,7 @@ async def test_a_presence_update_fails_at_once_when_the_channel_closes(
 async def test_a_presence_update_fails_at_once_when_the_connection_drops(
     server: FakeServer, untrack: bool
 ) -> None:
-    server.silent_events = {ChannelEvents.presence}
+    server.silent_events = {ChannelEvents.PRESENCE}
     async with connect_once(server.url, timeout=10) as client:
         channel = client.channel("room")
         await channel.subscribe()
@@ -202,7 +202,7 @@ async def test_a_presence_update_fails_at_once_when_the_connection_drops(
         await send_to_client(
             server,
             Message(
-                event=ChannelEvents.system,
+                event=ChannelEvents.SYSTEM,
                 topic=channel.topic,
                 payload={"message": "an earlier warning", "status": "error"},
             ),
@@ -220,7 +220,7 @@ async def test_a_presence_update_fails_at_once_when_the_connection_drops(
 async def test_an_acknowledged_broadcast_fails_at_once_when_the_connection_drops(
     server: FakeServer,
 ) -> None:
-    server.silent_events = {ChannelEvents.broadcast}
+    server.silent_events = {ChannelEvents.BROADCAST}
     async with connect_once(server.url, timeout=10) as client:
         options = RealtimeChannelOptions().broadcast(ack=True)
         channel = client.channel("room", options=options)
@@ -237,7 +237,7 @@ async def test_an_acknowledged_broadcast_fails_at_once_when_the_connection_drops
 async def test_a_presence_update_fails_at_once_when_the_heartbeat_times_out(
     server: FakeServer,
 ) -> None:
-    server.silent_events = {ChannelEvents.presence}
+    server.silent_events = {ChannelEvents.PRESENCE}
     async with connect_once(
         server.url, heartbeat_interval=0.05, heartbeat_timeout=0.05, timeout=10
     ) as client:
@@ -245,7 +245,7 @@ async def test_a_presence_update_fails_at_once_when_the_heartbeat_times_out(
         await channel.subscribe()
         pending = asyncio.ensure_future(channel.track({"user": "a"}))
         await asyncio.wait_for(server.presence_received.wait(), timeout=1)
-        server.silent_events.add(ChannelEvents.heartbeat)
+        server.silent_events.add(ChannelEvents.HEARTBEAT)
         with pytest.raises(ChannelClosedError) as error:
             await asyncio.wait_for(pending, timeout=1)
 
@@ -259,14 +259,14 @@ async def test_untrack_sends_no_payload(server: FakeServer) -> None:
         await channel.subscribe()
         await channel.untrack()
 
-    (untrack,) = server.sent(ChannelEvents.presence)
+    (untrack,) = server.sent(ChannelEvents.PRESENCE)
     assert untrack.payload == {"event": "untrack"}
 
 
 async def test_a_presence_update_fails_with_the_servers_system_error(
     server: FakeServer,
 ) -> None:
-    server.silent_events = {ChannelEvents.presence}
+    server.silent_events = {ChannelEvents.PRESENCE}
     async with connect_once(server.url, timeout=10) as client:
         channel = client.channel("room")
         await channel.subscribe()
@@ -276,7 +276,7 @@ async def test_a_presence_update_fails_with_the_servers_system_error(
         await send_to_client(
             server,
             Message(
-                event=ChannelEvents.system,
+                event=ChannelEvents.SYSTEM,
                 topic=channel.topic,
                 payload={
                     "channel": "room",
@@ -289,7 +289,7 @@ async def test_a_presence_update_fails_with_the_servers_system_error(
         await send_to_client(
             server,
             Message(
-                event=ChannelEvents.close,
+                event=ChannelEvents.CLOSE,
                 topic=channel.topic,
                 payload={},
                 join_ref=channel.join_ref,
@@ -305,7 +305,7 @@ async def test_a_presence_update_fails_with_the_servers_system_error(
 async def test_a_presence_update_fails_at_once_on_unsubscribe(
     server: FakeServer,
 ) -> None:
-    server.silent_events = {ChannelEvents.presence}
+    server.silent_events = {ChannelEvents.PRESENCE}
     async with connect_once(server.url, timeout=10) as client:
         channel = client.channel("room")
         await channel.subscribe()
@@ -319,7 +319,7 @@ async def test_a_presence_update_fails_at_once_on_unsubscribe(
 async def test_a_presence_update_of_an_earlier_join_is_not_failed_by_its_close(
     server: FakeServer,
 ) -> None:
-    server.silent_events = {ChannelEvents.presence}
+    server.silent_events = {ChannelEvents.PRESENCE}
     async with connect_once(server.url, timeout=0.3) as client:
         channel = client.channel("room")
         await channel.subscribe()
@@ -328,7 +328,7 @@ async def test_a_presence_update_of_an_earlier_join_is_not_failed_by_its_close(
         await send_to_client(
             server,
             Message(
-                event=ChannelEvents.close,
+                event=ChannelEvents.CLOSE,
                 topic=channel.topic,
                 payload={},
                 join_ref="earlier",
@@ -340,7 +340,7 @@ async def test_a_presence_update_of_an_earlier_join_is_not_failed_by_its_close(
 
 def system_error(channel: RealtimeChannel, reason: str) -> Message:
     return Message(
-        event=ChannelEvents.system,
+        event=ChannelEvents.SYSTEM,
         topic=channel.topic,
         payload={
             "channel": "room",
@@ -353,7 +353,7 @@ def system_error(channel: RealtimeChannel, reason: str) -> Message:
 
 def channel_close(channel: RealtimeChannel) -> Message:
     return Message(
-        event=ChannelEvents.close,
+        event=ChannelEvents.CLOSE,
         topic=channel.topic,
         payload={},
         join_ref=channel.join_ref,
@@ -363,7 +363,7 @@ def channel_close(channel: RealtimeChannel) -> Message:
 async def test_a_system_error_followed_by_other_messages_is_not_the_reason(
     server: FakeServer,
 ) -> None:
-    server.silent_events = {ChannelEvents.presence}
+    server.silent_events = {ChannelEvents.PRESENCE}
     async with connect_once(server.url, timeout=10) as client:
         channel = client.channel("room")
         await channel.subscribe()
@@ -373,7 +373,7 @@ async def test_a_system_error_followed_by_other_messages_is_not_the_reason(
         await send_to_client(
             server,
             Message(
-                event=ChannelEvents.broadcast,
+                event=ChannelEvents.BROADCAST,
                 topic=channel.topic,
                 payload={"type": "broadcast", "event": "ping", "payload": {}},
             ),
@@ -388,7 +388,7 @@ async def test_a_system_error_followed_by_other_messages_is_not_the_reason(
 async def test_a_presence_update_fails_at_once_when_the_client_closes(
     server: FakeServer,
 ) -> None:
-    server.silent_events = {ChannelEvents.presence}
+    server.silent_events = {ChannelEvents.PRESENCE}
     client = RealtimeClient(server.url, timeout=10)
     channel = client.channel("room")
     await channel.subscribe()
@@ -405,7 +405,7 @@ async def test_a_reply_that_arrived_before_the_close_is_returned() -> None:
     loop = asyncio.get_running_loop()
     reply: asyncio.Future[Message] = loop.create_future()
     closed: asyncio.Future[Message] = loop.create_future()
-    message = Message(event=ChannelEvents.reply, topic="realtime:room", payload={})
+    message = Message(event=ChannelEvents.REPLY, topic="realtime:room", payload={})
     reply.set_result(message)
     closed.set_exception(ChannelClosedError("realtime:room", None))
 
@@ -414,7 +414,7 @@ async def test_a_reply_that_arrived_before_the_close_is_returned() -> None:
 
 
 async def test_an_unsubscribe_without_a_reply_times_out(server: FakeServer) -> None:
-    server.silent_events = {ChannelEvents.leave}
+    server.silent_events = {ChannelEvents.LEAVE}
     client = RealtimeClient(server.url, timeout=0.1)
     channel = client.channel("room")
     await channel.subscribe()
@@ -429,7 +429,7 @@ async def test_an_unsubscribe_without_a_reply_times_out(server: FakeServer) -> N
 async def test_an_acknowledged_broadcast_without_a_reply_times_out(
     server: FakeServer,
 ) -> None:
-    server.silent_events = {ChannelEvents.broadcast}
+    server.silent_events = {ChannelEvents.BROADCAST}
     async with connect_once(server.url, timeout=0.1) as client:
         options = RealtimeChannelOptions().broadcast(ack=True)
         async with client.channel("room", options) as channel:
@@ -438,7 +438,7 @@ async def test_an_acknowledged_broadcast_without_a_reply_times_out(
 
 
 async def test_the_heartbeat_uses_its_own_timeout(server: FakeServer) -> None:
-    server.silent_events = {ChannelEvents.heartbeat}
+    server.silent_events = {ChannelEvents.HEARTBEAT}
     async with connect_once(
         server.url, heartbeat_interval=0.05, heartbeat_timeout=0.05, timeout=10
     ) as client:
@@ -447,14 +447,14 @@ async def test_the_heartbeat_uses_its_own_timeout(server: FakeServer) -> None:
         with pytest.raises(RealtimeTimeoutError) as error:
             await asyncio.wait_for(failure, timeout=1)
 
-    assert error.value.event == ChannelEvents.heartbeat
+    assert error.value.event == ChannelEvents.HEARTBEAT
     assert error.value.timeout == 0.05
 
 
 async def test_a_heartbeat_timeout_during_a_join_raises_not_connected(
     server: FakeServer,
 ) -> None:
-    server.silent_events = {ChannelEvents.join, ChannelEvents.heartbeat}
+    server.silent_events = {ChannelEvents.JOIN, ChannelEvents.HEARTBEAT}
     client = RealtimeClient(
         server.url, heartbeat_interval=0.05, heartbeat_timeout=0.05, timeout=10
     )
@@ -466,14 +466,14 @@ async def test_a_heartbeat_timeout_during_a_join_raises_not_connected(
 
     cause = error.value.__cause__
     assert isinstance(cause, RealtimeTimeoutError)
-    assert cause.event == ChannelEvents.heartbeat
-    assert server.sent(ChannelEvents.leave) == []
+    assert cause.event == ChannelEvents.HEARTBEAT
+    assert server.sent(ChannelEvents.LEAVE) == []
 
 
 async def test_leaving_on_exit_without_a_reply_does_not_raise(
     server: FakeServer,
 ) -> None:
-    server.silent_events = {ChannelEvents.leave}
+    server.silent_events = {ChannelEvents.LEAVE}
     client = RealtimeClient(server.url, timeout=0.1)
 
     async with client.channel("room") as channel:
@@ -570,7 +570,7 @@ def test_a_full_queue_drops_its_oldest_message_and_warns_once(
         for index in range(4):
             channel._receive(
                 Message(
-                    event=ChannelEvents.broadcast,
+                    event=ChannelEvents.BROADCAST,
                     topic=channel.topic,
                     payload={"index": index},
                 )
@@ -585,7 +585,7 @@ def test_a_full_queue_warns_again_after_it_was_read(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     channel = RealtimeClient("http://localhost", max_queued_messages=1).channel("room")
-    message = Message(event=ChannelEvents.broadcast, topic=channel.topic, payload={})
+    message = Message(event=ChannelEvents.BROADCAST, topic=channel.topic, payload={})
 
     with caplog.at_level(logging.WARNING, logger="supabase.realtime.channel"):
         channel._receive(message)
@@ -603,14 +603,14 @@ def test_a_full_queue_keeps_the_presence_state() -> None:
 
     channel._receive(
         Message(
-            event=ChannelEvents.presence_state,
+            event=ChannelEvents.PRESENCE_STATE,
             topic=channel.topic,
             payload={"alice": {"metas": [{"phx_ref": "ref-alice"}]}},
         )
     )
     channel._receive(
         Message(
-            event=ChannelEvents.presence_diff,
+            event=ChannelEvents.PRESENCE_DIFF,
             topic=channel.topic,
             payload={
                 "joins": {"bob": {"metas": [{"phx_ref": "ref-bob"}]}},

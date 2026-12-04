@@ -13,7 +13,7 @@ def test_builders_return_new_options_and_keep_the_original() -> None:
         options.broadcast(ack=True)
         .presence(key="user", enabled=True)
         .private()
-        .postgres_changes(RealtimePostgresChangesListenEvent.Insert, table="todos")
+        .postgres_changes(RealtimePostgresChangesListenEvent.INSERT, table="todos")
         .wait_for_postgres_changes(timeout=2.5)
     )
 
@@ -31,11 +31,11 @@ def test_builders_return_new_options_and_keep_the_original() -> None:
 
 def test_postgres_changes_do_not_leak_between_copies() -> None:
     base = RealtimeChannelOptions().postgres_changes(
-        RealtimePostgresChangesListenEvent.Insert, table="todos"
+        RealtimePostgresChangesListenEvent.INSERT, table="todos"
     )
 
-    first = base.postgres_changes(RealtimePostgresChangesListenEvent.Update, table="a")
-    second = base.postgres_changes(RealtimePostgresChangesListenEvent.Delete, table="b")
+    first = base.postgres_changes(RealtimePostgresChangesListenEvent.UPDATE, table="a")
+    second = base.postgres_changes(RealtimePostgresChangesListenEvent.DELETE, table="b")
 
     assert [binding.table for binding in base.postgres_changes_bindings] == ["todos"]
     assert [binding.table for binding in first.postgres_changes_bindings] == [
@@ -58,7 +58,7 @@ def test_options_are_frozen() -> None:
 def test_given_sequences_are_copied() -> None:
     columns = ["id"]
     binding = PostgresChangesBinding(
-        event=RealtimePostgresChangesListenEvent.Insert,
+        event=RealtimePostgresChangesListenEvent.INSERT,
         table="todos",
         schema="public",
         filter=None,

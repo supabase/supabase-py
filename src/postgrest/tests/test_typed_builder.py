@@ -490,7 +490,7 @@ class TestShapes:
 
         response = builder.select(Books).count().execute()
 
-        assert executor.only_request.count is CountMethod.exact
+        assert executor.only_request.count is CountMethod.EXACT
         assert response == CountedResponse(
             [BooksRow.model_validate(DUNE), BooksRow.model_validate(EMMA)], 7
         )
@@ -498,9 +498,9 @@ class TestShapes:
     def test_count_keeps_the_shape_it_follows(self) -> None:
         builder, executor = books(TableResult(data=DUNE, count=1))
 
-        response = builder.select(Books).single().count(CountMethod.planned).execute()
+        response = builder.select(Books).single().count(CountMethod.PLANNED).execute()
 
-        assert executor.only_request.count is CountMethod.planned
+        assert executor.only_request.count is CountMethod.PLANNED
         assert executor.only_request.shape is ResultShape.SINGLE
         assert response == CountedResponse(BooksRow.model_validate(DUNE), 1)
 
@@ -510,14 +510,14 @@ class TestShapes:
         count = (
             builder.select(Books)
             .where(Books.id > 1)
-            .count(CountMethod.estimated)
+            .count(CountMethod.ESTIMATED)
             .head()
             .execute()
         )
 
         assert executor.only_request == request(
             TableOperation.SELECT,
-            count=CountMethod.estimated,
+            count=CountMethod.ESTIMATED,
             shape=ResultShape.HEAD,
             filter=Books.id > 1,
         )
@@ -1021,7 +1021,7 @@ class TestWrites:
 
         response = builder.delete(Books).all().count().execute()
 
-        assert executor.only_request.count is CountMethod.exact
+        assert executor.only_request.count is CountMethod.EXACT
         assert response == CountedResponse(None, 4)
 
 

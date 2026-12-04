@@ -12,7 +12,7 @@ def test_unknown_total_is_no_count(content_range: str) -> None:
     assert APIResponse._get_count_from_content_range_header(content_range) is None
 
 
-@pytest.mark.parametrize("count", [CountMethod.planned, CountMethod.estimated])
+@pytest.mark.parametrize("count", [CountMethod.PLANNED, CountMethod.ESTIMATED])
 def test_insert_with_an_unknown_total_returns_its_rows_without_a_count(
     count: CountMethod,
 ) -> None:

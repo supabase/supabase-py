@@ -181,7 +181,7 @@ class TestWrite:
         result = (
             sync_client(transport)
             .from_("t")
-            .update({"a": 1}, returning=ReturnMethod.minimal)
+            .update({"a": 1}, returning=ReturnMethod.MINIMAL)
             .eq("id", 1)
             .maybe_single()
             .execute()

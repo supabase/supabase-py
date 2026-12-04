@@ -197,16 +197,16 @@ SAME_QUERY: dict[str, tuple[TableRequest, StringQuery]] = {
         lambda c: c.from_("books").select("*").offset(5),
     ),
     "select count": (
-        books(TableOperation.SELECT, count=CountMethod.exact),
-        lambda c: c.from_("books").select("*", count=CountMethod.exact),
+        books(TableOperation.SELECT, count=CountMethod.EXACT),
+        lambda c: c.from_("books").select("*", count=CountMethod.EXACT),
     ),
     "select head": (
         books(TableOperation.SELECT, shape=ResultShape.HEAD),
         lambda c: c.from_("books").select("*", head=True),
     ),
     "select head count": (
-        books(TableOperation.SELECT, shape=ResultShape.HEAD, count=CountMethod.planned),
-        lambda c: c.from_("books").select("*", count=CountMethod.planned, head=True),
+        books(TableOperation.SELECT, shape=ResultShape.HEAD, count=CountMethod.PLANNED),
+        lambda c: c.from_("books").select("*", count=CountMethod.PLANNED, head=True),
     ),
     "select single": (
         books(TableOperation.SELECT, shape=ResultShape.SINGLE),
@@ -259,18 +259,18 @@ SAME_QUERY: dict[str, tuple[TableRequest, StringQuery]] = {
     ),
     "insert": (
         books(TableOperation.INSERT, payload=ROW),
-        lambda c: c.from_("books").insert(ROW, returning=ReturnMethod.minimal),
+        lambda c: c.from_("books").insert(ROW, returning=ReturnMethod.MINIMAL),
     ),
     "insert rows": (
         books(TableOperation.INSERT, payload=ROWS),
         lambda c: c.from_("books").insert(
-            ROWS, returning=ReturnMethod.minimal, default_to_null=False
+            ROWS, returning=ReturnMethod.MINIMAL, default_to_null=False
         ),
     ),
     "insert count": (
-        books(TableOperation.INSERT, payload=ROW, count=CountMethod.exact),
+        books(TableOperation.INSERT, payload=ROW, count=CountMethod.EXACT),
         lambda c: c.from_("books").insert(
-            ROW, count=CountMethod.exact, returning=ReturnMethod.minimal
+            ROW, count=CountMethod.EXACT, returning=ReturnMethod.MINIMAL
         ),
     ),
     "insert returning": (
@@ -292,13 +292,13 @@ SAME_QUERY: dict[str, tuple[TableRequest, StringQuery]] = {
     ),
     "insert returning count": (
         books(
-            TableOperation.INSERT, payload=ROW, returning=True, count=CountMethod.exact
+            TableOperation.INSERT, payload=ROW, returning=True, count=CountMethod.EXACT
         ),
-        lambda c: c.from_("books").insert(ROW, count=CountMethod.exact).select(),
+        lambda c: c.from_("books").insert(ROW, count=CountMethod.EXACT).select(),
     ),
     "upsert": (
         books(TableOperation.UPSERT, payload=ROW),
-        lambda c: c.from_("books").upsert(ROW, returning=ReturnMethod.minimal),
+        lambda c: c.from_("books").upsert(ROW, returning=ReturnMethod.MINIMAL),
     ),
     "upsert on conflict ignoring duplicates": (
         books(
@@ -309,7 +309,7 @@ SAME_QUERY: dict[str, tuple[TableRequest, StringQuery]] = {
         ),
         lambda c: c.from_("books").upsert(
             ROW,
-            returning=ReturnMethod.minimal,
+            returning=ReturnMethod.MINIMAL,
             ignore_duplicates=True,
             on_conflict="id,title",
         ),
@@ -321,12 +321,12 @@ SAME_QUERY: dict[str, tuple[TableRequest, StringQuery]] = {
     "update": (
         books(TableOperation.UPDATE, payload=ROW, filter=Books.id.eq(1)),
         lambda c: c.from_("books")
-        .update(ROW, returning=ReturnMethod.minimal)
+        .update(ROW, returning=ReturnMethod.MINIMAL)
         .eq("id", 1),
     ),
     "update every row": (
         books(TableOperation.UPDATE, payload=ROW),
-        lambda c: c.from_("books").update(ROW, returning=ReturnMethod.minimal).all(),
+        lambda c: c.from_("books").update(ROW, returning=ReturnMethod.MINIMAL).all(),
     ),
     "update returning": (
         books(
@@ -339,13 +339,13 @@ SAME_QUERY: dict[str, tuple[TableRequest, StringQuery]] = {
             TableOperation.UPDATE, payload=ROW, filter=Books.id.eq(1), max_affected=1
         ),
         lambda c: c.from_("books")
-        .update(ROW, returning=ReturnMethod.minimal)
+        .update(ROW, returning=ReturnMethod.MINIMAL)
         .eq("id", 1)
         .max_affected(1),
     ),
     "delete": (
         books(TableOperation.DELETE, filter=Books.id.eq(1)),
-        lambda c: c.from_("books").delete(returning=ReturnMethod.minimal).eq("id", 1),
+        lambda c: c.from_("books").delete(returning=ReturnMethod.MINIMAL).eq("id", 1),
     ),
     "delete returning csv": (
         books(
@@ -359,12 +359,12 @@ SAME_QUERY: dict[str, tuple[TableRequest, StringQuery]] = {
     "count": (
         books(TableOperation.COUNT, filter=Books.id.eq(1)),
         lambda c: c.from_("books")
-        .select("*", count=CountMethod.exact, head=True)
+        .select("*", count=CountMethod.EXACT, head=True)
         .eq("id", 1),
     ),
     "count estimated": (
-        books(TableOperation.COUNT, count=CountMethod.estimated),
-        lambda c: c.from_("books").select("*", count=CountMethod.estimated, head=True),
+        books(TableOperation.COUNT, count=CountMethod.ESTIMATED),
+        lambda c: c.from_("books").select("*", count=CountMethod.ESTIMATED, head=True),
     ),
     "rpc": (
         search(payload={"query": "x"}),
@@ -383,14 +383,14 @@ SAME_QUERY: dict[str, tuple[TableRequest, StringQuery]] = {
         lambda c: c.rpc("search_books", {"query": "x"}, head=True),
     ),
     "rpc head count": (
-        search(payload={"query": "x"}, shape=ResultShape.HEAD, count=CountMethod.exact),
+        search(payload={"query": "x"}, shape=ResultShape.HEAD, count=CountMethod.EXACT),
         lambda c: c.rpc(
-            "search_books", {"query": "x"}, head=True, count=CountMethod.exact
+            "search_books", {"query": "x"}, head=True, count=CountMethod.EXACT
         ),
     ),
     "rpc count": (
-        search(payload={"query": "x"}, count=CountMethod.exact),
-        lambda c: c.rpc("search_books", {"query": "x"}, count=CountMethod.exact),
+        search(payload={"query": "x"}, count=CountMethod.EXACT),
+        lambda c: c.rpc("search_books", {"query": "x"}, count=CountMethod.EXACT),
     ),
     "rpc filter, order and limit": (
         search(
@@ -462,7 +462,7 @@ class TestRendersWhatTheStringBuilderSends:
         client = sync_client(Transport())
         request = books(
             TableOperation.SELECT,
-            count=CountMethod.exact,
+            count=CountMethod.EXACT,
             options=RequestOptions(
                 headers={"X-Query": "q", "Accept-Profile": "other", "Prefer": "x=1"}
             ),
@@ -810,7 +810,7 @@ class TestDecodesByShape:
         result = self.execute(
             transport,
             books(
-                TableOperation.SELECT, shape=ResultShape.HEAD, count=CountMethod.exact
+                TableOperation.SELECT, shape=ResultShape.HEAD, count=CountMethod.EXACT
             ),
         )
 
@@ -898,7 +898,7 @@ class TestDecodesByShape:
         )
 
         result = self.execute(
-            transport, books(TableOperation.SELECT, count=CountMethod.exact)
+            transport, books(TableOperation.SELECT, count=CountMethod.EXACT)
         )
 
         assert result == TableResult(data=[{"id": 1}], count=12)

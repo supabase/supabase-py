@@ -23,10 +23,10 @@ async def handler(connection: ServerConnection) -> None:
     try:
         async for raw in connection:
             message = decode(raw)
-            if message.ref is None or message.event == ChannelEvents.access_token:
+            if message.ref is None or message.event == ChannelEvents.ACCESS_TOKEN:
                 continue
             reply = Message(
-                event=ChannelEvents.reply,
+                event=ChannelEvents.REPLY,
                 topic=message.topic,
                 ref=message.ref,
                 payload={"status": "ok", "response": {}},

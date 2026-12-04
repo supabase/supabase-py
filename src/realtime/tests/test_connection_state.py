@@ -45,10 +45,10 @@ class HeartbeatServer:
     async def reply_to_heartbeats(self, connection: ServerConnection) -> None:
         async for raw in connection:
             message = decode(raw)
-            if message.event != ChannelEvents.heartbeat or self.reply == "none":
+            if message.event != ChannelEvents.HEARTBEAT or self.reply == "none":
                 continue
             reply = Message(
-                event=ChannelEvents.reply,
+                event=ChannelEvents.REPLY,
                 topic=message.topic,
                 ref=message.ref,
                 payload={"status": self.reply, "response": {}},

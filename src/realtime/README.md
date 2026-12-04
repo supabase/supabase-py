@@ -194,7 +194,7 @@ from realtime import (
 )
 
 options = RealtimeChannelOptions().postgres_changes(
-    RealtimePostgresChangesListenEvent.Update,
+    RealtimePostgresChangesListenEvent.UPDATE,
     schema="public",
     table="users",
     filter="username=eq.Realtime",
@@ -252,11 +252,11 @@ class Tasks(Table[TasksRow]):
 options = (
     RealtimeChannelOptions()
     .postgres_changes(
-        RealtimePostgresChangesListenEvent.Insert,
+        RealtimePostgresChangesListenEvent.INSERT,
         Tasks,
         filter=Tasks.project_id == 1,
     )
-    .postgres_changes(RealtimePostgresChangesListenEvent.Delete, Tasks)
+    .postgres_changes(RealtimePostgresChangesListenEvent.DELETE, Tasks)
 )
 
 async with client.channel("tasks", options) as channel:

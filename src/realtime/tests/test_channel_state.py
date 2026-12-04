@@ -47,18 +47,18 @@ class FakeServer:
             self.received.append(message)
             if message.ref is None:
                 continue
-            if message.event == ChannelEvents.heartbeat and not self.reply_heartbeats:
+            if message.event == ChannelEvents.HEARTBEAT and not self.reply_heartbeats:
                 continue
             reply = Message(
-                event=ChannelEvents.reply,
+                event=ChannelEvents.REPLY,
                 topic=message.topic,
                 ref=message.ref,
                 payload={"status": "ok", "response": {"postgres_changes": []}},
             )
             frames = [encode(reply)]
-            if message.event == ChannelEvents.join and self.error_after_join:
+            if message.event == ChannelEvents.JOIN and self.error_after_join:
                 error = Message(
-                    event=ChannelEvents.error,
+                    event=ChannelEvents.ERROR,
                     topic=message.topic,
                     ref=message.ref,
                     join_ref=message.ref,
@@ -93,14 +93,14 @@ class FakeServer:
 
     def joins(self) -> list[Message]:
         return [
-            message for message in self.received if message.event == ChannelEvents.join
+            message for message in self.received if message.event == ChannelEvents.JOIN
         ]
 
     def events(self) -> list[str]:
         return [
             message.event
             for message in self.received
-            if message.event != ChannelEvents.heartbeat
+            if message.event != ChannelEvents.HEARTBEAT
         ]
 
 
@@ -132,7 +132,7 @@ async def test_phx_error_moves_the_channel_to_errored(server: FakeServer) -> Non
     channel = client.channel("room")
     await channel.subscribe()
 
-    await server.send(channel.topic, ChannelEvents.error, channel.join_ref)
+    await server.send(channel.topic, ChannelEvents.ERROR, channel.join_ref)
     message = await asyncio.wait_for(channel.messages().__anext__(), timeout=1)
     state = channel.state
     await client.aclose()
@@ -146,7 +146,7 @@ async def test_phx_close_moves_the_channel_to_closed(server: FakeServer) -> None
     channel = client.channel("room")
     await channel.subscribe()
 
-    await server.send(channel.topic, ChannelEvents.close, channel.join_ref)
+    await server.send(channel.topic, ChannelEvents.CLOSE, channel.join_ref)
     message = await asyncio.wait_for(channel.messages().__anext__(), timeout=1)
     state = channel.state
     await client.aclose()
@@ -155,7 +155,7 @@ async def test_phx_close_moves_the_channel_to_closed(server: FakeServer) -> None
     assert state == ChannelStates.CLOSED
 
 
-@pytest.mark.parametrize("event", [ChannelEvents.error, ChannelEvents.close])
+@pytest.mark.parametrize("event", [ChannelEvents.ERROR, ChannelEvents.CLOSE])
 async def test_a_message_for_an_earlier_join_is_dropped(
     server: FakeServer, event: ChannelEvents
 ) -> None:
@@ -165,7 +165,7 @@ async def test_a_message_for_an_earlier_join_is_dropped(
 
     await server.send(channel.topic, event, "stale-join-ref")
     await server.send(
-        channel.topic, ChannelEvents.broadcast, None, {"event": "a", "payload": {}}
+        channel.topic, ChannelEvents.BROADCAST, None, {"event": "a", "payload": {}}
     )
     message = await asyncio.wait_for(channel.messages().__anext__(), timeout=1)
     state = channel.state
@@ -197,20 +197,20 @@ async def test_unsubscribe_after_phx_error_sends_no_leave(server: FakeServer) ->
     client = RealtimeClient(server.url)
     channel = client.channel("room")
     await channel.subscribe()
-    await server.send(channel.topic, ChannelEvents.error, channel.join_ref)
+    await server.send(channel.topic, ChannelEvents.ERROR, channel.join_ref)
     await asyncio.wait_for(channel.messages().__anext__(), timeout=1)
 
     await channel.unsubscribe()
 
     assert channel.state == ChannelStates.CLOSED
-    assert server.events() == [ChannelEvents.join]
+    assert server.events() == [ChannelEvents.JOIN]
 
 
 async def test_an_errored_channel_can_subscribe_again(server: FakeServer) -> None:
     client = RealtimeClient(server.url)
     channel = client.channel("room")
     await channel.subscribe()
-    await server.send(channel.topic, ChannelEvents.error, channel.join_ref)
+    await server.send(channel.topic, ChannelEvents.ERROR, channel.join_ref)
     await asyncio.wait_for(channel.messages().__anext__(), timeout=1)
 
     await channel.subscribe()
@@ -251,7 +251,7 @@ async def test_unsubscribe_after_a_dropped_connection_does_not_raise(
 
     assert channel.state == ChannelStates.CLOSED
     assert client.get_channels() == []
-    assert server.events() == [ChannelEvents.join]
+    assert server.events() == [ChannelEvents.JOIN]
 
 
 async def test_a_heartbeat_timeout_moves_joined_channels_to_errored(
@@ -264,7 +264,7 @@ async def test_a_heartbeat_timeout_moves_joined_channels_to_errored(
 
     await wait_for_failure(client, TimeoutError)
     errored = channel.state
-    await server.send(channel.topic, ChannelEvents.close, channel.join_ref)
+    await server.send(channel.topic, ChannelEvents.CLOSE, channel.join_ref)
     await asyncio.sleep(0.05)
     after_close = channel.state
     await client.aclose()
@@ -301,20 +301,20 @@ async def test_set_auth_skips_the_channels_of_a_dropped_connection(
     await client.aclose()
 
     assert client.last_token == "new-token"
-    assert server.events() == [ChannelEvents.join, ChannelEvents.join]
+    assert server.events() == [ChannelEvents.JOIN, ChannelEvents.JOIN]
     assert server.joins()[1].payload["access_token"] == "new-token"
 
 
 @pytest.mark.parametrize(
     ("event", "state", "expected"),
     [
-        (ChannelEvents.error, ChannelStates.JOINED, ChannelStates.ERRORED),
-        (ChannelEvents.error, ChannelStates.JOINING, ChannelStates.ERRORED),
-        (ChannelEvents.error, ChannelStates.LEAVING, ChannelStates.LEAVING),
-        (ChannelEvents.error, ChannelStates.CLOSED, ChannelStates.CLOSED),
-        (ChannelEvents.close, ChannelStates.JOINED, ChannelStates.CLOSED),
-        (ChannelEvents.close, ChannelStates.ERRORED, ChannelStates.CLOSED),
-        (ChannelEvents.close, ChannelStates.LEAVING, ChannelStates.LEAVING),
+        (ChannelEvents.ERROR, ChannelStates.JOINED, ChannelStates.ERRORED),
+        (ChannelEvents.ERROR, ChannelStates.JOINING, ChannelStates.ERRORED),
+        (ChannelEvents.ERROR, ChannelStates.LEAVING, ChannelStates.LEAVING),
+        (ChannelEvents.ERROR, ChannelStates.CLOSED, ChannelStates.CLOSED),
+        (ChannelEvents.CLOSE, ChannelStates.JOINED, ChannelStates.CLOSED),
+        (ChannelEvents.CLOSE, ChannelStates.ERRORED, ChannelStates.CLOSED),
+        (ChannelEvents.CLOSE, ChannelStates.LEAVING, ChannelStates.LEAVING),
     ],
 )
 def test_state_transitions(

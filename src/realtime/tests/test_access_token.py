@@ -43,19 +43,19 @@ class RecordingServer:
         async for raw in connection:
             message = decode(raw)
             self.received.append(message)
-            if message.event == ChannelEvents.access_token:
+            if message.event == ChannelEvents.ACCESS_TOKEN:
                 self.access_token_received.set()
-            if message.event == ChannelEvents.leave:
+            if message.event == ChannelEvents.LEAVE:
                 self.leave_received.set()
-            if message.event == ChannelEvents.heartbeat and len(self.heartbeats()) >= 3:
+            if message.event == ChannelEvents.HEARTBEAT and len(self.heartbeats()) >= 3:
                 self.third_heartbeat_received.set()
             if message.ref is None:
                 continue
-            if message.event == ChannelEvents.join:
+            if message.event == ChannelEvents.JOIN:
                 self.join_received.set()
                 await self.release_join.wait()
             reply = Message(
-                event=ChannelEvents.reply,
+                event=ChannelEvents.REPLY,
                 topic=message.topic,
                 ref=message.ref,
                 payload={"status": "ok", "response": {"postgres_changes": []}},
@@ -67,21 +67,21 @@ class RecordingServer:
 
     def joins(self) -> list[Message]:
         return [
-            message for message in self.received if message.event == ChannelEvents.join
+            message for message in self.received if message.event == ChannelEvents.JOIN
         ]
 
     def heartbeats(self) -> list[Message]:
         return [
             message
             for message in self.received
-            if message.event == ChannelEvents.heartbeat
+            if message.event == ChannelEvents.HEARTBEAT
         ]
 
     def access_tokens(self, topic: str) -> list[object]:
         return [
             message.payload["access_token"]
             for message in self.received
-            if message.event == ChannelEvents.access_token and message.topic == topic
+            if message.event == ChannelEvents.ACCESS_TOKEN and message.topic == topic
         ]
 
 
@@ -229,7 +229,7 @@ async def test_a_subscribe_cancelled_after_the_join_leaves_the_channel(
 
     assert channel.state == ChannelStates.CLOSED
     leave = next(
-        message for message in server.received if message.event == ChannelEvents.leave
+        message for message in server.received if message.event == ChannelEvents.LEAVE
     )
     assert leave.join_ref == channel.join_ref
 

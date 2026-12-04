@@ -47,10 +47,10 @@ class FakeServer:
             self.received.append(message)
             if message.ref is None:
                 continue
-            if message.event == ChannelEvents.join:
+            if message.event == ChannelEvents.JOIN:
                 await asyncio.sleep(self.join_reply_delay)
             reply = Message(
-                event=ChannelEvents.reply,
+                event=ChannelEvents.REPLY,
                 topic=message.topic,
                 ref=message.ref,
                 payload={"status": "ok", "response": {"postgres_changes": []}},
@@ -208,8 +208,8 @@ async def test_unsubscribe_during_a_pending_join_sends_leave(
 
     assert channel.state == ChannelStates.CLOSED
 
-    [join_message] = [m for m in server.received if m.event == ChannelEvents.join]
-    [leave_message] = [m for m in server.received if m.event == ChannelEvents.leave]
+    [join_message] = [m for m in server.received if m.event == ChannelEvents.JOIN]
+    [leave_message] = [m for m in server.received if m.event == ChannelEvents.LEAVE]
     assert leave_message.join_ref == join_message.ref
 
 
@@ -235,7 +235,7 @@ async def test_reading_messages_without_a_connection_does_not_consume_later_ones
 
     with pytest.raises(NotConnectedError):
         await anext(aiter(channel.messages()))
-    message = Message(topic=channel.topic, event=ChannelEvents.broadcast, payload={})
+    message = Message(topic=channel.topic, event=ChannelEvents.BROADCAST, payload={})
     channel.message_stream.put_nowait(message)
     await asyncio.sleep(0)
 
@@ -264,7 +264,7 @@ async def test_join_after_a_reconnect_uses_the_current_token(
     await channel.subscribe()
     await client.aclose()
 
-    joins = [m for m in server.received if m.event == ChannelEvents.join]
+    joins = [m for m in server.received if m.event == ChannelEvents.JOIN]
     assert joins[-1].payload["access_token"] == "second-token"
 
 
@@ -281,7 +281,7 @@ async def test_unsubscribe_while_connecting_stops_the_join(server: FakeServer) -
 
     assert channel.state == ChannelStates.CLOSED
     assert client.get_channels() == []
-    assert all(m.event != ChannelEvents.join for m in server.received)
+    assert all(m.event != ChannelEvents.JOIN for m in server.received)
 
 
 async def test_unsubscribing_the_last_channel_closes_the_connection(
@@ -361,8 +361,8 @@ async def test_cancelling_a_pending_join_sends_leave(server: FakeServer) -> None
     await client.aclose()
 
     assert channel.state == ChannelStates.CLOSED
-    [join_message] = [m for m in server.received if m.event == ChannelEvents.join]
-    [leave_message] = [m for m in server.received if m.event == ChannelEvents.leave]
+    [join_message] = [m for m in server.received if m.event == ChannelEvents.JOIN]
+    [leave_message] = [m for m in server.received if m.event == ChannelEvents.LEAVE]
     assert leave_message.join_ref == join_message.ref
 
 

@@ -71,7 +71,7 @@ def test_rpc_get_and_head_retry_on_503(head: bool) -> None:
         with patch("supabase_utils.http.io.time.sleep"):
             if head:
                 client.rpc(
-                    "fn", {}, head=True, count=CountMethod.exact, get=False
+                    "fn", {}, head=True, count=CountMethod.EXACT, get=False
                 ).execute()
             else:
                 client.rpc("fn", {}, get=True).execute()
@@ -175,7 +175,7 @@ def test_head_select_with_empty_body_returns_count() -> None:
         )
         response = (
             client.from_("users")
-            .select("*", count=CountMethod.exact, head=True)
+            .select("*", count=CountMethod.EXACT, head=True)
             .execute()
         )
 
@@ -299,4 +299,4 @@ def test_rpc_head_rejects_params_postgrest_would_misread(
             "https://example.com", http_session=HttpxSession(client=http)
         )
         with pytest.raises(ValueError, match="head"):
-            client.rpc("fn", params, head=True, count=CountMethod.exact)
+            client.rpc("fn", params, head=True, count=CountMethod.EXACT)

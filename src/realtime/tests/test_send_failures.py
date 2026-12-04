@@ -52,7 +52,7 @@ class FakeServer:
             if message.ref is None:
                 continue
             reply = Message(
-                event=ChannelEvents.reply,
+                event=ChannelEvents.REPLY,
                 topic=message.topic,
                 ref=message.ref,
                 payload=self.reply_payload(message),
@@ -146,7 +146,7 @@ async def test_acknowledged_broadcast_raises_when_the_connection_is_closed(
 class RejectingServer(FakeServer):
     @override
     def reply_payload(self, message: Message) -> dict[str, JSON]:
-        if message.event == ChannelEvents.broadcast:
+        if message.event == ChannelEvents.BROADCAST:
             return {"status": "error", "response": {"reason": "rate limited"}}
         return super().reply_payload(message)
 

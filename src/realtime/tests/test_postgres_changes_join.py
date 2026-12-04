@@ -45,12 +45,12 @@ class JoinReplyServer:
             if message.ref is None:
                 continue
             response: dict[str, JSON] = {}
-            if message.event == ChannelEvents.join:
+            if message.event == ChannelEvents.JOIN:
                 response = {"postgres_changes": self.postgres_changes}
             await connection.send(
                 encode(
                     Message(
-                        event=ChannelEvents.reply,
+                        event=ChannelEvents.REPLY,
                         topic=message.topic,
                         ref=message.ref,
                         payload={"status": "ok", "response": response},
@@ -62,7 +62,7 @@ class JoinReplyServer:
         return [
             message.event
             for message in self.received
-            if message.event != ChannelEvents.heartbeat
+            if message.event != ChannelEvents.HEARTBEAT
         ]
 
 
@@ -79,9 +79,9 @@ def server_binding(id: int, **fields: JSON) -> dict[str, JSON]:
 def test_postgres_changes_schema_defaults_to_public() -> None:
     options = (
         RealtimeChannelOptions()
-        .postgres_changes(RealtimePostgresChangesListenEvent.All)
+        .postgres_changes(RealtimePostgresChangesListenEvent.ALL)
         .postgres_changes(
-            RealtimePostgresChangesListenEvent.Insert, table="todos", filter="id=eq.1"
+            RealtimePostgresChangesListenEvent.INSERT, table="todos", filter="id=eq.1"
         )
     )
 
@@ -118,9 +118,9 @@ def test_postgres_changes_schema_defaults_to_public() -> None:
 async def test_matching_bindings_subscribe(server: JoinReplyServer) -> None:
     options = (
         RealtimeChannelOptions()
-        .postgres_changes(RealtimePostgresChangesListenEvent.All, table="todos")
+        .postgres_changes(RealtimePostgresChangesListenEvent.ALL, table="todos")
         .postgres_changes(
-            RealtimePostgresChangesListenEvent.Insert, table="notes", filter="id=eq.1"
+            RealtimePostgresChangesListenEvent.INSERT, table="notes", filter="id=eq.1"
         )
     )
     async with (
@@ -146,7 +146,7 @@ async def test_missing_and_null_filter_match_no_filter(
     server: JoinReplyServer,
 ) -> None:
     options = RealtimeChannelOptions().postgres_changes(
-        RealtimePostgresChangesListenEvent.All, table="todos"
+        RealtimePostgresChangesListenEvent.ALL, table="todos"
     )
     async with (
         connect_once(server.url, get_token) as client,
@@ -182,7 +182,7 @@ async def test_empty_reply_without_client_bindings_subscribes(
 )
 async def test_mismatched_reply_leaves_and_raises(server: JoinReplyServer) -> None:
     options = RealtimeChannelOptions().postgres_changes(
-        RealtimePostgresChangesListenEvent.All, table="todos", filter="id=eq.1"
+        RealtimePostgresChangesListenEvent.ALL, table="todos", filter="id=eq.1"
     )
     async with connect_once(server.url, get_token) as client:
         channel = client.channel("room", options)

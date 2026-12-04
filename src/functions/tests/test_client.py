@@ -362,7 +362,7 @@ def test_invoke_stream_sends_the_request_of_invoke(valid_url: str) -> None:
     )
     arguments: dict[str, Any] = {
         "body": {"prompt": "Hi"},
-        "region": FunctionRegion.UsEast1,
+        "region": FunctionRegion.US_EAST_1,
         "headers": {"X-Custom": "1"},
         "method": "PUT",
         "retry": False,

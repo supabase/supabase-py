@@ -49,16 +49,16 @@ async def task_changes(
     options = (
         RealtimeChannelOptions()
         .postgres_changes(
-            RealtimePostgresChangesListenEvent.Insert,
+            RealtimePostgresChangesListenEvent.INSERT,
             Tasks,
             filter=Tasks.project_id == project_id,
         )
         .postgres_changes(
-            RealtimePostgresChangesListenEvent.Update,
+            RealtimePostgresChangesListenEvent.UPDATE,
             Tasks,
             filter=Tasks.project_id == project_id,
         )
-        .postgres_changes(RealtimePostgresChangesListenEvent.Delete, Tasks)
+        .postgres_changes(RealtimePostgresChangesListenEvent.DELETE, Tasks)
         .wait_for_postgres_changes()
     )
     async with client.realtime.channel(

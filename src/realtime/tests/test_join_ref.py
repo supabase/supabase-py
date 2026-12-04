@@ -30,7 +30,7 @@ async def get_token() -> str:
 def reply_ack(topic: str, ref: str) -> str | bytes:
     return encode(
         Message(
-            event=ChannelEvents.reply,
+            event=ChannelEvents.REPLY,
             topic=topic,
             ref=ref,
             payload={"status": "ok", "response": {"postgres_changes": []}},

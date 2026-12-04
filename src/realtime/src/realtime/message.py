@@ -31,7 +31,7 @@ class Message(BaseModel):
 
 
 class JoinMessage(BaseModel):
-    event: Literal[ChannelEvents.join]
+    event: Literal[ChannelEvents.JOIN]
     topic: str
     ref: str
     payload: RealtimeChannelOptionsPayload
@@ -63,7 +63,7 @@ class ErrorReplyMessage(BaseModel):
 class ReplyMessage(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
-    event: Literal[ChannelEvents.reply]
+    event: Literal[ChannelEvents.REPLY]
     topic: str
     payload: SuccessReplyMessage | ErrorReplyMessage
     ref: str | None
@@ -86,7 +86,7 @@ class ErrorSystemPayload(BaseModel):
 class SystemMessage(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
-    event: Literal[ChannelEvents.system]
+    event: Literal[ChannelEvents.SYSTEM]
     topic: str
     payload: SuccessSystemPayload | ErrorSystemPayload
     ref: None
@@ -97,7 +97,7 @@ class HeartbeatPayload(BaseModel):
 
 
 class HeartbeatMessage(BaseModel):
-    event: Literal[ChannelEvents.heartbeat]
+    event: Literal[ChannelEvents.HEARTBEAT]
     topic: Literal["phoenix"]
     ref: str
     payload: HeartbeatPayload
@@ -108,7 +108,7 @@ class AccessTokenPayload(BaseModel):
 
 
 class AccessTokenMessage(BaseModel):
-    event: Literal[ChannelEvents.access_token]
+    event: Literal[ChannelEvents.ACCESS_TOKEN]
     topic: str
     payload: AccessTokenPayload
     ref: str | None
@@ -117,7 +117,7 @@ class AccessTokenMessage(BaseModel):
 class PostgresChangesMessage(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
-    event: Literal[ChannelEvents.postgres_changes]
+    event: Literal[ChannelEvents.POSTGRES_CHANGES]
     topic: str
     payload: PostgresChangesPayload
     ref: None
@@ -171,14 +171,14 @@ def _partial[Row](
 class BroadcastMessage(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
-    event: Literal[ChannelEvents.broadcast]
+    event: Literal[ChannelEvents.BROADCAST]
     topic: str
     payload: BroadcastPayload
     ref: None
 
 
 class PresenceMessage(BaseModel):
-    event: Literal[ChannelEvents.presence]
+    event: Literal[ChannelEvents.PRESENCE]
     topic: str
     payload: dict[str, JSON]
     ref: None
@@ -187,7 +187,7 @@ class PresenceMessage(BaseModel):
 class PresenceStateMessage(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
-    event: Literal[ChannelEvents.presence_state]
+    event: Literal[ChannelEvents.PRESENCE_STATE]
     topic: str
     payload: RawPresenceState
     ref: None
@@ -196,7 +196,7 @@ class PresenceStateMessage(BaseModel):
 class PresenceDiffMessage(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
-    event: Literal[ChannelEvents.presence_diff]
+    event: Literal[ChannelEvents.PRESENCE_DIFF]
     topic: str
     payload: RawPresenceDiff
     ref: None
@@ -205,7 +205,7 @@ class PresenceDiffMessage(BaseModel):
 class ChannelErrorMessage(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
-    event: Literal[ChannelEvents.error]
+    event: Literal[ChannelEvents.ERROR]
     topic: str
     payload: dict[str, JSON]
     ref: str | None
@@ -214,7 +214,7 @@ class ChannelErrorMessage(BaseModel):
 class ChannelCloseMessage(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
-    event: Literal[ChannelEvents.close]
+    event: Literal[ChannelEvents.CLOSE]
     topic: str
     payload: dict[str, JSON]
     ref: str | None
@@ -223,7 +223,7 @@ class ChannelCloseMessage(BaseModel):
 class ChannelLeaveMessage(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
-    event: Literal[ChannelEvents.leave]
+    event: Literal[ChannelEvents.LEAVE]
     topic: str
     payload: dict[str, JSON]
     ref: str

@@ -132,7 +132,7 @@ class TestBuilds:
 
     @pytest.mark.parametrize(
         "options",
-        [{"params": {}}, {"head": True}, {"count": CountMethod.exact}, {"get": True}],
+        [{"params": {}}, {"head": True}, {"count": CountMethod.EXACT}, {"get": True}],
     )
     def test_a_call_rejects_the_options_of_a_name(
         self, options: dict[str, Any]

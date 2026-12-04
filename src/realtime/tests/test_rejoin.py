@@ -66,18 +66,18 @@ class FakeServer:
             self.received.append(message)
             if message.ref is None:
                 continue
-            if message.event == ChannelEvents.join and self.hold_joins:
+            if message.event == ChannelEvents.JOIN and self.hold_joins:
                 self.join_held.set()
                 continue
             payload: dict[str, JSON] = {
                 "status": "ok",
                 "response": {"postgres_changes": self.bindings(message)},
             }
-            if message.event == ChannelEvents.join and self.join_errors:
+            if message.event == ChannelEvents.JOIN and self.join_errors:
                 reason = self.join_errors.pop(0)
                 payload = {"status": "error", "response": {"reason": reason}}
             reply = Message(
-                event=ChannelEvents.reply,
+                event=ChannelEvents.REPLY,
                 topic=message.topic,
                 ref=message.ref,
                 payload=payload,
@@ -88,7 +88,7 @@ class FakeServer:
                 return
 
     def bindings(self, message: Message) -> list[JSON]:
-        if message.event != ChannelEvents.join:
+        if message.event != ChannelEvents.JOIN:
             return []
         config = message.payload["config"]
         assert isinstance(config, dict)
@@ -152,7 +152,7 @@ async def test_a_dropped_connection_is_reopened_and_the_channel_joined_again(
     assert isinstance(errored.error, ConnectionClosed)
     assert joined == ChannelStateChange(ChannelStates.JOINED)
     assert len(server.connections) == 2
-    assert len(server.sent(ChannelEvents.join)) == 2
+    assert len(server.sent(ChannelEvents.JOIN)) == 2
 
 
 async def test_the_channel_keeps_receiving_messages_after_the_rejoin(
@@ -166,7 +166,7 @@ async def test_the_channel_keeps_receiving_messages_after_the_rejoin(
     await next_message(channel)
     await next_message(channel)
     broadcast = Message(
-        event=ChannelEvents.broadcast,
+        event=ChannelEvents.BROADCAST,
         topic=channel.topic,
         payload={"type": "broadcast", "event": "ping", "payload": {}},
     )
@@ -174,7 +174,7 @@ async def test_the_channel_keeps_receiving_messages_after_the_rejoin(
     message = await next_message(channel)
     await client.aclose()
 
-    assert getattr(message, "event", None) == ChannelEvents.broadcast
+    assert getattr(message, "event", None) == ChannelEvents.BROADCAST
 
 
 async def test_the_rejoin_keeps_the_bindings_and_sends_the_current_token(
@@ -186,7 +186,7 @@ async def test_the_rejoin_keeps_the_bindings_and_sends_the_current_token(
         return token
 
     options = RealtimeChannelOptions().postgres_changes(
-        RealtimePostgresChangesListenEvent.Insert, table="messages"
+        RealtimePostgresChangesListenEvent.INSERT, table="messages"
     )
     client = RealtimeClient(server.url, get_token)
     channel = client.channel("room", options)
@@ -198,7 +198,7 @@ async def test_the_rejoin_keeps_the_bindings_and_sends_the_current_token(
     await next_message(channel)
     await client.aclose()
 
-    first, second = server.sent(ChannelEvents.join)
+    first, second = server.sent(ChannelEvents.JOIN)
     assert first.payload["access_token"] == "first-token"
     assert second.payload["access_token"] == "second-token"
     assert first.payload["config"] == second.payload["config"]
@@ -218,7 +218,7 @@ async def test_the_presence_is_not_tracked_again_after_a_rejoin(
     await asyncio.sleep(0.05)
     await client.aclose()
 
-    assert len(server.sent(ChannelEvents.presence)) == 1
+    assert len(server.sent(ChannelEvents.PRESENCE)) == 1
 
 
 async def test_the_rejoin_sends_the_presence_flag_computed_at_subscribe(
@@ -234,7 +234,7 @@ async def test_the_rejoin_sends_the_presence_flag_computed_at_subscribe(
     await next_message(channel)
     await client.aclose()
 
-    first, second = server.sent(ChannelEvents.join)
+    first, second = server.sent(ChannelEvents.JOIN)
     for join in (first, second):
         config = join.payload["config"]
         assert isinstance(config, dict)
@@ -273,7 +273,7 @@ async def test_a_reader_of_a_closed_channel_sees_the_dropped_connection(
     channel = client.channel("room")
     await channel.subscribe()
     close = Message(
-        event=ChannelEvents.close,
+        event=ChannelEvents.CLOSE,
         topic=channel.topic,
         payload={},
         ref=channel.join_ref,
@@ -305,7 +305,7 @@ async def test_a_transient_join_error_is_retried(server: FakeServer) -> None:
     await client.aclose()
 
     assert joined == ChannelStateChange(ChannelStates.JOINED)
-    assert len(server.sent(ChannelEvents.join)) == 4
+    assert len(server.sent(ChannelEvents.JOIN)) == 4
 
 
 async def test_an_expired_token_is_retried_once(server: FakeServer) -> None:
@@ -333,7 +333,7 @@ async def test_a_fatal_join_error_ends_the_channel(server: FakeServer) -> None:
     with pytest.raises(AuthorizationError) as error:
         await next_message(channel)
     await asyncio.sleep(0.05)
-    joins = len(server.sent(ChannelEvents.join))
+    joins = len(server.sent(ChannelEvents.JOIN))
     await client.aclose()
 
     assert error.value.code == "Unauthorized"
@@ -390,7 +390,7 @@ async def test_unsubscribe_stops_the_rejoin(
     await asyncio.sleep(0.05)
     await client.aclose()
 
-    rejoined = [m.topic for m in server.sent(ChannelEvents.join)[2:]]
+    rejoined = [m.topic for m in server.sent(ChannelEvents.JOIN)[2:]]
     assert rejoined_state == ChannelStateChange(ChannelStates.JOINED)
     assert rejoined == [other.topic]
     assert channel.state == ChannelStates.CLOSED
@@ -426,7 +426,7 @@ async def test_channels_that_were_not_joined_are_not_joined_again(
     await next_message(joined)
     await client.aclose()
 
-    assert [m.topic for m in server.sent(ChannelEvents.join)] == [
+    assert [m.topic for m in server.sent(ChannelEvents.JOIN)] == [
         joined.topic,
         joined.topic,
     ]
@@ -448,7 +448,7 @@ async def test_connect_after_aclose_joins_the_channels_again(
     assert errored == ChannelStateChange(ChannelStates.ERRORED)
     assert joined == ChannelStateChange(ChannelStates.JOINED)
     assert len(server.connections) == 2
-    assert len(server.sent(ChannelEvents.join)) == 2
+    assert len(server.sent(ChannelEvents.JOIN)) == 2
 
 
 async def test_subscribing_another_channel_after_aclose_joins_the_others_again(
@@ -466,7 +466,7 @@ async def test_subscribing_another_channel_after_aclose_joins_the_others_again(
     await client.aclose()
 
     assert joined == ChannelStateChange(ChannelStates.JOINED)
-    assert sorted(m.topic for m in server.sent(ChannelEvents.join)) == sorted(
+    assert sorted(m.topic for m in server.sent(ChannelEvents.JOIN)) == sorted(
         [channel.topic, channel.topic, other.topic]
     )
 
@@ -484,7 +484,7 @@ async def test_subscribe_after_aclose_joins_the_channel_once(
     await client.aclose()
 
     assert rejoin is None
-    assert len(server.sent(ChannelEvents.join)) == 2
+    assert len(server.sent(ChannelEvents.JOIN)) == 2
 
 
 async def test_an_unsubscribed_channel_is_not_joined_again_after_aclose(
@@ -503,7 +503,7 @@ async def test_an_unsubscribed_channel_is_not_joined_again_after_aclose(
     await next_message(kept)
     await client.aclose()
 
-    assert [m.topic for m in server.sent(ChannelEvents.join)] == [
+    assert [m.topic for m in server.sent(ChannelEvents.JOIN)] == [
         left.topic,
         kept.topic,
         kept.topic,
@@ -527,10 +527,10 @@ async def test_unsubscribe_after_aclose_stops_the_rejoin(
     await next_message(other)
     await client.aclose()
 
-    rejoined = [m.topic for m in server.sent(ChannelEvents.join)[2:]]
+    rejoined = [m.topic for m in server.sent(ChannelEvents.JOIN)[2:]]
     assert rejoined == [other.topic]
     assert channel.state == ChannelStates.CLOSED
-    assert server.sent(ChannelEvents.leave) == []
+    assert server.sent(ChannelEvents.LEAVE) == []
 
 
 async def test_a_channel_waiting_to_rejoin_is_joined_after_aclose_and_connect(
@@ -549,7 +549,7 @@ async def test_a_channel_waiting_to_rejoin_is_joined_after_aclose_and_connect(
     await client.aclose()
 
     assert joined == ChannelStateChange(ChannelStates.JOINED)
-    assert len(server.sent(ChannelEvents.join)) == 2
+    assert len(server.sent(ChannelEvents.JOIN)) == 2
 
 
 async def test_a_drop_while_a_rejoin_waits_for_the_auth_lock_joins_the_channel_again(
@@ -585,7 +585,7 @@ async def test_a_drop_while_a_rejoin_waits_for_the_auth_lock_joins_the_channel_a
 
     assert joined == ChannelStateChange(ChannelStates.JOINED)
     assert state == ChannelStates.JOINED
-    assert len(server.sent(ChannelEvents.join)) == 3
+    assert len(server.sent(ChannelEvents.JOIN)) == 3
 
 
 async def test_aclose_during_a_rejoin_keeps_the_channel_errored(
@@ -624,6 +624,6 @@ async def test_a_queued_rejoin_skips_a_channel_unsubscribed_before_it_starts(
     await channel._rejoin()
     await client.aclose()
 
-    assert len(server.sent(ChannelEvents.join)) == 1
+    assert len(server.sent(ChannelEvents.JOIN)) == 1
     assert client.get_channels() == []
     assert channel.state == ChannelStates.CLOSED

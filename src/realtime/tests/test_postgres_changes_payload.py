@@ -46,7 +46,7 @@ def postgres_changes_message(*without: str, **fields: JSON) -> PostgresChangesMe
 
 def test_the_change_is_read_into_one_flat_payload() -> None:
     assert postgres_changes_message().payload == PostgresChangesPayload(
-        event=RealtimePostgresChangesListenEvent.Update,
+        event=RealtimePostgresChangesListenEvent.UPDATE,
         schema_="public",
         table="todos",
         commit_timestamp=datetime(2026, 11, 4, 12, 30, 0, 123000, tzinfo=UTC),
@@ -64,7 +64,7 @@ def test_the_change_is_read_into_one_flat_payload() -> None:
 def test_an_insert_has_no_old_record() -> None:
     payload = postgres_changes_message("old_record", type="INSERT").payload
 
-    assert payload.event == RealtimePostgresChangesListenEvent.Insert
+    assert payload.event == RealtimePostgresChangesListenEvent.INSERT
     assert payload.record == {"id": 1, "title": "new"}
     assert payload.old_record is None
 
@@ -72,7 +72,7 @@ def test_an_insert_has_no_old_record() -> None:
 def test_a_delete_has_no_record() -> None:
     payload = postgres_changes_message("record", type="DELETE").payload
 
-    assert payload.event == RealtimePostgresChangesListenEvent.Delete
+    assert payload.event == RealtimePostgresChangesListenEvent.DELETE
     assert payload.record is None
     assert payload.old_record == {"id": 1}
 

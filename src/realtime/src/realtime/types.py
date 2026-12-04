@@ -64,19 +64,19 @@ class ChannelEvents(str, Enum):
     what the Phoenix realtime server expects.
     """
 
-    close = "phx_close"
-    error = "phx_error"
-    join = "phx_join"  # pyrefly: ignore[bad-override-mutable-attribute]
-    reply = "phx_reply"
-    leave = "phx_leave"
-    heartbeat = "heartbeat"
-    access_token = "access_token"
-    broadcast = "broadcast"
-    presence = "presence"
-    presence_state = "presence_state"
-    presence_diff = "presence_diff"
-    system = "system"
-    postgres_changes = "postgres_changes"
+    CLOSE = "phx_close"
+    ERROR = "phx_error"
+    JOIN = "phx_join"
+    REPLY = "phx_reply"
+    LEAVE = "phx_leave"
+    HEARTBEAT = "heartbeat"
+    ACCESS_TOKEN = "access_token"
+    BROADCAST = "broadcast"
+    PRESENCE = "presence"
+    PRESENCE_STATE = "presence_state"
+    PRESENCE_DIFF = "presence_diff"
+    SYSTEM = "system"
+    POSTGRES_CHANGES = "postgres_changes"
 
 
 class ChannelStates(str, Enum):
@@ -118,18 +118,12 @@ class RealtimeSubscribeStates(str, Enum):
     CHANNEL_ERROR = "CHANNEL_ERROR"
 
 
-class RealtimeAcknowledgementStatus(str, Enum):
-    Ok = "ok"
-    Error = "error"
-    Timeout = "timeout"
-
-
 # Literals
 class RealtimePostgresChangesListenEvent(str, Enum):
-    All = "*"
-    Insert = "INSERT"
-    Update = "UPDATE"
-    Delete = "DELETE"
+    ALL = "*"
+    INSERT = "INSERT"
+    UPDATE = "UPDATE"
+    DELETE = "DELETE"
 
 
 Payload = TypeVar("Payload")

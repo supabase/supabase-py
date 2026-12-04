@@ -13,7 +13,7 @@ from postgrest.exceptions import APIError
 def test_multivalued_param_httpx(postgrest_client: SyncPostgrestClient) -> None:
     res = (
         postgrest_client.from_("countries")
-        .select("country_name, iso", count=CountMethod.exact)
+        .select("country_name, iso", count=CountMethod.EXACT)
         .lte("numcode", 8)
         .gte("numcode", 4)
         .execute()
@@ -29,7 +29,7 @@ def test_multivalued_param_httpx(postgrest_client: SyncPostgrestClient) -> None:
 def test_multivalued_param(postgrest_client: SyncPostgrestClient) -> None:
     res = (
         postgrest_client.from_("countries")
-        .select("country_name, iso", count=CountMethod.exact)
+        .select("country_name, iso", count=CountMethod.EXACT)
         .lte("numcode", 8)
         .gte("numcode", 4)
         .execute()
@@ -99,7 +99,7 @@ def test_head_query_error(postgrest_client: SyncPostgrestClient) -> None:
     with pytest.raises(APIError) as exc_info:
         (
             postgrest_client.from_("countries")
-            .select("*", count=CountMethod.exact, head=True)
+            .select("*", count=CountMethod.EXACT, head=True)
             .eq("ref.othercol", 123)
             .execute()
         )
@@ -624,7 +624,7 @@ def test_rpc_get_with_count(postgrest_client: SyncPostgrestClient) -> None:
             "search_countries_by_name",
             {"search_name": "Al"},
             get=True,
-            count=CountMethod.exact,
+            count=CountMethod.EXACT,
         )
         .select("nicename")
         .execute()
@@ -638,7 +638,7 @@ def test_rpc_head_count(postgrest_client: SyncPostgrestClient) -> None:
         "search_countries_by_name",
         {"search_name": "Al"},
         head=True,
-        count=CountMethod.exact,
+        count=CountMethod.EXACT,
     ).execute()
 
     assert res == 2
@@ -939,7 +939,7 @@ def test_dry_run_of_an_insert(postgrest_client: SyncPostgrestClient) -> None:
     response = books.insert({"title": "Ghost"}).single().dry_run().execute()
 
     assert response.data["title"] == "Ghost"
-    count = books.select("id", count=CountMethod.exact).eq("title", "Ghost").execute()
+    count = books.select("id", count=CountMethod.EXACT).eq("title", "Ghost").execute()
     assert count.count == 0
 
 

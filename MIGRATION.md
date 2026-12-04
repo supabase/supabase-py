@@ -34,6 +34,20 @@ claims on `JWTPayload` and the realtime `ref` and `join_ref` message fields.
 Acronyms such as `JWT`, `MFA`, `OTP`, `SSO` and `URL`, the PostgREST filter
 operators, and Python idioms such as `params` and `kwargs` are unchanged.
 
+## Enum members are UPPER_CASE
+
+Enum members follow the Python convention and are UPPER_CASE. Their values,
+which are sent on the wire, do not change.
+
+| Package              | Before                                                   | After                                                    |
+| -------------------- | -------------------------------------------------------- | -------------------------------------------------------- |
+| `postgrest`          | `CountMethod.exact`, `.planned`, `.estimated`            | `CountMethod.EXACT`, `.PLANNED`, `.ESTIMATED`            |
+| `postgrest`          | `ReturnMethod.minimal`, `.representation`                | `ReturnMethod.MINIMAL`, `.REPRESENTATION`                |
+| `supabase_functions` | `FunctionRegion.Any`, `.UsEast1`, `.ApNortheast1`        | `FunctionRegion.ANY`, `.US_EAST_1`, `.AP_NORTHEAST_1`    |
+| `realtime`           | `ChannelEvents.join`, `.presence_state`, `.access_token` | `ChannelEvents.JOIN`, `.PRESENCE_STATE`, `.ACCESS_TOKEN` |
+| `realtime`           | `RealtimePostgresChangesListenEvent.All`, `.Insert`      | `RealtimePostgresChangesListenEvent.ALL`, `.INSERT`      |
+| `realtime`           | `RealtimeAcknowledgementStatus`                          | Removed, it was not used                                 |
+
 ## Storage `upsert` is a `bool`
 
 `upsert` is a keyword argument that takes a `bool`. It is sent as the `x-upsert`
@@ -138,7 +152,7 @@ extra names that pointed at the same classes.
 | `AsyncSupabaseException`, `SyncSupabaseException` | `SupabaseException`                                   |
 | `supabase.SupabaseStorageClient`                  | `storage3.SyncStorageClient`                          |
 | `supabase.client.AsyncSupabaseStorageClient`      | `storage3.AsyncStorageClient`                         |
-| `client.rpc("fn", {"a": 1}, CountMethod.exact)`   | `client.rpc("fn", {"a": 1}, count=CountMethod.exact)` |
+| `client.rpc("fn", {"a": 1}, CountMethod.exact)`   | `client.rpc("fn", {"a": 1}, count=CountMethod.EXACT)` |
 | `client.rpc("fn", {"a": 1}, None, True)`          | `client.rpc("fn", {"a": 1}, head=True)`               |
 
 `rpc` takes `head`, `count` and `get` as keyword arguments, like
@@ -382,7 +396,7 @@ builder as `csv()` on a table, so filters and modifiers such as `eq()` and
 from postgrest import CountMethod
 
 response = (
-    client.table("cities").select("*", count=CountMethod.exact).csv().execute()
+    client.table("cities").select("*", count=CountMethod.EXACT).csv().execute()
 )
 csv_text: str = response.data
 row_count: int | None = response.count

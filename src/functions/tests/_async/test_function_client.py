@@ -130,7 +130,7 @@ async def test_invoke_success_binary() -> None:
 
 async def test_invoke_with_region() -> None:
     client = client_returning(content=b'{"message": "success"}', status=200)
-    response = await client.invoke("test-function", region=FunctionRegion.UsEast1)
+    response = await client.invoke("test-function", region=FunctionRegion.US_EAST_1)
     assert response.request.headers["x-region"] == "us-east-1"
     # Check that the URL contains the forceFunctionRegion query parameter
     assert response.request.url.query["forceFunctionRegion"] == "us-east-1"
@@ -274,7 +274,7 @@ async def test_invoke_does_not_leak_per_call_headers() -> None:
     first = await client.invoke(
         "test-function",
         body={"key": "value"},
-        region=FunctionRegion.UsEast1,
+        region=FunctionRegion.US_EAST_1,
         headers={"x-one-off": "yes"},
     )
     second = await client.invoke("test-function")
@@ -387,7 +387,7 @@ async def test_invoke_accepts_region_not_in_function_region() -> None:
     assert response.request.url.query["forceFunctionRegion"] == "mars-north-1"
 
 
-@pytest.mark.parametrize("region", [FunctionRegion.Any, "any"])
+@pytest.mark.parametrize("region", [FunctionRegion.ANY, "any"])
 async def test_invoke_with_any_region_sends_no_region(
     region: FunctionRegion | str,
 ) -> None:
@@ -409,7 +409,7 @@ async def test_invoke_accepts_region_as_string() -> None:
 @pytest.mark.parametrize("function_name", ["hello?name=bob", "hello?name=bob#top"])
 async def test_invoke_keeps_query_string_in_function_name(function_name: str) -> None:
     client = client_returning(content=b"", status=200)
-    response = await client.invoke(function_name, region=FunctionRegion.UsEast1)
+    response = await client.invoke(function_name, region=FunctionRegion.US_EAST_1)
     assert response.request.url.path == "/hello"
     assert dict(response.request.url.query) == {
         "name": "bob",
@@ -446,7 +446,7 @@ async def test_invoke_query_string_keeps_repeated_and_encoded_values() -> None:
 async def test_invoke_region_replaces_force_function_region_in_function_name() -> None:
     client = client_returning(content=b"", status=200)
     response = await client.invoke(
-        "hello?forceFunctionRegion=eu-west-1", region=FunctionRegion.UsEast1
+        "hello?forceFunctionRegion=eu-west-1", region=FunctionRegion.US_EAST_1
     )
     assert response.request.url.query.getall("forceFunctionRegion") == ["us-east-1"]
 
@@ -458,7 +458,7 @@ async def test_invoke_stream_gives_the_events_of_the_body() -> None:
         headers=Headers.from_mapping({"Content-Type": "text/event-stream"}),
     )
     async with client.invoke_stream(
-        "chat?model=small", body={"prompt": "Hi"}, region=FunctionRegion.UsEast1
+        "chat?model=small", body={"prompt": "Hi"}, region=FunctionRegion.US_EAST_1
     ) as response:
         assert response.status == 200
         assert response.headers.get("content-type") == "text/event-stream"

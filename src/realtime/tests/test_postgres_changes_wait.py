@@ -18,7 +18,7 @@ from realtime.types import ChannelEvents, RealtimePostgresChangesListenEvent
 
 HOST = "127.0.0.1"
 TODOS = RealtimeChannelOptions().postgres_changes(
-    RealtimePostgresChangesListenEvent.Insert, table="todos"
+    RealtimePostgresChangesListenEvent.INSERT, table="todos"
 )
 
 
@@ -53,7 +53,7 @@ class JoinServer:
     async def handler(self, connection: ServerConnection) -> None:
         async for frame in connection:
             message = decode(frame)
-            if message.event != ChannelEvents.join:
+            if message.event != ChannelEvents.JOIN:
                 continue
             self.joins.append(message)
             if self.silent:
@@ -62,7 +62,7 @@ class JoinServer:
             await connection.send(
                 encode(
                     Message(
-                        event=ChannelEvents.reply,
+                        event=ChannelEvents.REPLY,
                         topic=message.topic,
                         ref=message.ref,
                         payload=self.join_reply,

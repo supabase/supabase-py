@@ -528,7 +528,7 @@ class TypedTransformBuilder[Executor: (TableExecutor, AsyncTableExecutor), Row, 
         return TypedBuilder(request, self.executor, _value)
 
     def count(
-        self, method: CountMethod = CountMethod.exact
+        self, method: CountMethod = CountMethod.EXACT
     ) -> TypedCountedBuilder[Executor, T]:
         """Ask for the number of rows the request matches next to its data:
 

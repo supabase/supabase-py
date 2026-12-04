@@ -63,7 +63,7 @@ async def first_update(changes: AsyncIterator[TaskChange], task_id: int) -> Task
     skipped."""
     async for change in changes:
         if (
-            change.event is RealtimePostgresChangesListenEvent.Update
+            change.event is RealtimePostgresChangesListenEvent.UPDATE
             and change.task is not None
             and change.task_id == task_id
         ):

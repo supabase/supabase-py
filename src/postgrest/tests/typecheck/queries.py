@@ -132,13 +132,13 @@ assert_type(sync_client.select(Books).maybe_single().execute(), BooksRow | None)
 assert_type(
     sync_client.select(Books).count().execute(), CountedResponse[list[BooksRow]]
 )
-assert_type(sync_client.select(Books).count(CountMethod.planned).execute().count, int)
+assert_type(sync_client.select(Books).count(CountMethod.PLANNED).execute().count, int)
 assert_type(sync_client.select(Books).single().count().execute().data, BooksRow)
 assert_type(sync_client.select(Books).count().head().execute(), int)
 assert_type(
     sync_client.select(Books)
     .where(Books.id > 1)
-    .count(CountMethod.estimated)
+    .count(CountMethod.ESTIMATED)
     .head()
     .execute(),
     int,

@@ -10,21 +10,21 @@ from supabase_functions.utils import (
 
 
 def test_function_region_values() -> None:
-    assert FunctionRegion.Any.value == "any"
-    assert FunctionRegion.ApNortheast1.value == "ap-northeast-1"
-    assert FunctionRegion.ApNortheast2.value == "ap-northeast-2"
-    assert FunctionRegion.ApSouth1.value == "ap-south-1"
-    assert FunctionRegion.ApSoutheast1.value == "ap-southeast-1"
-    assert FunctionRegion.ApSoutheast2.value == "ap-southeast-2"
-    assert FunctionRegion.CaCentral1.value == "ca-central-1"
-    assert FunctionRegion.EuCentral1.value == "eu-central-1"
-    assert FunctionRegion.EuWest1.value == "eu-west-1"
-    assert FunctionRegion.EuWest2.value == "eu-west-2"
-    assert FunctionRegion.EuWest3.value == "eu-west-3"
-    assert FunctionRegion.SaEast1.value == "sa-east-1"
-    assert FunctionRegion.UsEast1.value == "us-east-1"
-    assert FunctionRegion.UsWest1.value == "us-west-1"
-    assert FunctionRegion.UsWest2.value == "us-west-2"
+    assert FunctionRegion.ANY.value == "any"
+    assert FunctionRegion.AP_NORTHEAST_1.value == "ap-northeast-1"
+    assert FunctionRegion.AP_NORTHEAST_2.value == "ap-northeast-2"
+    assert FunctionRegion.AP_SOUTH_1.value == "ap-south-1"
+    assert FunctionRegion.AP_SOUTHEAST_1.value == "ap-southeast-1"
+    assert FunctionRegion.AP_SOUTHEAST_2.value == "ap-southeast-2"
+    assert FunctionRegion.CA_CENTRAL_1.value == "ca-central-1"
+    assert FunctionRegion.EU_CENTRAL_1.value == "eu-central-1"
+    assert FunctionRegion.EU_WEST_1.value == "eu-west-1"
+    assert FunctionRegion.EU_WEST_2.value == "eu-west-2"
+    assert FunctionRegion.EU_WEST_3.value == "eu-west-3"
+    assert FunctionRegion.SA_EAST_1.value == "sa-east-1"
+    assert FunctionRegion.US_EAST_1.value == "us-east-1"
+    assert FunctionRegion.US_WEST_1.value == "us-west-1"
+    assert FunctionRegion.US_WEST_2.value == "us-west-2"
 
 
 @pytest.mark.parametrize(
@@ -45,4 +45,4 @@ def test_is_valid_string_argument(test_input: Any, expected: bool) -> None:
 
 
 def test_function_region_is_str_enum() -> None:
-    assert isinstance(FunctionRegion.Any, StrEnum)
+    assert isinstance(FunctionRegion.ANY, StrEnum)

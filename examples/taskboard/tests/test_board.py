@@ -325,13 +325,13 @@ async def test_members_see_changes_live(
 
         await bob.board.move(task.id, TaskStatus.IN_REVIEW)
         updated = await asyncio.wait_for(
-            next_change_of_task(RealtimePostgresChangesListenEvent.Update), 10
+            next_change_of_task(RealtimePostgresChangesListenEvent.UPDATE), 10
         )
         assert updated.task is not None
         assert updated.task.status is TaskStatus.IN_REVIEW
 
         await bob.board.delete_task(task.id)
         deleted = await asyncio.wait_for(
-            next_change_of_task(RealtimePostgresChangesListenEvent.Delete), 10
+            next_change_of_task(RealtimePostgresChangesListenEvent.DELETE), 10
         )
         assert deleted.task is None

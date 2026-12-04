@@ -39,7 +39,7 @@ def async_client() -> AsyncPostgrestClient:
 def test_table_csv_returns_a_text_response_with_the_count() -> None:
     client = sync_client()
     response = (
-        client.from_("cities").select("*", count=CountMethod.exact).csv().execute()
+        client.from_("cities").select("*", count=CountMethod.EXACT).csv().execute()
     )
     assert response == TextAPIResponse(data=CSV, count=2)
 
@@ -67,14 +67,14 @@ def test_csv_that_is_not_utf8_raises_api_error() -> None:
 
 def test_rpc_with_head_has_no_csv() -> None:
     client = sync_client()
-    builder = client.rpc("cities", {}, count=CountMethod.exact, head=True)
+    builder = client.rpc("cities", {}, count=CountMethod.EXACT, head=True)
     assert_type(builder, RPCCountRequestBuilder[SyncHttpIO])
     assert not hasattr(builder, "csv")
 
 
 def test_rpc_with_count_and_without_head_has_csv() -> None:
     client = sync_client()
-    builder = client.rpc("cities", {}, count=CountMethod.exact, get=False)
+    builder = client.rpc("cities", {}, count=CountMethod.EXACT, get=False)
     assert_type(builder, RPCFilterRequestBuilder[SyncHttpIO])
     response = builder.csv().execute()
     assert response == TextAPIResponse(data=CSV, count=2)

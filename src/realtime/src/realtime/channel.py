@@ -455,20 +455,20 @@ class RealtimeChannel(Generic[Change]):
         return self.state == ChannelStates.JOINED
 
     def _receive(self, message: Message) -> None:
-        if message.event == ChannelEvents.system:
+        if message.event == ChannelEvents.SYSTEM:
             self._remember_system_error(message)
-        elif message.event not in (ChannelEvents.error, ChannelEvents.close):
+        elif message.event not in (ChannelEvents.ERROR, ChannelEvents.CLOSE):
             self._system_error = None
-        if message.event in (ChannelEvents.error, ChannelEvents.close):
+        if message.event in (ChannelEvents.ERROR, ChannelEvents.CLOSE):
             if message.join_ref is not None and message.join_ref != self.join_ref:
                 logger.debug("Ignoring %s of an earlier join", describe(message))
                 return
             self._fail_pending_pushes()
-            if message.event == ChannelEvents.error:
+            if message.event == ChannelEvents.ERROR:
                 self._on_error()
             else:
                 self._on_close()
-        if message.event in (ChannelEvents.presence_state, ChannelEvents.presence_diff):
+        if message.event in (ChannelEvents.PRESENCE_STATE, ChannelEvents.PRESENCE_DIFF):
             self._apply_presence(message)
             return
         self._enqueue(message)
@@ -647,7 +647,7 @@ class RealtimeChannel(Generic[Change]):
         join_ref = self.socket._make_ref()
         message = Message(
             topic=self.topic,
-            event=ChannelEvents.join,
+            event=ChannelEvents.JOIN,
             payload=payload.model_dump(exclude_none=True),
             ref=join_ref,
             join_ref=join_ref,
@@ -796,7 +796,7 @@ class RealtimeChannel(Generic[Change]):
             return
         leave = Message(
             topic=self.topic,
-            event=ChannelEvents.leave,
+            event=ChannelEvents.LEAVE,
             ref=self.socket._make_ref(),
             join_ref=join_ref,
             payload={},
@@ -938,13 +938,13 @@ class RealtimeChannel(Generic[Change]):
         self._fail_pending_pushes()
         try:
             if needs_leave:
-                await self._send_event(ChannelEvents.leave, payload={})
+                await self._send_event(ChannelEvents.LEAVE, payload={})
         finally:
             self.state = ChannelStates.CLOSED
             self._enqueue(
                 Message(
                     topic=self.topic,
-                    event=ChannelEvents.close,
+                    event=ChannelEvents.CLOSE,
                     payload={},
                     ref=self.join_ref,
                     join_ref=self.join_ref,
@@ -1092,9 +1092,9 @@ class RealtimeChannel(Generic[Change]):
         if persist is not None:
             payload["meta"] = {"persist": persist._metadata()}
         if not self.options.broadcast_ack:
-            await self._send_event_no_wait(ChannelEvents.broadcast, payload)
+            await self._send_event_no_wait(ChannelEvents.BROADCAST, payload)
             return None
-        return await self._push("broadcast", ChannelEvents.broadcast, payload)
+        return await self._push("broadcast", ChannelEvents.BROADCAST, payload)
 
     async def http_send(
         self,
@@ -1224,7 +1224,7 @@ class RealtimeChannel(Generic[Change]):
     async def _send_presence(self, event: str, payload: Mapping[str, JSON]) -> None:
         if not self.joined:
             raise ChannelNotJoinedError(f"RealtimeChannel.{event}", self.topic)
-        await self._push(f"presence {event}", ChannelEvents.presence, payload)
+        await self._push(f"presence {event}", ChannelEvents.PRESENCE, payload)
 
     async def _push(
         self, label: str, event: ChannelEvents, payload: Mapping[str, JSON | bytes]
