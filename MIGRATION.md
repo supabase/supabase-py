@@ -48,7 +48,7 @@ header. Passing a string raises `TypeError`.
 `update()` no longer takes `upsert`. It never sent the header, so the option had
 no effect.
 
-## Storage upload and vector listing options are keyword-only
+## Storage upload and vector options are keyword-only
 
 The options of `upload()`, `update()` and `upload_to_signed_url()` replace
 `file_options` and are keyword-only, as in `resumable_upload()`. So are the
