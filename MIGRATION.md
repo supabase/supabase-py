@@ -90,6 +90,25 @@ removed.
 | -------------- | -------------------- |
 | `response.Key` | `response.full_path` |
 
+## Storage response fields are snake_case
+
+The storage response models name their fields in snake_case, and
+`VectorIndexScope.query()` takes `top_k`.
+
+| Before                                       | After                                           |
+| -------------------------------------------- | ---------------------------------------------- |
+| `page.hasNext`, `page.nextCursor`            | `page.has_next`, `page.next_cursor`             |
+| `response.nextToken`                         | `response.next_token`                           |
+| `item.indexName`                             | `item.index_name`                               |
+| `response.vectorBucket`                      | `response.vector_bucket`                        |
+| `response.vectorBuckets`                     | `response.vector_buckets`                       |
+| `bucket.vectorBucketName`                    | `bucket.bucket_name`                            |
+| `bucket.creationTime`                        | `bucket.creation_time`                          |
+| `bucket.encryptionConfiguration`             | `bucket.encryption_configuration`               |
+| `encryption.kmsKeyArn`, `encryption.sseType` | `encryption.kms_key_arn`, `encryption.sse_type` |
+| `message.statusCode`                         | `message.status_code`                           |
+| `index.query(vector, topK=5)`                | `index.query(vector, top_k=5)`                  |
+
 ## Storage `list()` is the cursor-paged listing
 
 The legacy `POST /object/list` endpoint is gone. `list()` now calls
@@ -109,7 +128,7 @@ of the removed legacy request body, with the shape of the former `SearchV2Body`.
 | `SearchV2Result`                                   | `ListResult`                                         |
 | `SearchV2Object`                                   | `ListObject`                                         |
 | `SearchV2Folder`                                   | `ListFolder`                                         |
-| `ListFileObject`                                   | `ListObject` and `ListFolder`                       |
+| `ListFileObject`                                   | `ListObject` and `ListFolder`                        |
 
 `prefix` is the first positional parameter; the other parameters are
 keyword-only. `list()` needs Supabase Storage v1.19.0 or newer. On the Supabase
@@ -766,6 +785,12 @@ so a comparison with a string id is always `False`.
 - `UserIdentity.id`, the id of the user at the identity provider, stays a `str`.
   So do the JWT claims, like `sub` and `session_id`.
 - The methods that take one of these ids accept a `UUID` or a `str`.
+
+## Auth timestamps are `datetime`s
+
+`User.deleted_at`, `User.banned_until`, `OAuthClient.created_at` and
+`OAuthClient.updated_at` are `datetime` instead of `str`, like the other
+timestamps of the auth models.
 
 ## Request timeouts
 

@@ -224,7 +224,7 @@ class ListFolder(BaseModel):
     key: str | None = None
 
 
-class ListResult(BaseModel):
+class ListResult(BaseModel, validate_by_name=True):
     has_next: bool = Field(alias="hasNext")
     folders: list[ListFolder]
     objects: list[ListObject]
@@ -252,11 +252,11 @@ class CreateSignedUrlResponse:
     signed_url: str | None
 
 
-class SignedUrlJsonResponse(BaseModel, extra="ignore"):
+class SignedUrlJsonResponse(BaseModel, extra="ignore", validate_by_name=True):
     signed_url: str = Field(alias="signedURL")
 
 
-class SignedUrlsJsonItem(BaseModel, extra="ignore"):
+class SignedUrlsJsonItem(BaseModel, extra="ignore", validate_by_name=True):
     error: str | None
     path: str
     signed_url: str | None = Field(alias="signedURL")
@@ -277,16 +277,16 @@ class MetadataConfiguration(BaseModel, extra="ignore"):
     )
 
 
-class ListIndexesResponseItem(BaseModel, extra="ignore"):
+class ListIndexesResponseItem(BaseModel, extra="ignore", validate_by_name=True):
     index_name: str = Field(alias="indexName")
 
 
-class ListVectorIndexesResponse(BaseModel, extra="ignore"):
+class ListVectorIndexesResponse(BaseModel, extra="ignore", validate_by_name=True):
     indexes: list[ListIndexesResponseItem]
     next_token: str | None = Field(default=None, alias="nextToken")
 
 
-class VectorIndex(BaseModel, extra="ignore"):
+class VectorIndex(BaseModel, extra="ignore", validate_by_name=True):
     index_name: str = Field(alias="indexName")
     bucket_name: str = Field(alias="vectorBucketName")
     data_type: str = Field(alias="dataType")
@@ -326,7 +326,7 @@ class GetVectorsResponse(BaseModel, extra="ignore"):
     vectors: list[VectorMatch]
 
 
-class ListVectorsResponse(BaseModel, extra="ignore"):
+class ListVectorsResponse(BaseModel, extra="ignore", validate_by_name=True):
     vectors: list[VectorMatch]
     next_token: str | None = Field(default=None, alias="nextToken")
 
@@ -353,12 +353,14 @@ class AnalyticsBucketDeleteResponse(BaseModel, extra="ignore"):
     message: str
 
 
-class VectorBucketEncryptionConfiguration(BaseModel, extra="ignore"):
+class VectorBucketEncryptionConfiguration(
+    BaseModel, extra="ignore", validate_by_name=True
+):
     kms_key_arn: str | None = Field(default=None, alias="kmsKeyArn")
     sse_type: str | None = Field(default=None, alias="sseType")
 
 
-class VectorBucket(BaseModel, extra="ignore"):
+class VectorBucket(BaseModel, extra="ignore", validate_by_name=True):
     bucket_name: str = Field(alias="vectorBucketName")
     creation_time: datetime | None = Field(default=None, alias="creationTime")
     encryption_configuration: VectorBucketEncryptionConfiguration | None = Field(
@@ -366,14 +368,14 @@ class VectorBucket(BaseModel, extra="ignore"):
     )
 
 
-class GetVectorBucketResponse(BaseModel, extra="ignore"):
+class GetVectorBucketResponse(BaseModel, extra="ignore", validate_by_name=True):
     vector_bucket: VectorBucket = Field(alias="vectorBucket")
 
 
-class ListVectorBucketsItem(BaseModel, extra="ignore"):
+class ListVectorBucketsItem(BaseModel, extra="ignore", validate_by_name=True):
     bucket_name: str = Field(alias="vectorBucketName")
 
 
-class ListVectorBucketsResponse(BaseModel, extra="ignore"):
+class ListVectorBucketsResponse(BaseModel, extra="ignore", validate_by_name=True):
     vector_buckets: list[ListVectorBucketsItem] = Field(alias="vectorBuckets")
     next_token: str | None = Field(default=None, alias="nextToken")

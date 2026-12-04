@@ -58,7 +58,7 @@ class VectorBucketException(StorageException):
     """Raised when a vector bucket operation is given invalid input."""
 
 
-class StorageApiErrorMessage(BaseModel):
+class StorageApiErrorMessage(BaseModel, validate_by_name=True):
     """Wire format of a storage API error body."""
 
     status_code: str | int = Field(alias="statusCode")

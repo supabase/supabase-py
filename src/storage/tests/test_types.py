@@ -102,3 +102,9 @@ def test_responses_keep_unknown_enum_values() -> None:
     assert bucket.type == "VECTOR"
     assert analytics.type == "LAKEHOUSE"
     assert index.distance_metric == "dotproduct"
+
+
+def test_renamed_models_are_built_from_their_field_names() -> None:
+    page = ListResult(has_next=False, next_cursor=None, folders=[], objects=[])
+
+    assert ListResult.model_validate(page.model_dump()) == page
