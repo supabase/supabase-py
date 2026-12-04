@@ -28,9 +28,9 @@ The client takes the URL of your functions, the headers to send and an HTTP
 session. Send the publishable key in the `apikey` header. For a function that
 verifies the caller's JWT, also send `Authorization: Bearer <access token>`.
 
-A `str` body is sent as text and `bytes` as binary data. A dict, a list or a
-pydantic model is sent as JSON, with a `date`, `datetime` or `UUID` in it as its
-string. `response.json()` decodes a JSON answer.
+A `str` body is sent as text and `bytes` as binary data. A dict or a list of
+JSON values is sent as JSON, and a pydantic model as `model_dump_json()`
+serializes it. `response.json()` decodes a JSON answer.
 
 An error status raises `FunctionsHttpError`, and a function the relay could not
 reach raises `FunctionsRelayError`.

@@ -368,7 +368,11 @@ class Board:
             body={
                 "project": slug,
                 "tasks": [
-                    {"title": title, "status": status, "due_on": due_on}
+                    {
+                        "title": title,
+                        "status": status,
+                        "due_on": None if due_on is None else due_on.isoformat(),
+                    }
                     for title, status, due_on in tasks
                 ],
             },
