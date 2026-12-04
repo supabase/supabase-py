@@ -932,7 +932,7 @@ features:
       - RequestBuilder.select
   database.using_modifiers.dry_run:
     status: implemented
-    note: "dry_run() sends Prefer: tx=rollback, and execute() raises APIError when Preference-Applied shows that PostgREST committed instead."
+    note: "dry_run() sends Prefer: tx=rollback, and execute() raises PostgrestAPIError when Preference-Applied shows that PostgREST committed instead."
     symbols:
       - BaseRequestClient.dry_run
 
@@ -1176,7 +1176,7 @@ features:
       - FunctionsClient.invoke
   functions.invocation.streaming_response:
     status: implemented
-    note: "invoke_stream() takes the arguments of invoke() and returns a context manager (an async one on AsyncFunctionsClient) that sends the request on entry and gives a FunctionResponseStream (AsyncFunctionResponseStream) once a 2xx head arrived, with status and headers, or raises FunctionsHttpError or FunctionsRelayError with the whole body. The body is read once by iterating over its chunks, or with iter_text(), iter_events(), which parses server-sent events, or read()."
+    note: "invoke_stream() takes the arguments of invoke() and returns a context manager (an async one on AsyncFunctionsClient) that sends the request on entry and gives a FunctionResponseStream (AsyncFunctionResponseStream) once a 2xx head arrived, with status and headers, or raises FunctionsHTTPError or FunctionsRelayError with the whole body. The body is read once by iterating over its chunks, or with iter_text(), iter_events(), which parses server-sent events, or read()."
     symbols:
       - FunctionsClient.invoke_stream
       - FunctionResponseStream.iter_text
@@ -1227,7 +1227,7 @@ features:
       - ChannelStateChange
   realtime.client.disconnect:
     status: implemented
-    note: "RealtimeClient.aclose() closes the connection and stops reconnecting. Joined channels move to ERRORED and stay registered, and the next connect(), or the connect of a channel subscribe, joins them again. RealtimeChannel.messages() yields a ChannelStateChange for each move; readers waiting on it get a NotConnectedError when the client is closed. A subscribe() still waiting for its join reply raises a RealtimeError, and that channel is not joined again, since the awaited call cannot report a later join."
+    note: "RealtimeClient.aclose() closes the connection and stops reconnecting. Joined channels move to ERRORED and stay registered, and the next connect(), or the connect of a channel subscribe, joins them again. RealtimeChannel.messages() yields a ChannelStateChange for each move; readers waiting on it get a RealtimeNotConnectedError when the client is closed. A subscribe() still waiting for its join reply raises a RealtimeError, and that channel is not joined again, since the awaited call cannot report a later join."
     symbols:
       - RealtimeClient.aclose
   realtime.client.get_channels:
@@ -1274,7 +1274,7 @@ features:
 
   realtime.channel.subscribe:
     status: implemented
-    note: "subscribe() waits for each join reply at most the client's timeout (10 seconds by default), or longer with wait_for_postgres_changes() (see postgres_changes_wait), then raises RealtimeTimeoutError and leaves the join. A rejected join raises ChannelJoinError with the server's reason and code, or AuthorizationError for a rejected token or an RLS denial; a dropped connection raises NotConnectedError, and a phx_close before the reply raises ChannelClosedError. A phx_error on a joined channel yields a ChannelErrorMessage and joins the channel again after 1, 2, 5 and then every 10 seconds while the socket is open, yielding a ChannelStateChange once joined. A phx_error on a join in flight retries the join with the same delays, and subscribe() waits for the later join, without a limit on the attempts. A phx_close during a rejoin delay ends the rejoin."
+    note: "subscribe() waits for each join reply at most the client's timeout (10 seconds by default), or longer with wait_for_postgres_changes() (see postgres_changes_wait), then raises RealtimeTimeoutError and leaves the join. A rejected join raises RealtimeChannelJoinError with the server's reason and code, or RealtimeAuthorizationError for a rejected token or an RLS denial; a dropped connection raises RealtimeNotConnectedError, and a phx_close before the reply raises RealtimeChannelClosedError. A phx_error on a joined channel yields a ChannelErrorMessage and joins the channel again after 1, 2, 5 and then every 10 seconds while the socket is open, yielding a ChannelStateChange once joined. A phx_error on a join in flight retries the join with the same delays, and subscribe() waits for the later join, without a limit on the attempts. A phx_close during a rejoin delay ends the rejoin."
     symbols:
       - RealtimeChannel.subscribe
     supporting_symbols:
@@ -1299,13 +1299,13 @@ features:
       - RealtimeAPIError
   realtime.channel.broadcast_persist:
     status: implemented
-    note: "persist is a BroadcastPersistence with an optional ttl in seconds. A persist on a public channel raises ValueError. With broadcast_ack, send_broadcast raises PushRejectedError whose code is the server error code, such as persistence_unauthorized. http_send raises RealtimeAPIError when the server refuses the message, such as a ttl out of range."
+    note: "persist is a BroadcastPersistence with an optional ttl in seconds. A persist on a public channel raises ValueError. With broadcast_ack, send_broadcast raises RealtimePushRejectedError whose code is the server error code, such as persistence_unauthorized. http_send raises RealtimeAPIError when the server refuses the message, such as a ttl out of range."
     symbols:
       - RealtimeChannel.send_broadcast
       - RealtimeChannel.http_send
     supporting_symbols:
       - BroadcastPersistence
-      - PushRejectedError
+      - RealtimePushRejectedError
 
   realtime.subscriptions.broadcast:
     status: implemented
@@ -1392,7 +1392,7 @@ features:
       - Filter
   realtime.subscriptions.postgres_changes_wait:
     status: implemented
-    note: "RealtimeChannelOptions.wait_for_postgres_changes(timeout=None) sends postgres_changes_options with wait on every join of the channel, including the joins after a reconnect. timeout is in seconds and sent in milliseconds; None leaves the wait to the server (15 seconds by default). subscribe() then waits for the join reply at least timeout plus 10 seconds, so the server's rejection arrives first; a subscription the server cannot confirm raises ChannelJoinError with its reason and code, such as PostgresChangesSubscribeTimeout."
+    note: "RealtimeChannelOptions.wait_for_postgres_changes(timeout=None) sends postgres_changes_options with wait on every join of the channel, including the joins after a reconnect. timeout is in seconds and sent in milliseconds; None leaves the wait to the server (15 seconds by default). subscribe() then waits for the join reply at least timeout plus 10 seconds, so the server's rejection arrives first; a subscription the server cannot confirm raises RealtimeChannelJoinError with its reason and code, such as PostgresChangesSubscribeTimeout."
     symbols:
       - RealtimeChannelOptions.wait_for_postgres_changes
     supporting_symbols:
@@ -1400,14 +1400,14 @@ features:
 
   realtime.presence.track:
     status: implemented
-    note: "Raises ChannelNotJoinedError without sending when the channel is not joined, PushRejectedError when the server replies with an error, RealtimeTimeoutError after the client's timeout, and ChannelClosedError at once when the channel closes or errors or the connection drops before the reply. Its reason holds the server's system error message, and after a dropped connection its __cause__ holds the connection's error. A shorter timeout for one call is set with asyncio.timeout(). The presence is not tracked again after a rejoin."
+    note: "Raises RealtimeChannelNotJoinedError without sending when the channel is not joined, RealtimePushRejectedError when the server replies with an error, RealtimeTimeoutError after the client's timeout, and RealtimeChannelClosedError at once when the channel closes or errors or the connection drops before the reply. Its reason holds the server's system error message, and after a dropped connection its __cause__ holds the connection's error. A shorter timeout for one call is set with asyncio.timeout(). The presence is not tracked again after a rejoin."
     symbols:
       - RealtimeChannel.track
     supporting_symbols:
       - RealtimeChannel.send_presence
-      - ChannelNotJoinedError
-      - ChannelClosedError
-      - PushRejectedError
+      - RealtimeChannelNotJoinedError
+      - RealtimeChannelClosedError
+      - RealtimePushRejectedError
   realtime.presence.untrack:
     status: implemented
     note: "Sends no payload and raises the same errors as track()."
@@ -1525,7 +1525,7 @@ features:
       - UploadResponse
   storage.file_buckets.download:
     status: implemented
-    note: "offset and length download a byte range, sent as Range: bytes=<first>-<last>. A 200 to a ranged request raises StorageRangeIgnoredError as soon as the head arrives, with byte_range and status. if_match sends If-Match, so a file that changed raises StorageApiError with code PreconditionFailed."
+    note: "offset and length download a byte range, sent as Range: bytes=<first>-<last>. A 200 to a ranged request raises StorageRangeIgnoredError as soon as the head arrives, with byte_range and status. if_match sends If-Match, so a file that changed raises StorageAPIError with code PreconditionFailed."
     symbols:
       - StorageFileApiClient.download
     supporting_symbols:
@@ -1664,7 +1664,7 @@ features:
       - AsyncHttpIO.receive
   storage.file_buckets.download_as_stream:
     status: implemented
-    note: "download_stream() returns a context manager that sends the request on entry and gives a StorageDownload (AsyncStorageDownload on the async client) once a 2xx head arrived, with status and headers, or raises StorageApiError. Iterate over it, read(max_bytes) it into memory or write_to(path) it atomically. offset and length download a byte range; a 206 or a 200 to a ranged request is returned as it is, and write_to(path, resume=True) appends a 206 body to the partial file and replaces it with a 200 body. Passing the etag of the first download as if_match makes a file that changed since raise StorageApiError with code PreconditionFailed instead of being appended to."
+    note: "download_stream() returns a context manager that sends the request on entry and gives a StorageDownload (AsyncStorageDownload on the async client) once a 2xx head arrived, with status and headers, or raises StorageAPIError. Iterate over it, read(max_bytes) it into memory or write_to(path) it atomically. offset and length download a byte range; a 206 or a 200 to a ranged request is returned as it is, and write_to(path, resume=True) appends a 206 body to the partial file and replaces it with a 200 body. Passing the etag of the first download as if_match makes a file that changed since raise StorageAPIError with code PreconditionFailed instead of being appended to."
     symbols:
       - StorageFileApiClient.download_stream
     supporting_symbols:
@@ -1777,12 +1777,12 @@ features:
       - Client
   storage.errors.error_codes:
     status: implemented
-    note: "The error code is exposed as the StorageApiError.code attribute, which is not registrable on its own since only properties are extracted as symbols."
+    note: "The error code is exposed as the StorageAPIError.code attribute, which is not registrable on its own since only properties are extracted as symbols."
     symbols:
-      - StorageApiError
+      - StorageAPIError
     supporting_symbols:
-      - StorageApiErrorMessage
-      - StorageException
+      - StorageAPIErrorMessage
+      - StorageError
       - parse_api_error
 
   # ── Storage: Vector Buckets ────────────────────────────────────────────────
@@ -1991,7 +1991,7 @@ supporting_symbols:
   - SyncSupabaseAuthAdmin.close
   - AuthClientOptions
   - StorageClientOptions
-  - SupabaseException
+  - SupabaseClientError
   - validate_expiration
   - is_valid_string_argument
   - AsyncSupabaseAuthClient
@@ -2016,19 +2016,19 @@ supporting_symbols:
   - CaptchaToken
   - WithCaptchaToken
   - AuthError
-  - AuthApiError
+  - AuthAPIError
   - AuthInvalidCredentialsError
-  - AuthInvalidJwtError
+  - AuthInvalidJWTError
   - AuthPKCECodeVerifierMissingError
   - AuthRetryableError
   - AuthSessionMissingError
   - AuthUnknownError
   - ErrorCode
   - AuthWeakPasswordError
-  - UserDoesNotExistError
+  - AuthUserDoesNotExistError
   - WeakPasswordReasons
-  - RawApiError
-  - RawApiError.get_error_message
+  - RawAPIError
+  - RawAPIError.get_error_message
   - PostgrestClient
   - AsyncPostgrestClient
   - SyncPostgrestClient
@@ -2058,8 +2058,8 @@ supporting_symbols:
   - AsyncAiohttpSession.stream
   - to_async_httpx_request
   - URLQuery.override
-  - APIError
-  - APIError.json
+  - PostgrestAPIError
+  - PostgrestAPIError.json
   - APIErrorFromJSON
   - ReturnMethod
   - StorageClient
@@ -2067,11 +2067,11 @@ supporting_symbols:
   - SyncStorageClient
   - MessageResponse
   - FunctionsError
-  - FunctionsHttpError
+  - FunctionsHTTPError
   - FunctionsRelayError
-  - AuthorizationError
-  - ChannelJoinError
-  - NotConnectedError
+  - RealtimeAuthorizationError
+  - RealtimeChannelJoinError
+  - RealtimeNotConnectedError
   - RealtimeTimeoutError
   - RealtimeError
   - SupabaseError

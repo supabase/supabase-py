@@ -5,7 +5,7 @@ from typing import Any
 import pytest
 from httpx import Request, Response
 
-from storage3.exceptions import StorageApiError
+from storage3.exceptions import StorageAPIError
 from storage3.types import LifecycleRule, NoncurrentVersionExpiration
 
 from .utils import call_with_client, use_async
@@ -155,7 +155,7 @@ async def test_get_bucket_lifecycle_raises_other_errors(use_async: bool) -> None
             },
         )
 
-    with pytest.raises(StorageApiError) as error:
+    with pytest.raises(StorageAPIError) as error:
         await call_with_client(
             use_async, handler, lambda client: client.get_bucket_lifecycle("docs")
         )

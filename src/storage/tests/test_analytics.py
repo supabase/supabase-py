@@ -13,7 +13,7 @@ from supabase_utils.http.adapters.httpx import AsyncHttpxSession, HttpxSession
 from storage3 import (
     AsyncStorageClient,
     MessageResponse,
-    StorageApiError,
+    StorageAPIError,
     SyncStorageClient,
 )
 
@@ -76,7 +76,7 @@ _ANALYTICS_CALLS: list[Callable[[Any], Any]] = [
 async def test_analytics_raises_the_server_error(
     use_async: bool, action: Callable[[Any], Any]
 ) -> None:
-    with pytest.raises(StorageApiError) as exc_info:
+    with pytest.raises(StorageAPIError) as exc_info:
         await call_with_client(use_async, _analytics_error, action)
 
     assert exc_info.value.message == "Bucket not found"

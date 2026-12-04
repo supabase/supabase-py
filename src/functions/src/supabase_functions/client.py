@@ -181,7 +181,7 @@ class FunctionsClient[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
             The response of the function.
 
         Raises:
-            FunctionsHttpError: If the function answers with an error status.
+            FunctionsHTTPError: If the function answers with an error status.
             FunctionsRelayError: If the relay in front of the function answers
                 with an error.
             ValueError: If `function_name` is not a valid name.

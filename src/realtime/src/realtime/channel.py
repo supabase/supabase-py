@@ -18,11 +18,11 @@ from typing_extensions import TypeVar
 
 from ._redact import RedactingLoggerAdapter, describe
 from .exceptions import (
-    AuthorizationError,
-    ChannelClosedError,
-    ChannelNotJoinedError,
-    NotConnectedError,
-    PushRejectedError,
+    RealtimeAuthorizationError,
+    RealtimeChannelClosedError,
+    RealtimeChannelNotJoinedError,
+    RealtimeNotConnectedError,
+    RealtimePushRejectedError,
     RealtimeAPIError,
     RealtimeError,
     RealtimeTimeoutError,
@@ -307,7 +307,7 @@ class RealtimeChannelOptions(Generic[Change]):
         subscribing can be missed. With it, the server replies to every join
         of the channel, including the joins after a reconnect, only once it
         streams them, or rejects the join with its reason, which
-        ``subscribe()`` raises as a `ChannelJoinError`, such as
+        ``subscribe()`` raises as a `RealtimeChannelJoinError`, such as
         ``PostgresChangesSubscribeTimeout`` when the wait ran out.
 
         The client waits for the reply at least ``timeout`` plus 10 seconds,
@@ -495,7 +495,7 @@ class RealtimeChannel(Generic[Change]):
         if closed is None or closed.done():
             return
         reason = self._system_error if cause is None else None
-        error = ChannelClosedError(self.topic, reason)
+        error = RealtimeChannelClosedError(self.topic, reason)
         error.__cause__ = cause
         closed.set_exception(error)
         closed.exception()
@@ -602,7 +602,7 @@ class RealtimeChannel(Generic[Change]):
     async def __aexit__(self, *args: object) -> None:
         try:
             await self.unsubscribe()
-        except (websockets.ConnectionClosed, OSError, NotConnectedError) as error:
+        except (websockets.ConnectionClosed, OSError, RealtimeNotConnectedError) as error:
             logger.warning("could not leave channel %s: %r", self.topic, error)
 
     async def subscribe(self) -> ReplyMessage:
@@ -621,18 +621,18 @@ class RealtimeChannel(Generic[Change]):
             The server's reply to the join.
 
         Raises:
-            AuthorizationError: If the server rejects the access token, or
+            RealtimeAuthorizationError: If the server rejects the access token, or
                 the row level security policies deny the join of a private channel.
-            ChannelJoinError: If the server rejects the join for another
+            RealtimeChannelJoinError: If the server rejects the join for another
                 reason, given in its ``reason`` attribute, such as a Postgres
                 changes subscription it could not confirm with
                 `RealtimeChannelOptions.wait_for_postgres_changes()`.
             RealtimeTimeoutError: If the server does not reply within the
                 ``timeout`` of the client, or the longer wait of
                 `RealtimeChannelOptions.wait_for_postgres_changes()`.
-            NotConnectedError: If the connection drops before the server
+            RealtimeNotConnectedError: If the connection drops before the server
                 replies.
-            ChannelClosedError: If the server closes the channel before it
+            RealtimeChannelClosedError: If the server closes the channel before it
                 replies to the join.
             RealtimeError: If the ``postgres_changes`` bindings in the
                 server's reply do not match the requested ones (the channel is left
@@ -691,9 +691,9 @@ class RealtimeChannel(Generic[Change]):
     ) -> None:
         self._raise_if_join_was_stopped(attempt)
         if self.state == ChannelStates.CLOSED:
-            raise ChannelClosedError(self.topic, self._system_error)
+            raise RealtimeChannelClosedError(self.topic, self._system_error)
         if failure is None or failure.done():
-            raise NotConnectedError(
+            raise RealtimeNotConnectedError(
                 "RealtimeChannel.subscribe",
                 f"the connection dropped before the join of {self.topic!r} completed",
             )
@@ -753,8 +753,8 @@ class RealtimeChannel(Generic[Change]):
             if connection_failed or isinstance(
                 exc, (websockets.ConnectionClosed, OSError)
             ):
-                cause = exc.__cause__ if isinstance(exc, ChannelClosedError) else None
-                raise NotConnectedError(
+                cause = exc.__cause__ if isinstance(exc, RealtimeChannelClosedError) else None
+                raise RealtimeNotConnectedError(
                     "RealtimeChannel.subscribe",
                     f"the connection dropped before the join of {self.topic!r} completed",
                 ) from cause or exc
@@ -802,14 +802,14 @@ class RealtimeChannel(Generic[Change]):
                 if self._subscribe_attempt is not attempt or not self._rejoin_pending:
                     return
                 retry_authorization = (
-                    isinstance(error, AuthorizationError)
+                    isinstance(error, RealtimeAuthorizationError)
                     and not self._rejoin_authorization_failed
                 )
                 if _is_fatal(error) and not retry_authorization:
                     self._fail_rejoin(error)
                     return
                 self._rejoin_authorization_failed = isinstance(
-                    error, AuthorizationError
+                    error, RealtimeAuthorizationError
                 )
                 self.state = ChannelStates.ERRORED
                 logger.warning("could not join channel %s again: %r", self.topic, error)
@@ -922,18 +922,18 @@ class RealtimeChannel(Generic[Change]):
             Each message of the channel, or a `ChannelStateChange`.
 
         Raises:
-            NotConnectedError: If the client is not connected, is closed
+            RealtimeNotConnectedError: If the client is not connected, is closed
                 while waiting for a message, or the channel was unsubscribed and
                 its queued messages were read.
             Exception: The error that ended the channel, such as an
-                `AuthorizationError` when the client could not join it again after
+                `RealtimeAuthorizationError` when the client could not join it again after
                 a reconnect, or the error that dropped the connection of a channel
                 that was not joined, like a channel the server closed.
         """
         while True:
             if self.message_stream.empty():
                 if self.socket.channels.get(self.topic) is not self:
-                    raise NotConnectedError(
+                    raise RealtimeNotConnectedError(
                         "RealtimeChannel.messages", "the channel was unsubscribed"
                     )
                 message = await self.socket._next_message(self.message_stream)
@@ -1061,12 +1061,12 @@ class RealtimeChannel(Generic[Change]):
             user_status: The presence payload, a JSON object.
 
         Raises:
-            ChannelNotJoinedError: If the channel is not joined.
-            NotConnectedError: If the connection is closed or already failed
+            RealtimeChannelNotJoinedError: If the channel is not joined.
+            RealtimeNotConnectedError: If the connection is closed or already failed
                 when the message is sent.
-            PushRejectedError: If the server replies with an error.
+            RealtimePushRejectedError: If the server replies with an error.
             RealtimeTimeoutError: If the server does not reply in time.
-            ChannelClosedError: If the channel closes or errors, or the
+            RealtimeChannelClosedError: If the channel closes or errors, or the
                 connection drops, before the server replies, for example when
                 the server closes it for going over the presence rate limit.
         """
@@ -1083,12 +1083,12 @@ class RealtimeChannel(Generic[Change]):
         wrap the call in ``asyncio.timeout()`` for a shorter wait.
 
         Raises:
-            ChannelNotJoinedError: If the channel is not joined.
-            NotConnectedError: If the connection is closed or already failed
+            RealtimeChannelNotJoinedError: If the channel is not joined.
+            RealtimeNotConnectedError: If the connection is closed or already failed
                 when the message is sent.
-            PushRejectedError: If the server replies with an error.
+            RealtimePushRejectedError: If the server replies with an error.
             RealtimeTimeoutError: If the server does not reply in time.
-            ChannelClosedError: If the channel closes or errors, or the
+            RealtimeChannelClosedError: If the channel closes or errors, or the
                 connection drops, before the server replies.
         """
         await self._send_presence("untrack", {"event": "untrack"})
@@ -1163,24 +1163,24 @@ class RealtimeChannel(Generic[Change]):
             ValueError: If ``persist`` is set on a channel that is not
                 private, or if the message is sent as a binary frame and the
                 topic or the event is longer than 255 bytes in UTF-8.
-            ChannelNotJoinedError: If the channel is not joined.
-            PushRejectedError: With ``broadcast_ack``, if the server replies
+            RealtimeChannelNotJoinedError: If the channel is not joined.
+            RealtimePushRejectedError: With ``broadcast_ack``, if the server replies
                 with an error. Its ``code`` is ``persistence_unauthorized`` or
                 ``persistence_failed`` when the message was delivered but not
                 stored, and ``persistence_invalid_ttl`` when the server refused
                 the ``ttl`` and neither delivered nor stored it.
             RealtimeTimeoutError: With ``broadcast_ack``, if the server does
                 not reply in time.
-            ChannelClosedError: With ``broadcast_ack``, if the channel closes
+            RealtimeChannelClosedError: With ``broadcast_ack``, if the channel closes
                 or errors, or the connection drops, before the server replies.
-            NotConnectedError: If the connection is closed or already failed.
+            RealtimeNotConnectedError: If the connection is closed or already failed.
                 The error that closed or failed it, such as a
                 ``websockets.ConnectionClosed`` or a `TimeoutError` when a
                 heartbeat timed out, is the ``__cause__``.
         """
         self._check_persist("send_broadcast", persist)
         if not self.joined:
-            raise ChannelNotJoinedError("RealtimeChannel.send_broadcast", self.topic)
+            raise RealtimeChannelNotJoinedError("RealtimeChannel.send_broadcast", self.topic)
         if isinstance(data, Buffer):
             data = bytes(data)
         payload: dict[str, JSON | bytes] = {
@@ -1317,19 +1317,19 @@ class RealtimeChannel(Generic[Change]):
             data: The payload of the event.
 
         Raises:
-            ChannelNotJoinedError: If the channel is not joined.
-            NotConnectedError: If the connection is closed or already failed
+            RealtimeChannelNotJoinedError: If the channel is not joined.
+            RealtimeNotConnectedError: If the connection is closed or already failed
                 when the message is sent.
-            PushRejectedError: If the server replies with an error.
+            RealtimePushRejectedError: If the server replies with an error.
             RealtimeTimeoutError: If the server does not reply in time.
-            ChannelClosedError: If the channel closes or errors, or the
+            RealtimeChannelClosedError: If the channel closes or errors, or the
                 connection drops, before the server replies.
         """
         await self._send_presence(event, {"event": event, "payload": data})
 
     async def _send_presence(self, event: str, payload: Mapping[str, JSON]) -> None:
         if not self.joined:
-            raise ChannelNotJoinedError(f"RealtimeChannel.{event}", self.topic)
+            raise RealtimeChannelNotJoinedError(f"RealtimeChannel.{event}", self.topic)
         await self._push(
             f"RealtimeChannel.{event}",
             f"presence {event}",
@@ -1356,7 +1356,7 @@ class RealtimeChannel(Generic[Change]):
         if isinstance(reply.payload, ErrorReplyMessage):
             reason = reply.payload.response.get("reason")
             code = reply.payload.response.get("error")
-            raise PushRejectedError(
+            raise RealtimePushRejectedError(
                 label,
                 self.topic,
                 reason if isinstance(reason, str) else None,
@@ -1372,7 +1372,7 @@ def _raise_not_connected(
     failure = socket._connection_failure
     try:
         yield
-    except NotConnectedError:
+    except RealtimeNotConnectedError:
         raise
     except Exception as error:
         failed_connection = (
@@ -1385,7 +1385,7 @@ def _raise_not_connected(
             not isinstance(error, RealtimeError)
             and isinstance(error, (websockets.ConnectionClosed, OSError))
         ):
-            raise NotConnectedError(
+            raise RealtimeNotConnectedError(
                 func_name, f"the connection of the channel {topic!r} is closed"
             ) from error
         raise

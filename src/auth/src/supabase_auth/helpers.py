@@ -18,15 +18,15 @@ from pydantic import BaseModel, TypeAdapter, ValidationError
 from supabase_utils.http.query import URLQuery
 
 from .errors import (
-    AuthApiError,
+    AuthAPIError,
     AuthError,
     AuthImplicitGrantRedirectError,
-    AuthInvalidJwtError,
+    AuthInvalidJWTError,
     AuthRetryableError,
     AuthUnknownError,
     AuthWeakPasswordError,
     ErrorCode,
-    RawApiError,
+    RawAPIError,
 )
 from .types import (
     JWK,
@@ -188,7 +188,7 @@ def _is_retryable_status(status: int) -> bool:
 
 def _handle_error_response(response: Response) -> AuthError:
     try:
-        raw_error = RawApiError.model_validate_json(response.content)
+        raw_error = RawAPIError.model_validate_json(response.content)
     except ValidationError:
         # A gateway or rate limiter answers with its own page, not with an
         # auth error. The status still says the request may succeed later.
@@ -233,7 +233,7 @@ def _handle_error_response(response: Response) -> AuthError:
             response=response,
         )
 
-    return AuthApiError(
+    return AuthAPIError(
         raw_error.get_error_message(),
         status_code=response.status_code or 500,
         code=error_code,
@@ -267,14 +267,14 @@ class DecodedJWT:
 def decode_jwt(token: str) -> DecodedJWT:
     parts = token.split(".")
     if len(parts) != 3:
-        raise AuthInvalidJwtError("Invalid JWT structure")
+        raise AuthInvalidJWTError("Invalid JWT structure")
 
     try:
         header = JWTHeader.model_validate_json(base64url_to_bytes(parts[0]))
         payload = JWTPayload.model_validate_json(base64url_to_bytes(parts[1]))
         signature = base64url_to_bytes(parts[2])
     except ValueError as e:
-        raise AuthInvalidJwtError("Invalid JWT structure") from e
+        raise AuthInvalidJWTError("Invalid JWT structure") from e
 
     return DecodedJWT(
         header=header,
@@ -311,16 +311,16 @@ def is_http_url(url: str) -> bool:
 
 def validate_expiration(expires_at: int | None) -> None:
     if not expires_at:
-        raise AuthInvalidJwtError("JWT has no expiration time")
+        raise AuthInvalidJWTError("JWT has no expiration time")
 
     time_now = datetime.now(UTC).timestamp()
     if expires_at <= time_now:
-        raise AuthInvalidJwtError("JWT has expired")
+        raise AuthInvalidJWTError("JWT has expired")
 
 
 def _validate_not_before(not_before: float | None) -> None:
     if not_before is not None and not_before > datetime.now(UTC).timestamp():
-        raise AuthInvalidJwtError("JWT is not yet valid")
+        raise AuthInvalidJWTError("JWT is not yet valid")
 
 
 _LOCALLY_VERIFIABLE_ALGORITHMS = frozenset(

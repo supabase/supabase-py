@@ -24,8 +24,8 @@ class SupabaseError(Exception):
     the wrong type, as in the standard library.
 
     The roots of the packages all inherit from it: `AuthError`,
-    `postgrest.APIError`, `StorageException`, `FunctionsError`,
-    `RealtimeError` and `SupabaseException`.
+    `PostgrestError`, `StorageError`, `FunctionsError`, `RealtimeError` and
+    `SupabaseClientError`.
 
     ```python
     try:

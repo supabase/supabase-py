@@ -13,7 +13,7 @@ from storage3 import AsyncStorageClient, SyncStorageClient
 from supabase_auth import (
     AsyncSupabaseAuthClient,
     AsyncSupportedStorage,
-    AuthApiError,
+    AuthAPIError,
     AuthChangeEvent,
     AuthRetryableError,
     AuthUnknownError,
@@ -41,7 +41,7 @@ from ._keys import (
     _is_secret_key,
     _validate_string_argument,
 )
-from .errors import SupabaseException
+from .errors import SupabaseClientError
 from .types import (
     AuthClientOptions,
     FunctionsClientOptions,
@@ -229,7 +229,7 @@ class SupabaseClient[
 
         `access_token` is sent as the `Authorization` header and is never
         refreshed or replaced. The returned client has no auth client, so
-        using its `auth` raises `SupabaseException`. Use the `auth` of this
+        using its `auth` raises `SupabaseClientError`. Use the `auth` of this
         client instead, for example `auth.get_claims(access_token)` to verify
         the JWT.
         """
@@ -242,8 +242,8 @@ class SupabaseClient[
     @abstractmethod
     def _without_auth(self, headers: Mapping[str, str]) -> Self: ...
 
-    def _no_auth_error(self) -> SupabaseException:
-        return SupabaseException(
+    def _no_auth_error(self) -> SupabaseClientError:
+        return SupabaseClientError(
             "The client was created with with_token(), so it has no auth"
             " client. Use the auth of the client that with_token() was called on."
         )
@@ -875,7 +875,7 @@ class AsyncClient(SupabaseClient[AsyncHttpIO, AsyncSupportedStorage]):
             session = await self.auth.get_session()
         except (AuthRetryableError, AuthUnknownError):
             raise
-        except AuthApiError:
+        except AuthAPIError:
             session = None
         if session:
             self.auth._session_manager.schedule_refresh(session)
@@ -1134,7 +1134,7 @@ class Client(SupabaseClient[SyncHttpIO, SyncSupportedStorage]):
             session = self.auth.get_session()
         except (AuthRetryableError, AuthUnknownError):
             raise
-        except AuthApiError:
+        except AuthAPIError:
             session = None
         if session:
             self.auth._session_manager.schedule_refresh(session)

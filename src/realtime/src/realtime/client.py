@@ -17,8 +17,8 @@ from ._redact import RedactingLoggerAdapter, describe
 from ._serializer import decode, encode
 from .channel import RealtimeChannel, RealtimeChannelOptions
 from .exceptions import (
-    AuthorizationError,
-    NotConnectedError,
+    RealtimeAuthorizationError,
+    RealtimeNotConnectedError,
     RealtimeTimeoutError,
 )
 from .message import ErrorReplyMessage, Message, ReplyMessage
@@ -395,7 +395,7 @@ class RealtimeClient:
         Joined channels move to `ChannelStates.ERRORED` and stay registered.
         `RealtimeChannel.messages()` queues a `ChannelStateChange` with that
         state and no error, and readers waiting for a message get a
-        `NotConnectedError`. Their presence state is kept. The next
+        `RealtimeNotConnectedError`. Their presence state is kept. The next
         `connect()`, or the connect of a channel subscribe, joins them again,
         like the channels that were waiting to be joined again after a dropped
         connection. Unsubscribe a channel, or call `remove_all_channels()`, so
@@ -487,7 +487,7 @@ class RealtimeClient:
         self, func_name: str
     ) -> tuple[WebSocketConnection, asyncio.Future[Message]]:
         if self._ws_connection is None or self._connection_failure is None:
-            raise NotConnectedError(func_name)
+            raise RealtimeNotConnectedError(func_name)
         return self._ws_connection, self._connection_failure
 
     async def _listen(
@@ -580,7 +580,9 @@ class RealtimeClient:
                 if status in (401, 403) and refused:
                     reason = f"the server refused the connection with HTTP {status}"
                     for channel in self._channels_to_rejoin():
-                        channel._fail_rejoin(AuthorizationError(channel.topic, reason))
+                        channel._fail_rejoin(
+                            RealtimeAuthorizationError(channel.topic, reason)
+                        )
                     return
                 refused = status in (401, 403)
                 logger.warning("could not reconnect: %r", exc)
@@ -605,13 +607,13 @@ class RealtimeClient:
     ) -> T:
         session = self._session
         if session is None:
-            raise NotConnectedError(func_name)
+            raise RealtimeNotConnectedError(func_name)
         get = asyncio.ensure_future(queue.get())
         try:
             await asyncio.wait((get, session), return_when=asyncio.FIRST_COMPLETED)
             if get.done():
                 return get.result()
-            raise NotConnectedError(
+            raise RealtimeNotConnectedError(
                 func_name,
                 "The realtime client was closed while waiting for messages",
             )
@@ -635,7 +637,7 @@ class RealtimeClient:
                 logger.debug("heartbeat reply: %s", res.payload.status)
                 if isinstance(res.payload, ErrorReplyMessage):
                     _publish(self._heartbeat_listeners, HeartbeatStatus.ERROR)
-                    raise NotConnectedError(
+                    raise RealtimeNotConnectedError(
                         "RealtimeClient.heartbeats",
                         "the server replied to a heartbeat with an error: "
                         f"{res.payload.response!r}",
@@ -669,7 +671,7 @@ class RealtimeClient:
                 return
             try:
                 await self._send_token(token, "RealtimeClient.heartbeats")
-            except NotConnectedError:
+            except RealtimeNotConnectedError:
                 raise
             except Exception as exception:
                 logger.warning(
@@ -758,7 +760,7 @@ class RealtimeClient:
         stored and sent in the join message when they subscribe again.
 
         Raises:
-            NotConnectedError: If the connection closes while the token is
+            RealtimeNotConnectedError: If the connection closes while the token is
                 sent to a joined channel. The token is not stored, so
                 calling this method again with the same token sends it again.
         """

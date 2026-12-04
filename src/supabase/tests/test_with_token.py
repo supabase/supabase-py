@@ -19,7 +19,7 @@ from supabase import (
     PostgrestClientOptions,
     RealtimeClientOptions,
     RetryPolicy,
-    SupabaseException,
+    SupabaseClientError,
 )
 
 URL = "https://example.supabase.co"
@@ -131,7 +131,7 @@ def test_sync_with_token_client_has_no_auth() -> None:
     with SyncHttpxClient() as http_client:
         client = Client(URL, KEY, HttpxSession(client=http_client))
         scoped = client.with_token(TOKEN)
-        with pytest.raises(SupabaseException, match="with_token"):
+        with pytest.raises(SupabaseClientError, match="with_token"):
             scoped.auth  # noqa: B018
         assert client.auth.default_headers.get("Authorization") == f"Bearer {KEY}"
 
@@ -140,7 +140,7 @@ async def test_async_with_token_client_has_no_auth() -> None:
     async with AsyncHttpxClient() as http_client:
         client = AsyncClient(URL, KEY, AsyncHttpxSession(client=http_client))
         scoped = client.with_token(TOKEN)
-        with pytest.raises(SupabaseException, match="with_token"):
+        with pytest.raises(SupabaseClientError, match="with_token"):
             scoped.auth  # noqa: B018
         assert client.auth.default_headers.get("Authorization") == f"Bearer {KEY}"
 

@@ -21,8 +21,8 @@ from storage3 import (
     ResumableUploadCancelledError,
     ResumableUploadPausedError,
     ResumableUploadSource,
-    StorageApiError,
-    StorageException,
+    StorageAPIError,
+    StorageError,
     SyncStorageClient,
     resumable,
 )
@@ -294,7 +294,7 @@ async def test_gives_up_once_the_retries_are_used_up(
     store: dict[str, str] = {}
 
     upload = upload_of(server, use_async, store=store)
-    with pytest.raises(StorageApiError) as caught:
+    with pytest.raises(StorageAPIError) as caught:
         await run(upload)
 
     assert caught.value.status_code == 503
@@ -322,7 +322,7 @@ async def test_does_not_retry_a_client_error(
 ) -> None:
     server.fail[1] = Response(403, text="Forbidden")
 
-    with pytest.raises(StorageApiError):
+    with pytest.raises(StorageAPIError):
         await run(upload_of(server, use_async))
 
     assert server.methods == ["POST", "PATCH"]
@@ -367,7 +367,7 @@ async def test_gives_up_once_the_timeout_of_the_policy_is_reached(
         resumable, "time", SimpleNamespace(monotonic=lambda: next(clock))
     )
 
-    with pytest.raises(StorageApiError):
+    with pytest.raises(StorageAPIError):
         await run(
             upload_of(server, use_async, retry=replace(UPLOAD_NO_WAIT, timeout=1))
         )
@@ -551,7 +551,7 @@ async def test_raises_the_error_of_the_server(
 ) -> None:
     server.fail[0] = Response(status, text=text)
 
-    with pytest.raises(StorageApiError) as caught:
+    with pytest.raises(StorageAPIError) as caught:
         await run(upload_of(server, use_async))
 
     assert caught.value.status_code == status
@@ -572,7 +572,7 @@ async def test_parses_a_json_error(server: TusServer, use_async: bool) -> None:
         },
     )
 
-    with pytest.raises(StorageApiError) as caught:
+    with pytest.raises(StorageAPIError) as caught:
         await run(upload_of(server, use_async))
 
     assert caught.value.code == "AccessDenied"
@@ -586,7 +586,7 @@ async def test_keeps_an_upload_that_failed_with_an_error_it_can_recover_from(
     store: dict[str, str] = {}
 
     upload = upload_of(server, use_async, store=store)
-    with pytest.raises(StorageApiError):
+    with pytest.raises(StorageAPIError):
         await run(upload)
     await run(upload)
 
@@ -602,7 +602,7 @@ async def test_forgets_an_upload_that_cannot_complete(
     server.fail[3] = Response(409, text="The resource already exists")
     store: dict[str, str] = {}
 
-    with pytest.raises(StorageApiError) as caught:
+    with pytest.raises(StorageAPIError) as caught:
         await run(upload_of(server, use_async, store=store))
 
     assert caught.value.code == "Duplicate"
@@ -637,7 +637,7 @@ async def test_keeps_the_upload_when_the_last_chunk_is_not_confirmed(
     store: dict[str, str] = {}
 
     upload = upload_of(server, use_async, store=store)
-    with pytest.raises(StorageException, match="did not confirm"):
+    with pytest.raises(StorageError, match="did not confirm"):
         await run(upload)
 
     assert upload.url == f"{UPLOADS}/u0"
@@ -685,7 +685,7 @@ def test_keeps_the_new_upload_when_the_delete_after_a_cancel_fails() -> None:
         .from_("videos")
         .resumable_upload("clip.bin", DATA, chunk_size=4, store=store)
     )
-    with pytest.raises(StorageApiError):
+    with pytest.raises(StorageAPIError):
         upload.run()
     assert upload.url == f"{UPLOADS}/u0"
 
@@ -730,7 +730,7 @@ async def test_raises_an_api_error_for_a_status_python_does_not_name(
     for index in range(10):
         server.fail[index] = Response(status)
 
-    with pytest.raises(StorageApiError) as caught:
+    with pytest.raises(StorageAPIError) as caught:
         await run(upload_of(server, use_async))
 
     assert caught.value.status_code == status
@@ -783,7 +783,7 @@ async def test_refuses_a_location_on_another_origin(
         201, headers={"Location": "https://attacker.example/upload/u0"}
     )
 
-    with pytest.raises(StorageException, match="another origin"):
+    with pytest.raises(StorageError, match="another origin"):
         await run(upload_of(server, use_async))
 
     assert server.methods == ["POST"]
@@ -838,7 +838,7 @@ async def test_does_not_resend_the_creating_post_after_an_error_status(
 ) -> None:
     server.fail[0] = Response(503, text="Service Unavailable")
 
-    with pytest.raises(StorageApiError):
+    with pytest.raises(StorageAPIError):
         await run(upload_of(server, use_async))
 
     assert server.methods == ["POST"]
@@ -862,7 +862,7 @@ async def test_refuses_to_continue_with_a_file_that_was_replaced(
     replacement.write_bytes(DATA[::-1])
     replacement.replace(path)
 
-    with pytest.raises(StorageException, match="changed"):
+    with pytest.raises(StorageError, match="changed"):
         await run(upload)
 
     assert server.methods == ["POST", "PATCH"]
@@ -880,7 +880,7 @@ async def test_refuses_a_file_that_changed_before_the_first_run(
     replacement.write_bytes(DATA)
     replacement.replace(path)
 
-    with pytest.raises(StorageException, match="changed"):
+    with pytest.raises(StorageError, match="changed"):
         await run(upload)
 
     assert server.requests == []

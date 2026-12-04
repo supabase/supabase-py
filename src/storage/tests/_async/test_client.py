@@ -9,7 +9,7 @@ import pytest
 from httpx import AsyncClient as HttpxClient
 from supabase_utils.http.request import Response
 
-from storage3.exceptions import StorageApiError
+from storage3.exceptions import StorageAPIError
 from storage3.types import FileVersion, TransformOptions
 
 if TYPE_CHECKING:
@@ -275,7 +275,7 @@ async def test_client_download_byte_range(
         await download.write_to(partial, resume=True)
     assert partial.read_bytes() == file.file_content
 
-    with pytest.raises(StorageApiError) as caught:
+    with pytest.raises(StorageAPIError) as caught:
         async with storage_file_client.download_stream(
             file.bucket_path, offset=3, if_match='"stale"'
         ):
@@ -585,7 +585,7 @@ async def test_client_upload_streams_an_iterator_and_downloads_a_stream(
 async def test_client_download_stream_raises_for_a_missing_file(
     storage_file_client: StorageFileApiClient[AsyncHttpIO],
 ) -> None:
-    with pytest.raises(StorageApiError) as caught:
+    with pytest.raises(StorageAPIError) as caught:
         async with storage_file_client.download_stream("missing.txt"):
             pass
     assert caught.value.code == "NoSuchKey"
@@ -614,7 +614,7 @@ async def test_client_info_with_error(
         file.bucket_path, file.local_path, content_type=file.mime_type
     )
 
-    """Ensure StorageException is raised when signed URL creation fails"""
+    """Ensure StorageError is raised when signed URL creation fails"""
     mock_error_response = Mock(spec=Response)
     mock_error_response.status_code = 404
     mock_error_response.is_success = False
@@ -624,7 +624,7 @@ async def test_client_info_with_error(
         storage_file_client_public.executor.session, "send", new_callable=AsyncMock
     ) as mock_request:
         mock_request.return_value = mock_error_response
-        with pytest.raises(StorageApiError) as exc_info:
+        with pytest.raises(StorageAPIError) as exc_info:
             await storage_file_client_public.info(file.bucket_path)
 
     err = exc_info.value
@@ -656,7 +656,7 @@ async def test_client_exists_is_false_for_a_missing_file(
 async def test_client_exists_raises_for_a_missing_bucket(
     storage: AsyncStorageClient, uuid_factory: Callable[[], str]
 ) -> None:
-    with pytest.raises(StorageApiError) as exc_info:
+    with pytest.raises(StorageAPIError) as exc_info:
         await storage.from_(uuid_factory()).exists("file.txt")
     assert exc_info.value.code == "NoSuchBucket"
 
@@ -761,7 +761,7 @@ async def test_client_copy_upsert(
             each.bucket_path, each.local_path, content_type=each.mime_type
         )
 
-    with pytest.raises(StorageApiError):
+    with pytest.raises(StorageAPIError):
         await storage_file_client.copy(
             two_files[0].bucket_path, two_files[1].bucket_path
         )
@@ -1007,7 +1007,7 @@ async def test_client_reads_and_signs_a_version(
 
     info = await storage_file_client_public.info(file.bucket_path, version_id=version)
     assert info.version == version
-    with pytest.raises(StorageApiError):
+    with pytest.raises(StorageAPIError):
         await storage_file_client_public.info(file.bucket_path, version_id=str(uuid4()))
 
     downloaded = await storage_file_client_public.download(

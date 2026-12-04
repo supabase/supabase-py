@@ -27,8 +27,8 @@ from yarl import URL
 from .exceptions import (
     ResumableUploadCancelledError,
     ResumableUploadPausedError,
-    StorageApiError,
-    StorageException,
+    StorageAPIError,
+    StorageError,
     parse_api_error,
 )
 from .types import UploadResponse
@@ -129,7 +129,7 @@ def _error_code(response: Response, message: str) -> str:
     return "InternalError" if phrase is None else "".join(phrase.split())
 
 
-def _tus_error(response: Response) -> StorageApiError:
+def _tus_error(response: Response) -> StorageAPIError:
     """The error of a tus response. The tus routes answer in plain text, so
     the code is derived from the status when the body is not JSON."""
     content_type = response.headers.get("Content-Type") or ""
@@ -141,7 +141,7 @@ def _tus_error(response: Response) -> StorageApiError:
         or _status_phrase(response.status_code)
         or f"HTTP {response.status_code}"
     )
-    return StorageApiError(
+    return StorageAPIError(
         message,
         status_code=response.status_code,
         code=_error_code(response, message),
@@ -152,7 +152,7 @@ def _tus_error(response: Response) -> StorageApiError:
 def _upload_offset(response: Response) -> int:
     value = response.headers.get("Upload-Offset")
     if value is None or not value.isdecimal():
-        raise StorageException("Storage answered a resumable upload without an offset")
+        raise StorageError("Storage answered a resumable upload without an offset")
     return int(value)
 
 
@@ -327,7 +327,7 @@ class BaseResumableUpload[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
         ):
             if owned:
                 file.close()
-            raise StorageException(
+            raise StorageError(
                 "The file of the resumable upload changed since the upload was "
                 "prepared. Cancel it and start a new one."
             )
@@ -404,7 +404,7 @@ class BaseResumableUpload[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
                         return
                     raise
             if not data:
-                raise StorageException("The file of the resumable upload got shorter")
+                raise StorageError("The file of the resumable upload got shorter")
             yield data
             position += len(data)
             if attempt == self._attempt:
@@ -469,12 +469,12 @@ class BaseResumableUpload[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
     def _created(self, request: _TusRequest, response: Response) -> str:
         location = response.headers.get("Location")
         if location is None:
-            raise StorageException(
+            raise StorageError(
                 "Storage created the resumable upload without a location"
             )
         resolved = request.url.join(URL(location))
         if not self._is_trusted(resolved):
-            raise StorageException(
+            raise StorageError(
                 "Storage returned the location of the resumable upload on "
                 "another origin"
             )
@@ -560,7 +560,7 @@ class BaseResumableUpload[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
                 if offset >= self.size:
                     if response.headers.get("supabase-object-id") is not None:
                         return self._complete(response)
-                    raise StorageException(
+                    raise StorageError(
                         "Storage received every byte of the resumable upload "
                         "but did not confirm that it stored the object, which "
                         "it cannot when the policies let the user insert but "

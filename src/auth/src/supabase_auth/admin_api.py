@@ -330,7 +330,7 @@ class SupabaseAuthAdminCustomProviders[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
 
         For an OIDC provider, the server fetches and validates the discovery
         document of the issuer, or the one at `discovery_url`, and raises an
-        `AuthApiError` with the code `validation_failed` when it cannot.
+        `AuthAPIError` with the code `validation_failed` when it cannot.
 
         This function should only be called on a server.
         Never expose your `service_role` key in the browser.
@@ -366,7 +366,7 @@ class SupabaseAuthAdminCustomProviders[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
 
         When the `issuer` or `discovery_url` of an OIDC provider changes, the
         server fetches and validates the discovery document again, and raises
-        an `AuthApiError` with the code `validation_failed` when it cannot.
+        an `AuthAPIError` with the code `validation_failed` when it cannot.
 
         This function should only be called on a server.
         Never expose your `service_role` key in the browser.

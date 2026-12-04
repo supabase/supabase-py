@@ -10,7 +10,7 @@ from storage3 import (
     DEFAULT_CHUNK_SIZE,
     ResumableUploadCancelledError,
     ResumableUploadPausedError,
-    StorageApiError,
+    StorageAPIError,
 )
 
 if TYPE_CHECKING:
@@ -98,7 +98,7 @@ def test_refuses_to_overwrite_an_object_without_upsert(
 ) -> None:
     bucket.upload("existing.txt", b"1")
 
-    with pytest.raises(StorageApiError) as caught:
+    with pytest.raises(StorageAPIError) as caught:
         bucket.resumable_upload("existing.txt", b"2").run()
 
     assert caught.value.status_code == 409

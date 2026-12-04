@@ -239,7 +239,7 @@ class TableRequest:
     """Whether the transaction is rolled back after the request.
 
     PostgREST rolls back only when its `db-tx-end` setting allows the
-    override, and commits otherwise; the HTTP executors raise `APIError` when
+    override, and commits otherwise; the HTTP executors raise `PostgrestAPIError` when
     the response shows that it did.
     """
 

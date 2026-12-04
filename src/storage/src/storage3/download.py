@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING, BinaryIO
 
 from .exceptions import (
     StorageDownloadTooLargeError,
-    StorageException,
+    StorageError,
     StorageRangeIgnoredError,
     parse_api_error,
 )
@@ -96,7 +96,7 @@ def _range_start(headers: Headers) -> int:
     Rejects an encoded body, whose byte offsets are not those of the file."""
     encoding = headers.get("Content-Encoding")
     if encoding is not None and encoding.strip().lower() != "identity":
-        raise StorageException(
+        raise StorageError(
             f"The partial download is encoded with {encoding}, so its byte"
             " offsets are not those of the file"
         )
@@ -112,7 +112,7 @@ def _range_start(headers: Headers) -> int:
         and (total == "*" or (total.isdecimal() and int(last) < int(total)))
     ):
         return int(first)
-    raise StorageException(
+    raise StorageError(
         f"The partial download has an invalid Content-Range header: {value!r}"
     )
 
@@ -121,7 +121,7 @@ def _open_to_resume(destination: Path, start: int) -> BinaryIO:
     """Opens `destination` to append a body that starts at byte `start`."""
     size = destination.stat().st_size if destination.exists() else 0
     if start != size:
-        raise StorageException(
+        raise StorageError(
             f"The download starts at byte {start}, but {destination} has {size} bytes"
         )
     return destination.open("ab")
@@ -368,7 +368,7 @@ def _check_range(status: int, headers: Headers, byte_range: str) -> None:
     requested = int(byte_range.removeprefix("bytes=").partition("-")[0])
     start = _range_start(headers)
     if start != requested:
-        raise StorageException(
+        raise StorageError(
             f"The server answered the request for {byte_range} with a range"
             f" that starts at byte {start}"
         )

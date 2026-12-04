@@ -19,7 +19,7 @@ from supabase_utils.http.retry import StorageRetry
 from yarl import URL
 
 from .analytics import StorageAnalyticsClient
-from .exceptions import StorageApiError, _validate_adapter, _validate_model
+from .exceptions import StorageAPIError, _validate_adapter, _validate_model
 from .file_api import StorageFileApiClient, _bucket_id_segment, _purge_query
 from .types import (
     Bucket,
@@ -299,7 +299,7 @@ class StorageClient[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
 
         Raises:
             ValueError: If `id` is empty, `.`, `..` or contains a `/`.
-            StorageApiError: If lifecycle policies are not enabled on the storage
+            StorageAPIError: If lifecycle policies are not enabled on the storage
                 service, the bucket is not a standard bucket, or the caller is not
                 authorized.
         """
@@ -309,7 +309,7 @@ class StorageClient[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
         )
         try:
             return _validate_model(response, _LifecycleConfiguration).rules
-        except StorageApiError as error:
+        except StorageAPIError as error:
             if error.code == "NoSuchLifecycleConfiguration":
                 return []
             raise

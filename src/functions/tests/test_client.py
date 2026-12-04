@@ -22,7 +22,7 @@ from yarl import URL
 from supabase_functions import (
     AsyncFunctionsClient,
     FunctionRegion,
-    FunctionsHttpError,
+    FunctionsHTTPError,
     SyncFunctionsClient,
     create_client,
 )
@@ -296,7 +296,7 @@ def test_post_invocation_is_not_retried_by_default(
     client = SyncFunctionsClient(
         url=valid_url, headers={}, http_session=session, retry=RetryPolicy(jitter=0)
     )
-    with pytest.raises(FunctionsHttpError):
+    with pytest.raises(FunctionsHTTPError):
         client.invoke("hello")
     assert len(session.requests) == 1
     assert sleeps == []
@@ -335,7 +335,7 @@ def test_invocation_with_retry_false_is_not_retried(
 ) -> None:
     session = FlakySession(failures=1)
     client = SyncFunctionsClient(url=valid_url, headers={}, http_session=session)
-    with pytest.raises(FunctionsHttpError):
+    with pytest.raises(FunctionsHTTPError):
         client.invoke("hello", method="GET", retry=False)
     assert len(session.requests) == 1
     assert sleeps == []
@@ -349,7 +349,7 @@ def test_invocation_retry_policy_replaces_the_one_of_the_client(
         url=valid_url, headers={}, http_session=session, retry=RetryPolicy(jitter=0)
     )
     own = RetryPolicy(max_retries=1, base_delay=3, jitter=0)
-    with pytest.raises(FunctionsHttpError):
+    with pytest.raises(FunctionsHTTPError):
         client.invoke("hello", method="GET", retry=own)
     assert len(session.requests) == 2
     assert sleeps == [3]

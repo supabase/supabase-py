@@ -13,7 +13,7 @@ from supabase_utils.http.body import CHUNK_SIZE, FileContent
 from storage3 import (
     AsyncStorageClient,
     ProgressCallback,
-    StorageApiError,
+    StorageAPIError,
     SyncStorageClient,
 )
 from storage3.progress import _counted_upload
@@ -161,7 +161,7 @@ def test_an_empty_upload_reports_once(storage: Storage, reports: Reports) -> Non
 
 def test_a_failed_upload_is_not_sent_again(reports: Reports) -> None:
     storage = Storage(failures=1)
-    with pytest.raises(StorageApiError):
+    with pytest.raises(StorageAPIError):
         storage.sync_client().from_("bucket").upload(
             "file.txt", b"hello", on_progress=record(reports)
         )
@@ -233,7 +233,7 @@ def test_download_without_a_usable_length_has_no_total(
 
 
 def test_a_failed_download_reports_nothing(storage: Storage, reports: Reports) -> None:
-    with pytest.raises(StorageApiError):
+    with pytest.raises(StorageAPIError):
         storage.sync_client().from_("bucket").download(
             "missing.txt", on_progress=record(reports)
         )

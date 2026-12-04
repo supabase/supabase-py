@@ -117,7 +117,7 @@ class TypedBuilder[Executor: (TableExecutor, AsyncTableExecutor), T]:
         """Run the request and convert its result.
 
         Raises `ValueError` for a request the executor cannot send as it is,
-        `APIError` for an answer that is not a success, and
+        `PostgrestAPIError` for an answer that is not a success, and
         `pydantic.ValidationError` for rows that do not decode into the row
         type of the table.
         """
@@ -427,7 +427,7 @@ class TypedTransformBuilder[Executor: (TableExecutor, AsyncTableExecutor), Row, 
             )
 
         PostgREST rolls back only when its `db-tx-end` setting allows the
-        override; `execute()` raises `APIError` when the response shows that
+        override; `execute()` raises `PostgrestAPIError` when the response shows that
         it committed instead.
         """
         return self._with(dry_run=True)
@@ -565,7 +565,7 @@ class TypedTransformBuilder[Executor: (TableExecutor, AsyncTableExecutor), Row, 
     ) -> TypedTransformBuilder[Executor, Row, Element | None]:
         """Resolve to the one row of the result, or `None` when it is empty.
 
-        `execute()` raises `APIError` when the result holds more than one
+        `execute()` raises `PostgrestAPIError` when the result holds more than one
         row. It applies to a query that resolves to a list, so a write needs
         `returning()` first.
         """

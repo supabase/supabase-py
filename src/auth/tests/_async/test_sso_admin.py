@@ -8,7 +8,7 @@ from supabase_utils.http.adapters.httpx import AsyncHttpxSession
 
 from supabase_auth import (
     AsyncSupabaseAuthAdmin,
-    AuthApiError,
+    AuthAPIError,
     CreateSSOProviderParams,
     ErrorCode,
     SAMLAttribute,
@@ -174,7 +174,7 @@ async def test_delete_provider_raises_when_the_provider_is_missing() -> None:
         "msg": "SSO Identity Provider not found",
     }
 
-    with pytest.raises(AuthApiError) as error:
+    with pytest.raises(AuthAPIError) as error:
         await admin_client(requests, status=404, body=body).sso.delete_provider(
             PROVIDER_ID
         )
