@@ -9,8 +9,8 @@ import supabase_auth
 import supabase_functions
 from supabase_utils.errors import SupabaseError
 from supabase_utils.http.errors import (
-    RequestTimeoutError,
     SupabaseAPIError,
+    SupabaseRequestTimeoutError,
     SupabaseTransportError,
 )
 from supabase_utils.http.io import AsyncHttpSession, HttpSession
@@ -48,32 +48,33 @@ def test_package_declares_all(name: str) -> None:
         (
             supabase_auth,
             [
-                "AuthApiError",
+                "AuthAPIError",
                 "AuthError",
                 "AuthImplicitGrantRedirectError",
                 "AuthInvalidCredentialsError",
-                "AuthInvalidJwtError",
+                "AuthInvalidJWTError",
                 "AuthRetryableError",
                 "AuthSessionMissingError",
                 "AuthUnknownError",
                 "AuthWeakPasswordError",
-                "UserDoesNotExistError",
+                "AuthUserDoesNotExistError",
             ],
         ),
+        (postgrest, ["PostgrestAPIError", "PostgrestError"]),
         (
             storage3,
-            ["StorageApiError", "StorageException", "VectorBucketException"],
+            ["StorageAPIError", "StorageError", "StorageVectorBucketError"],
         ),
         (
             supabase_functions,
-            ["FunctionsError", "FunctionsHttpError", "FunctionsRelayError"],
+            ["FunctionsError", "FunctionsHTTPError", "FunctionsRelayError"],
         ),
         (
             realtime,
             [
-                "AuthorizationError",
-                "ChannelJoinError",
-                "NotConnectedError",
+                "RealtimeAuthorizationError",
+                "RealtimeChannelJoinError",
+                "RealtimeNotConnectedError",
                 "RealtimeError",
                 "RealtimeTimeoutError",
             ],
@@ -95,14 +96,10 @@ def test_httpx_factories_are_exported_from_supabase(name: str) -> None:
     assert getattr(supabase, name) is getattr(supabase.httpx, name)
 
 
-def test_postgrest_error_is_exported_from_supabase() -> None:
-    assert supabase.PostgrestAPIError is postgrest.APIError
-
-
 @pytest.mark.parametrize(
     ("name", "error"),
     [
-        ("RequestTimeoutError", RequestTimeoutError),
+        ("SupabaseRequestTimeoutError", SupabaseRequestTimeoutError),
         ("SupabaseAPIError", SupabaseAPIError),
         ("SupabaseError", SupabaseError),
         ("SupabaseTransportError", SupabaseTransportError),

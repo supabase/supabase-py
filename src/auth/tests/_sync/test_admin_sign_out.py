@@ -5,7 +5,7 @@ from httpx import Client, MockTransport, Request, Response
 from supabase_utils.http.adapters.httpx import HttpxSession
 
 from supabase_auth import SyncSupabaseAuthAdmin
-from supabase_auth.errors import AuthApiError, AuthRetryableError
+from supabase_auth.errors import AuthAPIError, AuthRetryableError
 from supabase_auth.types import SignOutScope
 
 Handler = Callable[[Request], Response]
@@ -94,9 +94,9 @@ def test_already_signed_out_is_a_success(scope: SignOutScope, error_code: str) -
 @pytest.mark.parametrize(
     ("logout", "error"),
     [
-        (api_error(403, "session_not_found"), AuthApiError),
-        (api_error(403, "bad_jwt"), AuthApiError),
-        (api_error(401, "no_authorization"), AuthApiError),
+        (api_error(403, "session_not_found"), AuthAPIError),
+        (api_error(403, "bad_jwt"), AuthAPIError),
+        (api_error(401, "no_authorization"), AuthAPIError),
         (server_error, AuthRetryableError),
     ],
 )

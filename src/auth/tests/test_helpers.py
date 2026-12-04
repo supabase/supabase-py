@@ -11,8 +11,8 @@ from yarl import URL
 
 from supabase_auth._pkce import _append_flow_id
 from supabase_auth.errors import (
-    AuthApiError,
-    AuthInvalidJwtError,
+    AuthAPIError,
+    AuthInvalidJWTError,
     AuthRetryableError,
     AuthUnknownError,
     AuthWeakPasswordError,
@@ -87,7 +87,7 @@ def test_parse_jwks_raises_the_api_error_of_an_error_response() -> None:
         401, {"code": 401, "error_code": "no_authorization", "msg": "denied"}
     )
 
-    with pytest.raises(AuthApiError) as exc_info:
+    with pytest.raises(AuthAPIError) as exc_info:
         parse_jwks(response)
 
     assert exc_info.value.message == "denied"
@@ -102,7 +102,7 @@ def test_parse_jwks_accepts_an_empty_key_set() -> None:
 def test_decode_jwt() -> None:
     assert decode_jwt(mock_access_token())
 
-    with pytest.raises(AuthInvalidJwtError, match=r"Invalid JWT structure") as exc:
+    with pytest.raises(AuthInvalidJWTError, match=r"Invalid JWT structure") as exc:
         decode_jwt("non-valid-jwt")
     assert exc.value is not None
 
@@ -142,7 +142,7 @@ _PAYLOAD = {"sub": "user", "exp": 9999999999}
     ],
 )
 def test_decode_jwt_raises_auth_error_for_malformed_segments(token: str) -> None:
-    with pytest.raises(AuthInvalidJwtError, match=r"Invalid JWT structure"):
+    with pytest.raises(AuthInvalidJWTError, match=r"Invalid JWT structure"):
         decode_jwt(token)
 
 
@@ -188,7 +188,7 @@ def test_validate_expiration_with_expired_timestamp() -> None:
     # Set expiry to 1 hour ago
     exp = int(datetime.now(UTC).timestamp()) - 3600
 
-    with pytest.raises(AuthInvalidJwtError, match="JWT has expired"):
+    with pytest.raises(AuthInvalidJWTError, match="JWT has expired"):
         validate_expiration(exp)
 
 
@@ -262,7 +262,7 @@ def test_handle_error_response_legacy_weak_password_ignores_malformed_reasons(
         )
     )
 
-    assert isinstance(result, AuthApiError)
+    assert isinstance(result, AuthAPIError)
     assert not isinstance(result, AuthWeakPasswordError)
     assert result.message == "Password too weak"
     assert result.status_code == 422
@@ -294,7 +294,7 @@ def test_handle_error_response_parses_a_known_error_code() -> None:
 
     error = _handle_error_response(response)
 
-    assert isinstance(error, AuthApiError)
+    assert isinstance(error, AuthAPIError)
     assert error.code is ErrorCode.REFRESH_TOKEN_NOT_FOUND
     assert error.code == "refresh_token_not_found"
 
@@ -309,7 +309,7 @@ def test_handle_error_response_passes_an_unknown_error_code_through() -> None:
 
     error = _handle_error_response(response)
 
-    assert isinstance(error, AuthApiError)
+    assert isinstance(error, AuthAPIError)
     assert not isinstance(error.code, ErrorCode)
     assert error.code == "brand_new_code"
 

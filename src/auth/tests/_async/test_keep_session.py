@@ -7,7 +7,7 @@ from supabase_utils.http.adapters.httpx import AsyncHttpxSession
 from supabase_utils.types import JSON
 
 from supabase_auth import AsyncSupabaseAuthClient
-from supabase_auth.errors import AuthApiError
+from supabase_auth.errors import AuthAPIError
 from supabase_auth.types import (
     AuthChangeEvent,
     AuthStateChange,
@@ -130,7 +130,7 @@ async def test_a_failed_request_keeps_the_existing_session(call: SignInCall) -> 
         lambda request: Response(400, json=ERROR)
     )
 
-    with pytest.raises(AuthApiError):
+    with pytest.raises(AuthAPIError):
         await call(client)
 
     await assert_old_session_kept(client)

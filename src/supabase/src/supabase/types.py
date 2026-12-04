@@ -54,7 +54,7 @@ class _ServiceClientOptions:
     """Options shared by the database, auth, storage and edge functions clients."""
 
     request_timeout: float | None = None
-    """Seconds a request to the service may go without progress before it fails with `RequestTimeoutError`. Overrides the `request_timeout` argument of the client when set."""
+    """Seconds a request to the service may go without progress before it fails with `SupabaseRequestTimeoutError`. Overrides the `request_timeout` argument of the client when set."""
 
     def __post_init__(self) -> None:
         validate_request_timeout(self.request_timeout)

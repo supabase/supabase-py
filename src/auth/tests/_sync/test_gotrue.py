@@ -11,8 +11,8 @@ from supabase_utils.http.adapters.httpx import HttpxSession
 from supabase_auth import SyncMemoryStorage, SyncSupabaseAuthClient
 from supabase_auth.constants import EXPIRY_MARGIN, STORAGE_KEY
 from supabase_auth.errors import (
-    AuthApiError,
-    AuthInvalidJwtError,
+    AuthAPIError,
+    AuthInvalidJWTError,
     AuthSessionMissingError,
 )
 from supabase_auth.helpers import decode_jwt
@@ -231,7 +231,7 @@ def test_set_session_with_invalid_token(
     auth_client: SyncSupabaseAuthClient,
 ) -> None:
     # Try to set the session with invalid tokens
-    with pytest.raises(AuthInvalidJwtError):
+    with pytest.raises(AuthInvalidJWTError):
         auth_client.set_session("invalid.token.here", "invalid_refresh_token")
 
 
@@ -380,8 +380,8 @@ def test_sign_in_with_password(auth_client: SyncSupabaseAuthClient) -> None:
                 password="wrong_password",
             )
         )
-        raise AssertionError("Expected AuthApiError for wrong password")
-    except AuthApiError:
+        raise AssertionError("Expected AuthAPIError for wrong password")
+    except AuthAPIError:
         pass
 
 
@@ -423,7 +423,7 @@ def test_sign_out(auth_client: SyncSupabaseAuthClient) -> None:
 def test_get_claims_raises_when_exp_claim_is_missing(
     auth_client: SyncSupabaseAuthClient,
 ) -> None:
-    with pytest.raises(AuthInvalidJwtError, match="JWT has no expiration time"):
+    with pytest.raises(AuthInvalidJWTError, match="JWT has no expiration time"):
         auth_client.get_claims(mock_access_token())
 
 

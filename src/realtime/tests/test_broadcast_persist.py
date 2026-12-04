@@ -6,7 +6,11 @@ import pytest
 from supabase_utils.types import JSON
 from websockets.asyncio.server import Server, ServerConnection, serve
 
-from realtime import BroadcastPersistence, PushRejectedError, RealtimeChannelOptions
+from realtime import (
+    BroadcastPersistence,
+    RealtimeChannelOptions,
+    RealtimePushRejectedError,
+)
 from realtime._serializer import decode, encode
 from realtime.client import connect_once
 from realtime.message import Message
@@ -180,7 +184,7 @@ async def test_acknowledged_send_broadcast_raises_the_persistence_error_code(
         channel = client.channel("room", PRIVATE.broadcast(ack=True))
         await channel.subscribe()
 
-        with pytest.raises(PushRejectedError, match=code) as error:
+        with pytest.raises(RealtimePushRejectedError, match=code) as error:
             await channel.send_broadcast(
                 "event", {"a": 1}, persist=BroadcastPersistence()
             )

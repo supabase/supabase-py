@@ -13,7 +13,7 @@ from storage3 import AsyncStorageClient, SyncStorageClient
 from supabase_auth import (
     AsyncSupabaseAuthClient,
     AsyncSupportedStorage,
-    AuthApiError,
+    AuthAPIError,
     AuthChangeEvent,
     AuthRetryableError,
     SyncSupabaseAuthClient,
@@ -40,7 +40,7 @@ from ._keys import (
     _is_secret_key,
     _validate_string_argument,
 )
-from .errors import SupabaseException
+from .errors import SupabaseClientError
 from .types import (
     AuthClientOptions,
     FunctionsClientOptions,
@@ -99,7 +99,7 @@ def _parse_supabase_url(supabase_url: str, *, allow_insecure_http: bool) -> URL:
             example="https://your-project.supabase.co",
         )
     except ValueError as error:
-        raise SupabaseException(f"Invalid URL: {error}") from error
+        raise SupabaseClientError(f"Invalid URL: {error}") from error
     return url if url.path.endswith("/") else url.with_path(url.path + "/")
 
 
@@ -133,7 +133,7 @@ class SupabaseClient[
                 in on a separate client created with the publishable key.
             headers: Headers sent with every request, on top of the default ones.
             request_timeout: Seconds a request to the database, auth, storage or edge functions
-                may go without progress before it fails with `RequestTimeoutError`.
+                may go without progress before it fails with `SupabaseRequestTimeoutError`.
                 It limits how long the connection may stall, not the whole request,
                 so a large transfer that keeps moving is not cut short. None (the
                 default) leaves the timeout to the HTTP client, which is 60
@@ -228,7 +228,7 @@ class SupabaseClient[
 
         `access_token` is sent as the `Authorization` header and is never
         refreshed or replaced. The returned client has no auth client, so
-        using its `auth` raises `SupabaseException`. Use the `auth` of this
+        using its `auth` raises `SupabaseClientError`. Use the `auth` of this
         client instead, for example `auth.get_claims(access_token)` to verify
         the JWT.
         """
@@ -241,8 +241,8 @@ class SupabaseClient[
     @abstractmethod
     def _without_auth(self, headers: Mapping[str, str]) -> Self: ...
 
-    def _no_auth_error(self) -> SupabaseException:
-        return SupabaseException(
+    def _no_auth_error(self) -> SupabaseClientError:
+        return SupabaseClientError(
             "The client was created with with_token(), so it has no auth"
             " client. Use the auth of the client that with_token() was called on."
         )
@@ -866,7 +866,7 @@ class AsyncClient(SupabaseClient[AsyncHttpIO, AsyncSupportedStorage]):
                 session = await client.auth.get_session()
             except AuthRetryableError:
                 raise
-            except AuthApiError:
+            except AuthAPIError:
                 session = None
             if session:
                 client._set_access_token(session.access_token)
@@ -1123,7 +1123,7 @@ class Client(SupabaseClient[SyncHttpIO, SyncSupportedStorage]):
                 session = client.auth.get_session()
             except AuthRetryableError:
                 raise
-            except AuthApiError:
+            except AuthAPIError:
                 session = None
             if session:
                 client._set_access_token(session.access_token)

@@ -37,8 +37,8 @@ from yarl import URL
 
 from ._parsing import InvalidResponseBodyError, parse_json, parse_object, parse_rows
 from .exceptions import (
-    APIError,
     APIErrorFromJSON,
+    PostgrestAPIError,
     _decode_body,
     generate_default_error_message,
 )
@@ -511,11 +511,11 @@ def _explain(
     )
 
 
-def _multiple_rows_error(rows: int) -> APIError:
+def _multiple_rows_error(rows: int) -> PostgrestAPIError:
     """The error of a `maybe_single()` read that returned `rows` rows, more
     than one, shaped like the one PostgREST answers a `single()` with, so
     that one check handles both."""
-    return APIError(
+    return PostgrestAPIError(
         {
             "message": "Cannot coerce the result to a single JSON object",
             "code": "PGRST116",
@@ -566,7 +566,7 @@ def _maybe_single_row(response: Response, *, relation: bool) -> JSON:
     of a `relation`, or of a function, or `None` when it has none.
 
     The rows are counted by the `Content-Range` header, which counts a
-    function returning an array as one row. Raises `APIError` for more than
+    function returning an array as one row. Raises `PostgrestAPIError` for more than
     one row, and `InvalidResponseBodyError` for a body that is not JSON, or
     for a `relation` not an array of objects.
     """
@@ -1090,20 +1090,20 @@ class BaseRequestClient[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
             )
 
         PostgREST rolls back only when its `db-tx-end` setting allows the
-        override; `execute()` raises `APIError` when the response shows that
+        override; `execute()` raises `PostgrestAPIError` when the response shows that
         it committed instead.
         """
         return replace(self, request=_dry_run(self.request))
 
     def request_timeout(self, seconds: float) -> Self:
-        """Fail with `RequestTimeoutError` once a request of this query goes
+        """Fail with `SupabaseRequestTimeoutError` once a request of this query goes
         `seconds` without progress, overriding the timeout of the client."""
         validate_request_timeout(seconds)
         return replace(self, request=replace(self.request, timeout=seconds))
 
 
-def _api_error(response: Response) -> APIError:
-    """The `APIError` of an error response. A body that is not a PostgREST
+def _api_error(response: Response) -> PostgrestAPIError:
+    """The `PostgrestAPIError` of an error response. A body that is not a PostgREST
     error, as a proxy or a gateway sends, is described by its status and
     kept in `details`: PostgREST always names its errors in `message`."""
     try:
@@ -1114,7 +1114,7 @@ def _api_error(response: Response) -> APIError:
         error = generate_default_error_message(response)
     else:
         error = dict(json_obj)
-    return APIError(error, status_code=response.status, response=response)
+    return PostgrestAPIError(error, status_code=response.status, response=response)
 
 
 def _rolled_back(response: Response) -> bool:
@@ -1122,8 +1122,8 @@ def _rolled_back(response: Response) -> bool:
     return "tx=rollback" in {preference.strip() for preference in applied.split(",")}
 
 
-def _committed_dry_run_error(response: Response) -> APIError:
-    return APIError(
+def _committed_dry_run_error(response: Response) -> PostgrestAPIError:
+    return PostgrestAPIError(
         {
             "message": "The dry run was committed: PostgREST applied no tx=rollback",
             "code": str(response.status),
@@ -1136,7 +1136,7 @@ def _committed_dry_run_error(response: Response) -> APIError:
 
 
 def _raise_for_failure(response: Response, *, dry_run: bool) -> None:
-    """Raise `APIError` for an answer that is not a success, or that
+    """Raise `PostgrestAPIError` for an answer that is not a success, or that
     committed a dry run: PostgREST accepts `tx=rollback` whatever its
     `db-tx-end` setting, and lists it in `Preference-Applied` only when it
     rolled back."""
@@ -1146,10 +1146,10 @@ def _raise_for_failure(response: Response, *, dry_run: bool) -> None:
         raise _committed_dry_run_error(response)
 
 
-def _invalid_response_error(response: Response) -> APIError:
+def _invalid_response_error(response: Response) -> PostgrestAPIError:
     """The error of a success response whose body is not in the shape the
     query asked for, with the body in `details`."""
-    return APIError(
+    return PostgrestAPIError(
         {
             "message": "The response body is not the JSON the query asked for",
             "code": str(response.status),
@@ -1185,7 +1185,7 @@ class QueryRequestBuilder[HttpIO: (SyncHttpIO, AsyncHttpIO)](BaseRequestClient[H
         A write that affects more than one row is rolled back by PostgREST.
 
         Caution:
-            Executing raises `APIError` with code `PGRST116` when the result
+            Executing raises `PostgrestAPIError` with code `PGRST116` when the result
             holds more than one row.
         """
         return MaybeSingleRequestBuilder(
@@ -1289,7 +1289,7 @@ class QueryRequestBuilder[HttpIO: (SyncHttpIO, AsyncHttpIO)](BaseRequestClient[H
             `APIResponse`
 
         Raises:
-            APIError: If the API raised an error.
+            PostgrestAPIError: If the API raised an error.
         """
         r = yield self.request
         _raise_for_failure(r, dry_run=self.request.dry_run)
@@ -1314,7 +1314,7 @@ class SingleRequestBuilder[HttpIO: (SyncHttpIO, AsyncHttpIO)](
             `SingleAPIResponse`
 
         Raises:
-            APIError: If the API raised an error.
+            PostgrestAPIError: If the API raised an error.
         """
         response = yield self.request
         _raise_for_failure(response, dry_run=self.request.dry_run)
@@ -1337,7 +1337,7 @@ class TextRequestBuilder[HttpIO: (SyncHttpIO, AsyncHttpIO)](BaseRequestClient[Ht
             `TextAPIResponse`
 
         Raises:
-            APIError: If the API raised an error.
+            PostgrestAPIError: If the API raised an error.
         """
         response = yield self.request
         _raise_for_failure(response, dry_run=self.request.dry_run)
@@ -1370,7 +1370,7 @@ class MaybeSingleRequestBuilder[HttpIO: (SyncHttpIO, AsyncHttpIO)](
             The `SingleAPIResponse` of the row, or `None` when there is none.
 
         Raises:
-            APIError: If the API raised an error, or the result holds more
+            PostgrestAPIError: If the API raised an error, or the result holds more
                 than one row.
         """
         response = yield self.request
@@ -1405,7 +1405,7 @@ class RPCMaybeSingleRequestBuilder[HttpIO: (SyncHttpIO, AsyncHttpIO)](
             The `RPCResponse` of the row, or `None` when there is none.
 
         Raises:
-            APIError: If the API raised an error, or the result holds more
+            PostgrestAPIError: If the API raised an error, or the result holds more
                 than one row.
         """
         response = yield self.request
@@ -1476,7 +1476,7 @@ class RPCFilterRequestBuilder[HttpIO: (SyncHttpIO, AsyncHttpIO)](
         resolves to that element.
 
         Caution:
-            Executing raises `APIError` with code `PGRST116` when the result
+            Executing raises `PostgrestAPIError` with code `PGRST116` when the result
             holds more than one row.
         """
         return RPCMaybeSingleRequestBuilder(
@@ -1497,7 +1497,7 @@ class RPCFilterRequestBuilder[HttpIO: (SyncHttpIO, AsyncHttpIO)](
             `RPCResponse`
 
         Raises:
-            APIError: If the API raised an error.
+            PostgrestAPIError: If the API raised an error.
         """
         r = yield self.request
         _raise_for_failure(r, dry_run=self.request.dry_run)
@@ -1522,7 +1522,7 @@ class RPCCountRequestBuilder[HttpIO: (SyncHttpIO, AsyncHttpIO)](
             `APIResponse`
 
         Raises:
-            APIError: If the API raised an error.
+            PostgrestAPIError: If the API raised an error.
         """
         response = yield self.request
         _raise_for_failure(response, dry_run=self.request.dry_run)

@@ -224,12 +224,12 @@ database functions called with `rpc()`.
 ## Edge Functions
 
 ```python
-from supabase import FunctionsHttpError
+from supabase import FunctionsHTTPError
 
 try:
     response = supabase.functions.invoke("hello", body={"name": "World"})
     print(response.json())
-except FunctionsHttpError as error:
+except FunctionsHTTPError as error:
     print(error.status_code, error.message)
 ```
 

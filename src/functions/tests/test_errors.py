@@ -9,7 +9,7 @@ from yarl import URL
 
 from supabase_functions.errors import (
     FunctionsError,
-    FunctionsHttpError,
+    FunctionsHTTPError,
     FunctionsRelayError,
     _error_message_from,
     _on_error_response,
@@ -42,9 +42,9 @@ def test_functions_error_is_a_supabase_error() -> None:
     assert error.code == "x"
 
 
-@pytest.mark.parametrize("error_class", [FunctionsHttpError, FunctionsRelayError])
+@pytest.mark.parametrize("error_class", [FunctionsHTTPError, FunctionsRelayError])
 def test_response_errors_are_api_errors(
-    error_class: type[FunctionsHttpError | FunctionsRelayError],
+    error_class: type[FunctionsHTTPError | FunctionsRelayError],
 ) -> None:
     response = make_response(b"nope", status=502)
     error = error_class("Test error message", status_code=502, response=response)
@@ -58,14 +58,14 @@ def test_response_errors_are_api_errors(
 
 
 def test_relay_error_is_not_an_http_error() -> None:
-    assert not issubclass(FunctionsRelayError, FunctionsHttpError)
-    assert not issubclass(FunctionsHttpError, FunctionsRelayError)
+    assert not issubclass(FunctionsRelayError, FunctionsHTTPError)
+    assert not issubclass(FunctionsHTTPError, FunctionsRelayError)
 
 
 def test_errors_can_be_pickled() -> None:
-    error = FunctionsHttpError("boom", status_code=404, response=make_response(b""))
+    error = FunctionsHTTPError("boom", status_code=404, response=make_response(b""))
     copy = pickle.loads(pickle.dumps(error))
-    assert isinstance(copy, FunctionsHttpError)
+    assert isinstance(copy, FunctionsHTTPError)
     assert str(copy) == "boom"
     assert copy.status_code == 404
     assert copy.response is not None
@@ -108,7 +108,7 @@ def test_error_message_from(content: bytes, expected: str | None) -> None:
 
 def test_on_error_response_http_error() -> None:
     error = _on_error_response(make_response(b'{"error": "boom"}', status=404))
-    assert isinstance(error, FunctionsHttpError)
+    assert isinstance(error, FunctionsHTTPError)
     assert error.message == "boom"
     assert error.status_code == 404
     assert error.response is not None
@@ -117,7 +117,7 @@ def test_on_error_response_http_error() -> None:
 
 def test_on_error_response_http_error_fallback_message() -> None:
     error = _on_error_response(make_response(b"", status=500))
-    assert isinstance(error, FunctionsHttpError)
+    assert isinstance(error, FunctionsHTTPError)
     assert "https://example.com/test-function" in error.message
 
 

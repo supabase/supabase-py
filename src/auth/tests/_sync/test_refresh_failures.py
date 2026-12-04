@@ -9,7 +9,7 @@ from supabase_utils.types import JSON
 
 from supabase_auth import SyncSupabaseAuthClient
 from supabase_auth.errors import (
-    AuthApiError,
+    AuthAPIError,
     AuthError,
     AuthRetryableError,
     AuthUnknownError,
@@ -135,7 +135,7 @@ def stored_access_token(client: SyncSupabaseAuthClient) -> str | None:
 def test_a_rejected_refresh_removes_the_session_notifies_and_raises() -> None:
     client, changes = client_with_expired_session(rejected)
 
-    with pytest.raises(AuthApiError) as error:
+    with pytest.raises(AuthAPIError) as error:
         client.get_session()
 
     assert error.value.code == "refresh_token_not_found"

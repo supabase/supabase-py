@@ -7,8 +7,8 @@ from supabase_utils.http.adapters.httpx import AsyncHttpxSession, HttpxSession
 from supabase_utils.types import JSON
 
 from postgrest import (
-    APIError,
     AsyncPostgrestClient,
+    PostgrestAPIError,
     ReturnMethod,
     RPCResponse,
     SyncPostgrestClient,
@@ -82,7 +82,7 @@ class TestRead:
         headers = {"Content-Range": content_range} if content_range else {}
         transport = Transport(body=[{"id": 1}, {"id": 2}], headers=headers)
 
-        with pytest.raises(APIError) as error:
+        with pytest.raises(PostgrestAPIError) as error:
             sync_client(transport).from_("t").select("*").maybe_single().execute()
 
         assert error.value.code == "PGRST116"
@@ -129,7 +129,7 @@ class TestRpc:
     def test_a_writing_function_is_counted_on_the_client(self) -> None:
         transport = Transport(body=[{"id": 1}, {"id": 2}])
 
-        with pytest.raises(APIError) as error:
+        with pytest.raises(PostgrestAPIError) as error:
             sync_client(transport).rpc("rows", {}).maybe_single().execute()
 
         assert error.value.code == "PGRST116"
@@ -197,7 +197,7 @@ class TestWrite:
     ) -> None:
         transport = Transport(status=406, body={**NO_ROW, "details": details})
 
-        with pytest.raises(APIError) as error:
+        with pytest.raises(PostgrestAPIError) as error:
             sync_client(transport).from_("t").update(
                 {"a": 1}
             ).all().maybe_single().execute()
@@ -210,7 +210,7 @@ class TestWrite:
             status=406, body={**NO_ROW, "code": "PGRST107", "details": "0 rows"}
         )
 
-        with pytest.raises(APIError) as error:
+        with pytest.raises(PostgrestAPIError) as error:
             sync_client(transport).from_("t").insert({}).maybe_single().execute()
 
         assert error.value.code == "PGRST107"

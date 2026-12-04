@@ -122,7 +122,7 @@ class RequestOptions:
 
     timeout: float | None = None
     """Seconds the request may go without progress before it fails with
-    `RequestTimeoutError`, or `None` for the request timeout of the client."""
+    `SupabaseRequestTimeoutError`, or `None` for the request timeout of the client."""
 
     def __post_init__(self) -> None:
         validate_request_timeout(self.timeout)
@@ -239,7 +239,7 @@ class TableRequest:
     """Whether the transaction is rolled back after the request.
 
     PostgREST rolls back only when its `db-tx-end` setting allows the
-    override, and commits otherwise; the HTTP executors raise `APIError` when
+    override, and commits otherwise; the HTTP executors raise `PostgrestAPIError` when
     the response shows that it did.
     """
 

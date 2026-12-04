@@ -44,7 +44,7 @@ async def task_changes(
     security, so every deleted task id comes through, of any project.
 
     Raises:
-        ChannelJoinError: When Realtime could not subscribe to the database.
+        RealtimeChannelJoinError: When Realtime could not subscribe to the database.
     """
     options = (
         RealtimeChannelOptions()

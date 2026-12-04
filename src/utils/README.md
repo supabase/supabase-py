@@ -134,8 +134,8 @@ that returns a context manager of a streamed response.
 Rules for an adapter:
 
 - Return error statuses as a `Response`. Never raise for them.
-- Raise `RequestTimeoutError` for every timeout. Without a client timeout, set a
-  default, or `None` waits forever.
+- Raise `SupabaseRequestTimeoutError` for every timeout. Without a client
+  timeout, set a default, or `None` waits forever.
 - Wrap every other transport error in `SupabaseTransportError` with
   `raise ... from error`. Do not copy its message, since it can hold a signed
   URL.
@@ -152,7 +152,7 @@ from types import TracebackType
 
 import requests
 from supabase_utils.http.errors import (
-    RequestTimeoutError,
+    SupabaseRequestTimeoutError,
     SupabaseTransportError,
 )
 from supabase_utils.http.headers import Headers
@@ -173,7 +173,7 @@ def transport_error(
     if isinstance(error, requests.Timeout) or (
         isinstance(error, requests.ConnectionError) and is_read_timeout(error)
     ):
-        return RequestTimeoutError(request)
+        return SupabaseRequestTimeoutError(request)
     return SupabaseTransportError(request)
 
 

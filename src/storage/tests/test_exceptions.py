@@ -8,9 +8,9 @@ from supabase_utils.http.request import Request, Response
 from yarl import URL
 
 from storage3.exceptions import (
-    StorageApiError,
-    StorageException,
-    VectorBucketException,
+    StorageAPIError,
+    StorageError,
+    StorageVectorBucketError,
     parse_api_error,
 )
 
@@ -68,7 +68,7 @@ def test_parse_api_error_prefers_explicit_code() -> None:
 def test_parse_api_error_falls_back_with_real_status(body: bytes) -> None:
     """Unparsable bodies must not crash, and must keep the response status."""
     err = parse_api_error(_response(body, status=502))
-    assert isinstance(err, StorageApiError)
+    assert isinstance(err, StorageAPIError)
     assert err.code == "InternalError"
     assert err.status_code == 502
 
@@ -109,11 +109,11 @@ def test_parse_api_error_rejects_partial_analytics_bodies(body: bytes) -> None:
 
 
 def test_storage_errors_inherit_the_shared_roots() -> None:
-    assert issubclass(StorageException, SupabaseError)
-    assert not issubclass(StorageException, SupabaseAPIError)
-    assert issubclass(VectorBucketException, StorageException)
-    assert issubclass(StorageApiError, StorageException)
-    assert issubclass(StorageApiError, SupabaseAPIError)
+    assert issubclass(StorageError, SupabaseError)
+    assert not issubclass(StorageError, SupabaseAPIError)
+    assert issubclass(StorageVectorBucketError, StorageError)
+    assert issubclass(StorageAPIError, StorageError)
+    assert issubclass(StorageAPIError, SupabaseAPIError)
 
 
 def test_parse_api_error_keeps_the_response() -> None:
@@ -124,7 +124,7 @@ def test_parse_api_error_keeps_the_response() -> None:
 
 
 def test_vector_bucket_exception_message() -> None:
-    err = VectorBucketException("Keys batch size must be between 1 and 500.")
+    err = StorageVectorBucketError("Keys batch size must be between 1 and 500.")
     assert str(err) == err.message == "Keys batch size must be between 1 and 500."
     assert err.code is None
 
@@ -132,7 +132,7 @@ def test_vector_bucket_exception_message() -> None:
 def test_storage_api_error_can_be_pickled() -> None:
     err = parse_api_error(_response(b"[]", status=502))
     clone = pickle.loads(pickle.dumps(err))
-    assert isinstance(clone, StorageApiError)
+    assert isinstance(clone, StorageAPIError)
     assert clone.code == "InternalError"
     assert clone.status_code == 502
     assert str(clone) == str(err)

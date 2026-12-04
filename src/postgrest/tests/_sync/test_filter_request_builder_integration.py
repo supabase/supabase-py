@@ -7,7 +7,7 @@ from pydantic import Field
 from supabase_utils.http.request import Response
 
 from postgrest import CountMethod, SyncPostgrestClient
-from postgrest.exceptions import APIError
+from postgrest.exceptions import PostgrestAPIError
 
 
 def test_multivalued_param_httpx(postgrest_client: SyncPostgrestClient) -> None:
@@ -81,7 +81,7 @@ def test_no_match_maybe_single(postgrest_client: SyncPostgrestClient) -> None:
 def test_maybe_single_multiple_rows(
     postgrest_client: SyncPostgrestClient,
 ) -> None:
-    with pytest.raises(APIError) as exc_info:
+    with pytest.raises(PostgrestAPIError) as exc_info:
         (
             postgrest_client.from_("countries")
             .select("country_name, iso")
@@ -96,7 +96,7 @@ def test_maybe_single_multiple_rows(
 
 
 def test_head_query_error(postgrest_client: SyncPostgrestClient) -> None:
-    with pytest.raises(APIError) as exc_info:
+    with pytest.raises(PostgrestAPIError) as exc_info:
         (
             postgrest_client.from_("countries")
             .select("*", count=CountMethod.EXACT, head=True)
@@ -560,7 +560,7 @@ def test_rpc_with_maybe_single_no_match(
 def test_rpc_with_maybe_single_multiple_rows(
     postgrest_client: SyncPostgrestClient,
 ) -> None:
-    with pytest.raises(APIError) as exc_info:
+    with pytest.raises(PostgrestAPIError) as exc_info:
         (
             postgrest_client.rpc("list_stored_countries", {})
             .select("nicename, country_name, iso")
@@ -735,7 +735,7 @@ def test_get_retry_503_does_not_retry_when_disabled(
 
     import pytest
 
-    from postgrest.exceptions import APIError
+    from postgrest.exceptions import PostgrestAPIError
 
     with patch.object(
         postgrest_client.executor.session, "send", wraps=fake_send
@@ -746,7 +746,7 @@ def test_get_retry_503_does_not_retry_when_disabled(
             .order("name", desc=True, foreign_table="instruments")
             .retry(False)
         )
-        with pytest.raises(APIError):
+        with pytest.raises(PostgrestAPIError):
             query.execute()
 
         assert retry_count == 1
@@ -775,7 +775,7 @@ def test_order_retry_400_doesnt_retry(postgrest_client: SyncPostgrestClient) -> 
 
     import pytest
 
-    from postgrest.exceptions import APIError
+    from postgrest.exceptions import PostgrestAPIError
 
     with patch.object(
         postgrest_client.executor.session, "send", wraps=fake_send
@@ -785,7 +785,7 @@ def test_order_retry_400_doesnt_retry(postgrest_client: SyncPostgrestClient) -> 
             .select("name, instruments(name)")
             .order("name", desc=True, foreign_table="instruments")
         )
-        with pytest.raises(APIError):
+        with pytest.raises(PostgrestAPIError):
             query.execute()
 
         assert retry_count == 1
@@ -969,7 +969,7 @@ def test_maybe_single_write_of_more_than_one_row_rolls_back(
     books = postgrest_client.from_("books")
     before = books.select("id, pages").lte("id", 2).order("id").execute()
 
-    with pytest.raises(APIError) as exc_info:
+    with pytest.raises(PostgrestAPIError) as exc_info:
         books.update({"pages": 1}).lte("id", 2).maybe_single().execute()
 
     assert exc_info.value.code == "PGRST116"

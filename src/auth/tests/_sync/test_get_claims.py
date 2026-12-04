@@ -13,7 +13,7 @@ from supabase_utils.http.errors import SupabaseTransportError
 from supabase_utils.http.retry import RetryPolicy
 
 from supabase_auth import SyncSupabaseAuthClient
-from supabase_auth.errors import AuthApiError, AuthInvalidJwtError
+from supabase_auth.errors import AuthAPIError, AuthInvalidJWTError
 
 from .conftest import base64url_segment
 
@@ -113,7 +113,7 @@ def jwks(*keys: dict[str, Any]) -> Callable[[], Response]:
 def test_get_claims_raises_auth_error_for_malformed_jwt(token: str) -> None:
     server = Server()
 
-    with pytest.raises(AuthInvalidJwtError, match=r"Invalid JWT structure"):
+    with pytest.raises(AuthInvalidJWTError, match=r"Invalid JWT structure"):
         server.client().get_claims(token)
 
     assert server.requests == []
@@ -144,7 +144,7 @@ def test_get_claims_verifies_asymmetric_tokens_locally(
 def test_get_claims_rejects_a_header_alg_that_does_not_name_the_jwk_algorithm() -> None:
     server = Server(jwks=jwks(rsa_jwk("key")))
 
-    with pytest.raises(AuthInvalidJwtError, match="Invalid JWT signature"):
+    with pytest.raises(AuthInvalidJWTError, match="Invalid JWT signature"):
         server.client().get_claims(token(EC_KEY, "ES256"))
 
     assert "/user" not in server.requests
@@ -153,7 +153,7 @@ def test_get_claims_rejects_a_header_alg_that_does_not_name_the_jwk_algorithm() 
 def test_get_claims_rejects_an_invalid_signature() -> None:
     server = Server()
 
-    with pytest.raises(AuthInvalidJwtError, match="Invalid JWT signature"):
+    with pytest.raises(AuthInvalidJWTError, match="Invalid JWT signature"):
         server.client().get_claims(token(OTHER_EC_KEY))
 
     assert "/user" not in server.requests
@@ -220,7 +220,7 @@ def test_get_claims_surfaces_the_get_user_error_on_fallback() -> None:
         )
     )
 
-    with pytest.raises(AuthApiError):
+    with pytest.raises(AuthAPIError):
         server.client().get_claims(
             token("a-shared-secret-of-at-least-32-bytes", "HS256")
         )
@@ -229,7 +229,7 @@ def test_get_claims_surfaces_the_get_user_error_on_fallback() -> None:
 def test_get_claims_surfaces_a_failed_jwks_download() -> None:
     server = Server(jwks=lambda: Response(500, json={"msg": "down"}))
 
-    with pytest.raises(AuthApiError):
+    with pytest.raises(AuthAPIError):
         server.client().get_claims(token())
 
     assert server.requests == ["/.well-known/jwks.json"]
@@ -238,7 +238,7 @@ def test_get_claims_surfaces_a_failed_jwks_download() -> None:
 def test_get_claims_rejects_expired_tokens() -> None:
     server = Server()
 
-    with pytest.raises(AuthInvalidJwtError, match="JWT has expired"):
+    with pytest.raises(AuthInvalidJWTError, match="JWT has expired"):
         server.client().get_claims(token(payload=claims(exp=int(time()) - 10)))
 
     assert server.requests == []
@@ -253,14 +253,14 @@ def test_get_claims_allow_expired_still_verifies_the_signature() -> None:
 
     assert response is not None
     assert response.claims.exp == expired["exp"]
-    with pytest.raises(AuthInvalidJwtError, match="Invalid JWT signature"):
+    with pytest.raises(AuthInvalidJWTError, match="Invalid JWT signature"):
         client.get_claims(token(OTHER_EC_KEY, payload=expired), allow_expired=True)
 
 
 def test_get_claims_rejects_tokens_that_are_not_yet_valid() -> None:
     server = Server()
 
-    with pytest.raises(AuthInvalidJwtError, match="JWT is not yet valid"):
+    with pytest.raises(AuthInvalidJWTError, match="JWT is not yet valid"):
         server.client().get_claims(
             token(payload=claims(nbf=int(time()) + 60)), allow_expired=True
         )
@@ -310,7 +310,7 @@ def test_get_claims_backs_off_after_a_failed_forced_refetch() -> None:
     client = server.client()
     client.get_claims(token())
 
-    with pytest.raises(AuthApiError):
+    with pytest.raises(AuthAPIError):
         client.get_claims(token(kid="unknown"))
 
     assert client._jwks_refetch_wait == 1

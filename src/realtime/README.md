@@ -59,10 +59,10 @@ asyncio.run(main())
 - `RealtimeClient(url, get_token)` connects when the first channel subscribes
   and closes the connection when the last channel leaves or on `aclose()`.
 - `async with client.channel(...)` subscribes on entry and unsubscribes on exit.
-- `subscribe()` raises `ChannelJoinError` when the server rejects the join,
-  `AuthorizationError` when it rejects the token or the RLS policies,
-  `RealtimeTimeoutError` after `timeout` seconds (10 by default) and
-  `NotConnectedError` when the connection drops first.
+- `subscribe()` raises `RealtimeChannelJoinError` when the server rejects the
+  join, `RealtimeAuthorizationError` when it rejects the token or the RLS
+  policies, `RealtimeTimeoutError` after `timeout` seconds (10 by default) and
+  `RealtimeNotConnectedError` when the connection drops first.
 - A channel keeps at most `max_queued_messages` unread messages, 1000 by
   default, and drops the oldest when full.
 
@@ -115,10 +115,10 @@ async with client.channel("broadcast-test", options) as channel:
             print(message.payload)
 ```
 
-- `send_broadcast()` raises `ChannelNotJoinedError` when the channel is not
-  joined.
-- With `ack=True` it waits for the server, and raises `PushRejectedError` when
-  the server rejects the message.
+- `send_broadcast()` raises `RealtimeChannelNotJoinedError` when the channel is
+  not joined.
+- With `ack=True` it waits for the server, and raises
+  `RealtimePushRejectedError` when the server rejects the message.
 - With `listen_self=True` the client receives its own messages.
 - A `bytes` payload is sent as a binary frame and received as `bytes`.
 - `RealtimeChannelOptions().private()` lets RLS decide who may join.
@@ -180,9 +180,9 @@ async with channel:
             print("Online:", channel.presence_state())
 ```
 
-`track()` and `untrack()` raise `ChannelNotJoinedError` when the channel is not
-joined, `PushRejectedError` when the server rejects them, and
-`ChannelClosedError` when the channel closes before the server replies.
+`track()` and `untrack()` raise `RealtimeChannelNotJoinedError` when the channel
+is not joined, `RealtimePushRejectedError` when the server rejects them, and
+`RealtimeChannelClosedError` when the channel closes before the server replies.
 
 ## Postgres changes
 
@@ -214,8 +214,8 @@ async with client.channel("db-changes", options) as channel:
 - `select` limits the columns sent.
 - `subscribe()` can return before the server streams the changes, so a change
   made right after it can be missed. `wait_for_postgres_changes()` makes it wait
-  until they stream, and raise `ChannelJoinError` when the server cannot confirm
-  them in time.
+  until they stream, and raise `RealtimeChannelJoinError` when the server cannot
+  confirm them in time.
 - `broadcast(replication_ready=True)` makes the server send a `SystemMessage`
   once it is ready to stream changes.
 

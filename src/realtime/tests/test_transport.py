@@ -3,11 +3,11 @@ import asyncio
 import pytest
 
 from realtime import (
-    ChannelNotJoinedError,
     ConnectionState,
-    NotConnectedError,
     RealtimeChannel,
+    RealtimeChannelNotJoinedError,
     RealtimeClient,
+    RealtimeNotConnectedError,
     WebSocketConnection,
     connect_once,
 )
@@ -106,7 +106,7 @@ async def test_a_connection_error_from_the_transport_drops_the_connection() -> N
     await asyncio.sleep(0)
 
     assert client.connection_state == ConnectionState.CLOSED
-    with pytest.raises(ChannelNotJoinedError):
+    with pytest.raises(RealtimeChannelNotJoinedError):
         await channel.send_broadcast("ping", {})
     await client.aclose()
 
@@ -199,7 +199,7 @@ async def test_reading_past_the_close_of_an_unsubscribed_channel_raises() -> Non
     await channel.subscribe()
     await channel.unsubscribe()
 
-    with pytest.raises(NotConnectedError, match="unsubscribed"):
+    with pytest.raises(RealtimeNotConnectedError, match="unsubscribed"):
         await asyncio.wait_for(read_all(channel), timeout=5)
     await client.aclose()
 

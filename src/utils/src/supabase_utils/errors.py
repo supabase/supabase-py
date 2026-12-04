@@ -23,8 +23,8 @@ class SupabaseError(Exception):
     `supabase_utils.http.errors`.
 
     The roots of the packages all inherit from it: `AuthError`,
-    `postgrest.APIError`, `StorageException`, `FunctionsError`,
-    `RealtimeError` and `SupabaseException`.
+    `PostgrestError`, `StorageError`, `FunctionsError`, `RealtimeError` and
+    `SupabaseClientError`.
 
     ```python
     try:

@@ -32,7 +32,7 @@ from supabase import (
     PostgrestClientOptions,
     RealtimeClientOptions,
     StorageClientOptions,
-    SupabaseException,
+    SupabaseClientError,
 )
 from supabase import RetryPolicy as ExportedRetryPolicy
 
@@ -92,7 +92,7 @@ def test_sync_client_rejects_an_invalid_url_or_key(
 ) -> None:
     with (
         SyncHttpxClient() as http_client,
-        pytest.raises(SupabaseException, match=re.escape(message)),
+        pytest.raises(SupabaseClientError, match=re.escape(message)),
     ):
         Client(
             url,  # pyrefly: ignore[bad-argument-type]
@@ -106,7 +106,7 @@ async def test_async_client_rejects_an_invalid_url_or_key(
     url: object, key: object, message: str
 ) -> None:
     async with AsyncHttpxClient() as http_client:
-        with pytest.raises(SupabaseException, match=re.escape(message)):
+        with pytest.raises(SupabaseClientError, match=re.escape(message)):
             AsyncClient(
                 url,  # pyrefly: ignore[bad-argument-type]
                 key,  # pyrefly: ignore[bad-argument-type]
@@ -128,7 +128,7 @@ def test_factories_reject_an_invalid_url_or_key_before_creating_a_session(
             patch("supabase.aiohttp.ClientSession") as aiohttp_session,
             patch("supabase.httpx.SyncHttpxClient") as sync_httpx_client,
             patch("supabase.httpx.AsyncHttpxClient") as async_httpx_client,
-            pytest.raises(SupabaseException, match=re.escape(message)),
+            pytest.raises(SupabaseClientError, match=re.escape(message)),
         ):
             factory(
                 url,  # pyrefly: ignore[bad-argument-type]

@@ -21,7 +21,7 @@ from supabase_utils.types import JSON
 from yarl import URL
 
 from supabase_functions.client import FunctionsClient, SyncFunctionsClient
-from supabase_functions.errors import FunctionsHttpError, FunctionsRelayError
+from supabase_functions.errors import FunctionsHTTPError, FunctionsRelayError
 from supabase_functions.utils import FunctionRegion
 from supabase_functions.version import __version__
 
@@ -134,21 +134,21 @@ def test_invoke_with_region() -> None:
 
 def test_invoke_with_http_error() -> None:
     client = client_returning(content=b'{"error": "Custom error message"}', status=400)
-    with pytest.raises(FunctionsHttpError, match="Custom error message") as exc_info:
+    with pytest.raises(FunctionsHTTPError, match="Custom error message") as exc_info:
         client.invoke("test-function")
     assert exc_info.value.status_code == 400
 
 
 def test_invoke_http_error_with_non_json_body() -> None:
     client = client_returning(content=b"not json", status=400)
-    with pytest.raises(FunctionsHttpError, match="not json"):
+    with pytest.raises(FunctionsHTTPError, match="not json"):
         client.invoke("test-function")
 
 
 def test_invoke_http_error_with_empty_body() -> None:
     client = client_returning(content=b"", status=500)
     with pytest.raises(
-        FunctionsHttpError, match="An error occurred while requesting"
+        FunctionsHTTPError, match="An error occurred while requesting"
     ) as exc_info:
         client.invoke("test-function")
     assert exc_info.value.status_code == 500
@@ -172,7 +172,7 @@ def test_invoke_relay_error_on_non_2xx_status() -> None:
     )
     with pytest.raises(FunctionsRelayError, match="relay exploded") as exc_info:
         client.invoke("test-function")
-    assert not isinstance(exc_info.value, FunctionsHttpError)
+    assert not isinstance(exc_info.value, FunctionsHTTPError)
     assert exc_info.value.status_code == 546
 
 
@@ -432,7 +432,7 @@ def test_invoke_stream_gives_the_events_of_the_body() -> None:
 def test_invoke_stream_raises_http_error_with_the_body() -> None:
     client = client_returning(content=b"not json", status=500)
     with (
-        pytest.raises(FunctionsHttpError, match="not json") as exc_info,
+        pytest.raises(FunctionsHTTPError, match="not json") as exc_info,
         client.invoke_stream("test-function"),
     ):
         pytest.fail("the body of an error was given out")

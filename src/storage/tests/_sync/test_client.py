@@ -9,7 +9,7 @@ import pytest
 from httpx import Client as HttpxClient
 from httpx import Response
 
-from storage3.exceptions import StorageApiError
+from storage3.exceptions import StorageAPIError
 from storage3.types import FileVersion, TransformOptions
 
 if TYPE_CHECKING:
@@ -276,7 +276,7 @@ def test_client_download_byte_range(
     assert partial.read_bytes() == file.file_content
 
     with (
-        pytest.raises(StorageApiError) as caught,
+        pytest.raises(StorageAPIError) as caught,
         storage_file_client.download_stream(
             file.bucket_path, offset=3, if_match='"stale"'
         ),
@@ -584,7 +584,7 @@ def test_client_download_stream_raises_for_a_missing_file(
     storage_file_client: StorageFileApiClient[SyncHttpIO],
 ) -> None:
     with (
-        pytest.raises(StorageApiError) as caught,
+        pytest.raises(StorageAPIError) as caught,
         storage_file_client.download_stream("missing.txt"),
     ):
         pass
@@ -612,7 +612,7 @@ def test_client_info_with_error(
         file.bucket_path, file.local_path, content_type=file.mime_type
     )
 
-    """Ensure StorageException is raised when signed URL creation fails"""
+    """Ensure StorageError is raised when signed URL creation fails"""
     mock_error_response = Mock(spec=Response)
     mock_error_response.status = 404
     mock_error_response.is_success = False
@@ -623,7 +623,7 @@ def test_client_info_with_error(
     ) as mock_request:
         mock_request.return_value = mock_error_response
 
-        with pytest.raises(StorageApiError) as exc_info:
+        with pytest.raises(StorageAPIError) as exc_info:
             storage_file_client_public.info(file.bucket_path)
 
     err = exc_info.value
@@ -654,7 +654,7 @@ def test_client_exists_is_false_for_a_missing_file(
 def test_client_exists_raises_for_a_missing_bucket(
     storage: SyncStorageClient, uuid_factory: Callable[[], str]
 ) -> None:
-    with pytest.raises(StorageApiError) as exc_info:
+    with pytest.raises(StorageAPIError) as exc_info:
         storage.from_(uuid_factory()).exists("file.txt")
     assert exc_info.value.code == "NoSuchBucket"
 
@@ -759,7 +759,7 @@ def test_client_copy_upsert(
             each.bucket_path, each.local_path, content_type=each.mime_type
         )
 
-    with pytest.raises(StorageApiError):
+    with pytest.raises(StorageAPIError):
         storage_file_client.copy(two_files[0].bucket_path, two_files[1].bucket_path)
 
     storage_file_client.copy(
@@ -998,7 +998,7 @@ def test_client_reads_and_signs_a_version(
 
     info = storage_file_client_public.info(file.bucket_path, version_id=version)
     assert info.version == version
-    with pytest.raises(StorageApiError):
+    with pytest.raises(StorageAPIError):
         storage_file_client_public.info(file.bucket_path, version_id=str(uuid4()))
 
     downloaded = storage_file_client_public.download(

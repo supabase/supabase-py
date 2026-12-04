@@ -14,8 +14,8 @@ from supabase_utils.http.request import JSONRequest
 from yarl import URL
 
 from .exceptions import (
-    StorageException,
-    VectorBucketException,
+    StorageError,
+    StorageVectorBucketError,
     _validate_model,
     parse_api_error,
 )
@@ -69,7 +69,7 @@ def _next_token(page: _TokenPage, token: str | None) -> str | None:
     if page.next_token is None:
         return None
     if page.next_token == token:
-        raise StorageException(f"The listing did not advance past token {token!r}")
+        raise StorageError(f"The listing did not advance past token {token!r}")
     return page.next_token
 
 
@@ -145,7 +145,7 @@ class VectorBucketScope[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
             The index, or `None` when the bucket or the index does not exist.
 
         Raises:
-            StorageApiError: If the request fails for another reason, such as an
+            StorageAPIError: If the request fails for another reason, such as an
                 expired token.
         """
         body = self._with_metadata(indexName=index_name)
@@ -224,7 +224,7 @@ class VectorBucketScope[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
             The pages of the indexes.
 
         Raises:
-            StorageException: If a page returns the token it was fetched with,
+            StorageError: If a page returns the token it was fetched with,
                 instead of fetching it forever.
         """
 
@@ -398,7 +398,7 @@ class VectorIndexScope[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
             The pages of the vectors.
 
         Raises:
-            StorageException: If a page returns the token it was fetched with,
+            StorageError: If a page returns the token it was fetched with,
                 instead of fetching it forever.
         """
 
@@ -453,7 +453,7 @@ class VectorIndexScope[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
     @handle_http_io
     def delete(self, keys: builtins.list[str]) -> HttpMethod[None]:
         if len(keys) < 1 or len(keys) > 500:
-            raise VectorBucketException("Keys batch size must be between 1 and 500.")
+            raise StorageVectorBucketError("Keys batch size must be between 1 and 500.")
         body = self._with_metadata(keys=keys)
         response = yield JSONRequest(
             method="POST",
@@ -502,7 +502,7 @@ class StorageVectorsClient[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
             The bucket, or `None` when it does not exist.
 
         Raises:
-            StorageApiError: If the request fails for another reason, such as an
+            StorageAPIError: If the request fails for another reason, such as an
                 expired token.
         """
         body = {"vectorBucketName": bucket_name}
@@ -580,7 +580,7 @@ class StorageVectorsClient[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
             The pages of the buckets.
 
         Raises:
-            StorageException: If a page returns the token it was fetched with,
+            StorageError: If a page returns the token it was fetched with,
                 instead of fetching it forever.
         """
 
