@@ -1,5 +1,38 @@
 # Changelog
 
+## [3.0.0-a3](https://github.com/supabase/supabase-py/compare/v3.0.0-a2...v3.0.0-a3) (2026-12-04)
+
+
+### ⚠ BREAKING CHANGES
+
+* raise errors within their documented base classes ([#2204](https://github.com/supabase/supabase-py/issues/2204))
+* **storage:** align vector and analytics buckets with file buckets ([#2201](https://github.com/supabase/supabase-py/issues/2201))
+* snake_case fields, datetime timestamps and open enums in response models ([#2200](https://github.com/supabase/supabase-py/issues/2200))
+* **storage:** make upload and vector options keyword-only ([#2199](https://github.com/supabase/supabase-py/issues/2199))
+* rename enum members to upper case ([#2197](https://github.com/supabase/supabase-py/issues/2197))
+* export the types that public signatures use ([#2198](https://github.com/supabase/supabase-py/issues/2198))
+* **realtime:** make messages a method and default private() to True ([#2193](https://github.com/supabase/supabase-py/issues/2193))
+
+### Features
+
+* export the types that public signatures use ([#2198](https://github.com/supabase/supabase-py/issues/2198)) ([69db287](https://github.com/supabase/supabase-py/commit/69db287c37ebe491c276b72621b20cfd43b30ac5))
+* snake_case fields, datetime timestamps and open enums in response models ([#2200](https://github.com/supabase/supabase-py/issues/2200)) ([c253bae](https://github.com/supabase/supabase-py/commit/c253bae3e81e0a635ddfab67991d30e2a1fe2ef7))
+* **storage:** align vector and analytics buckets with file buckets ([#2201](https://github.com/supabase/supabase-py/issues/2201)) ([a346dcf](https://github.com/supabase/supabase-py/commit/a346dcf7939f346f8ebec574ffd668036d901413))
+
+
+### Bug Fixes
+
+* **auth:** match list_clients and link_identity entries in sdk-compliance.yaml ([#2195](https://github.com/supabase/supabase-py/issues/2195)) ([14a85dd](https://github.com/supabase/supabase-py/commit/14a85ddc3c748810c1c35c0571366c5adabad73d))
+* **functions:** only accept json values in a mapping or sequence invoke body ([#2191](https://github.com/supabase/supabase-py/issues/2191)) ([02193d9](https://github.com/supabase/supabase-py/commit/02193d9c3e30303ce393f95bac1fbf956917b333))
+* raise errors within their documented base classes ([#2204](https://github.com/supabase/supabase-py/issues/2204)) ([a936110](https://github.com/supabase/supabase-py/commit/a93611027d5b4280af10bf87fde32ed03b271447))
+* **storage:** make upload and vector options keyword-only ([#2199](https://github.com/supabase/supabase-py/issues/2199)) ([5a72704](https://github.com/supabase/supabase-py/commit/5a7270483f958a91a2cad6bedda2ff267a9b3c5f))
+
+
+### Code Refactoring
+
+* **realtime:** make messages a method and default private() to True ([#2193](https://github.com/supabase/supabase-py/issues/2193)) ([741c692](https://github.com/supabase/supabase-py/commit/741c69272af7fd44d719f921403b9e79e3900e67))
+* rename enum members to upper case ([#2197](https://github.com/supabase/supabase-py/issues/2197)) ([359b6f1](https://github.com/supabase/supabase-py/commit/359b6f10470123c8f113ffeb628c2fcac9d15243))
+
 ## [3.0.0-a2](https://github.com/supabase/supabase-py/compare/v3.0.0-a1...v3.0.0-a2) (2026-12-03)
 
 
