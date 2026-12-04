@@ -12,6 +12,7 @@ from typing import (
     Any,
     Literal,
     Self,
+    overload,
     override,
 )
 
@@ -69,6 +70,7 @@ from .helpers import (
     _parse_verify_otp_response,
     _raise_for_redirect_error,
     _redirect_to_as_query,
+    _request_body,
     _validate_not_before,
     _verify_otp_event,
     _verify_signature,
@@ -105,36 +107,28 @@ from .types import (
     AuthResponse,
     AuthStateChange,
     ClaimsResponse,
+    EmailOtpType,
     IdentitiesResponse,
     JWKSet,
     OAuthResponse,
+    OtpChannel,
     Provider,
-    ResendCredentials,
-    ResendEmailCredentials,
     Session,
-    SignInWithEmailAndPasswordlessCredentials,
-    SignInWithPasswordCredentials,
-    SignInWithPasswordlessCredentials,
-    SignInWithSSOCredentials,
     SignOutReason,
     SignOutScope,
-    SignUpWithEmailAndPasswordCredentials,
-    SignUpWithPasswordCredentials,
     SSOResponse,
     Subscription,
     UserAttributes,
     UserIdentity,
     UserResponse,
-    VerifyOtpParams,
-    VerifyTokenHashParams,
 )
 from .version import __version__
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator, Callable, Generator, Mapping
     from types import TracebackType
+    from uuid import UUID
 
-    from pydantic import BaseModel
     from supabase_utils.http.retry import RetryPolicy
     from supabase_utils.types import JSON
 
@@ -184,104 +178,67 @@ class SupabaseAuthHttpClient[
 
     @handle_http_io
     def _sign_in_anonymously(
-        self, data: JSON = None, captcha_token: str | None = None
+        self, data: JSON, captcha_token: str | None
     ) -> HttpMethod[AuthResponse]:
-        """
-        Creates a new anonymous user.
-        """
         response = yield JSONRequest(
             method="POST",
             path=["signup"],
-            body={
-                "data": data,
-                "gotrue_meta_security": {
-                    "captcha_token": captcha_token,
-                },
-            },
+            body=_request_body(captcha_token, data=data),
         )
         return parse_auth_response(response)
 
     @handle_http_io
     def _sign_up(
         self,
-        credentials: SignUpWithPasswordCredentials,
-        pkce_flow: _PKCEFlow | None = None,
+        body: dict[str, JSON],
+        redirect_to: str | None,
+        pkce_flow: _PKCEFlow | None,
     ) -> HttpMethod[AuthResponse]:
-        """
-        Creates a new user.
-        """
-        body: BaseModel | dict[str, JSON] = credentials.body
-        if isinstance(credentials, SignUpWithEmailAndPasswordCredentials):
-            query = _redirect_to_as_query(
-                self._redirect_with_flow_id(credentials.redirect_to, pkce_flow)
-            )
-            body = _with_pkce_challenge(body, pkce_flow)
-        else:
-            query = URLQuery.empty()
         response = yield JSONRequest(
-            method="POST", path=["signup"], body=body, query=query
+            method="POST",
+            path=["signup"],
+            body=_with_pkce_challenge(body, pkce_flow),
+            query=_redirect_to_as_query(
+                self._redirect_with_flow_id(redirect_to, pkce_flow)
+            ),
         )
-        auth_response = parse_auth_response(response)
-        return auth_response
+        return parse_auth_response(response)
 
     @handle_http_io
-    def _sign_in_with_password(
-        self,
-        credentials: SignInWithPasswordCredentials,
-    ) -> HttpMethod[AuthResponse]:
-        """
-        Log in an existing user with an email or phone and password.
-        """
+    def _sign_in_with_password(self, body: dict[str, JSON]) -> HttpMethod[AuthResponse]:
         response = yield JSONRequest(
             method="POST",
             path=["token"],
-            body=credentials,
+            body=body,
             query=URLQuery.from_mapping({"grant_type": "password"}),
         )
-        auth_response = parse_auth_response(response)
-        return auth_response
+        return parse_auth_response(response)
 
     @handle_http_io
-    def _sign_in_with_id_token(
-        self,
-        provider: Literal["google", "apple", "azure", "facebook", "kakao"] | str,  # noqa: PYI051
-        token: str,
-        access_token: str | None = None,
-        nonce: str | None = None,
-        captcha_token: str | None = None,
-    ) -> HttpMethod[AuthResponse]:
-        """
-        Allows signing in with an OIDC ID token. The authentication provider used should be enabled and configured.
-        A custom OIDC provider is named by its identifier, like `custom:mycompany`.
-        """
+    def _sign_in_with_id_token(self, body: dict[str, JSON]) -> HttpMethod[AuthResponse]:
         response = yield JSONRequest(
             method="POST",
             path=["token"],
-            body={
-                "provider": provider,
-                "id_token": token,
-                "access_token": access_token,
-                "nonce": nonce,
-                "gotrue_meta_security": {
-                    "captcha_token": captcha_token,
-                },
-            },
+            body=body,
             query=URLQuery.from_mapping({"grant_type": "id_token"}),
         )
-        auth_response = parse_auth_response(response)
-        return auth_response
+        return parse_auth_response(response)
 
     @handle_http_io
     def _sign_in_with_sso(
-        self, credentials: SignInWithSSOCredentials, pkce_flow: _PKCEFlow | None = None
+        self,
+        body: dict[str, JSON],
+        redirect_to: str | None,
+        pkce_flow: _PKCEFlow | None,
     ) -> HttpMethod[SSOResponse]:
-        redirect_to = self._redirect_with_flow_id(credentials.redirect_to, pkce_flow)
-        if redirect_to != credentials.redirect_to:
-            credentials = credentials.model_copy(update={"redirect_to": redirect_to})
+        body = {
+            **body,
+            "redirect_to": self._redirect_with_flow_id(redirect_to, pkce_flow),
+        }
         response = yield JSONRequest(
             method="POST",
             path=["sso"],
-            body=_with_pkce_challenge(credentials, pkce_flow),
+            body=_with_pkce_challenge(body, pkce_flow),
         )
         sso_response = parse_sso_response(response)
         if pkce_flow is None:
@@ -295,13 +252,10 @@ class SupabaseAuthHttpClient[
     def _sign_in_with_oauth(
         self,
         provider: Provider | str,
-        redirect_to: str | None = None,
-        scopes: str | None = None,
-        query_params: dict[str, str] | None = None,
+        redirect_to: str | None,
+        scopes: str | None,
+        query_params: Mapping[str, str] | None,
     ) -> tuple[OAuthResponse, _PKCEFlow | None]:
-        """
-        Log in an existing user via a third-party provider.
-        """
         pkce_flow = self._new_pkce_flow()
         query = (
             URLQuery.from_mapping(query_params) if query_params else URLQuery.empty()
@@ -325,9 +279,9 @@ class SupabaseAuthHttpClient[
         self,
         session: Session,
         provider: Provider | str,
-        redirect_to: str | None = None,
-        scopes: str | None = None,
-        query_params: dict[str, str] | None = None,
+        redirect_to: str | None,
+        scopes: str | None,
+        query_params: Mapping[str, str] | None,
     ) -> HttpMethod[tuple[OAuthResponse, _PKCEFlow | None]]:
         pkce_flow = self._new_pkce_flow()
         query = (
@@ -371,60 +325,48 @@ class SupabaseAuthHttpClient[
     @handle_http_io
     def _sign_in_with_otp(
         self,
-        credentials: SignInWithPasswordlessCredentials,
-        pkce_flow: _PKCEFlow | None = None,
+        body: dict[str, JSON],
+        redirect_to: str | None,
+        pkce_flow: _PKCEFlow | None,
     ) -> HttpMethod[AuthOtpResponse]:
-        body: BaseModel | dict[str, JSON] = credentials.body
-        if isinstance(credentials, SignInWithEmailAndPasswordlessCredentials):
-            query = _redirect_to_as_query(
-                self._redirect_with_flow_id(credentials.email_redirect_to, pkce_flow)
-            )
-            body = _with_pkce_challenge(body, pkce_flow)
-        else:
-            query = URLQuery.empty()
         response = yield JSONRequest(
             method="POST",
             path=["otp"],
-            body=body,
-            query=query,
+            body=_with_pkce_challenge(body, pkce_flow),
+            query=_redirect_to_as_query(
+                self._redirect_with_flow_id(redirect_to, pkce_flow)
+            ),
         )
         return parse_auth_otp_response(response)
 
     @handle_http_io
     def _resend(
         self,
-        credentials: ResendCredentials,
-        pkce_flow: _PKCEFlow | None = None,
+        body: dict[str, JSON],
+        redirect_to: str | None,
+        pkce_flow: _PKCEFlow | None,
     ) -> HttpMethod[AuthOtpResponse]:
-        body: BaseModel | dict[str, JSON] = credentials.body
-        if isinstance(credentials, ResendEmailCredentials):
-            query = _redirect_to_as_query(
-                self._redirect_with_flow_id(credentials.email_redirect_to, pkce_flow)
-            )
-            body = _with_pkce_challenge(body, pkce_flow)
-        else:
-            query = URLQuery.empty()
         response = yield JSONRequest(
             method="POST",
             path=["resend"],
-            body=body,
-            query=query,
+            body=_with_pkce_challenge(body, pkce_flow),
+            query=_redirect_to_as_query(
+                self._redirect_with_flow_id(redirect_to, pkce_flow)
+            ),
         )
         return parse_auth_otp_response(response)
 
     @handle_http_io
-    def _verify_otp(self, params: VerifyOtpParams) -> HttpMethod[AuthResponse]:
-        if isinstance(params, VerifyTokenHashParams):
-            query = URLQuery.empty()
-        else:
-            query = _redirect_to_as_query(params.redirect_to)
+    def _verify_otp(
+        self, body: dict[str, JSON], type: str, redirect_to: str | None
+    ) -> HttpMethod[AuthResponse]:
         response = yield JSONRequest(
             method="POST",
             path=["verify"],
-            body=params.body,
-            query=query,
+            body=body,
+            query=_redirect_to_as_query(redirect_to),
         )
-        return _parse_verify_otp_response(response, params)
+        return _parse_verify_otp_response(response, type)
 
     @handle_http_io
     def _reauthenticate(self, session: Session) -> HttpMethod[AuthResponse]:
@@ -442,8 +384,8 @@ class SupabaseAuthHttpClient[
         self,
         session: Session,
         attributes: UserAttributes,
-        email_redirect_to: str | None = None,
-        pkce_flow: _PKCEFlow | None = None,
+        redirect_to: str | None,
+        pkce_flow: _PKCEFlow | None,
     ) -> HttpMethod[UserResponse]:
         """
         Updates user data, if there is a logged in user.
@@ -453,7 +395,7 @@ class SupabaseAuthHttpClient[
             path=["user"],
             body=_with_pkce_challenge(attributes, pkce_flow),
             query=_redirect_to_as_query(
-                self._redirect_with_flow_id(email_redirect_to, pkce_flow)
+                self._redirect_with_flow_id(redirect_to, pkce_flow)
             ),
             headers=session.encode_access_token(),
         )
@@ -510,9 +452,9 @@ class SupabaseAuthHttpClient[
     def _reset_password_for_email(
         self,
         email: str,
-        captcha_token: str | None = None,
-        redirect_to: str | None = None,
-        pkce_flow: _PKCEFlow | None = None,
+        captcha_token: str | None,
+        redirect_to: str | None,
+        pkce_flow: _PKCEFlow | None,
     ) -> HttpMethod[None]:
         """
         Sends a password reset request to an email address.
@@ -521,12 +463,7 @@ class SupabaseAuthHttpClient[
             method="POST",
             path=["recover"],
             body=_with_pkce_challenge(
-                {
-                    "email": email,
-                    "gotrue_meta_security": {
-                        "captcha_token": captcha_token,
-                    },
-                },
+                _request_body(captcha_token, email=email),
                 pkce_flow,
             ),
             query=_redirect_to_as_query(
@@ -994,73 +931,179 @@ class AsyncSupabaseAuthClient(
     # Public methods
 
     async def sign_in_anonymously(
-        self, data: JSON = None, captcha_token: str | None = None
+        self, *, data: JSON = None, captcha_token: str | None = None
     ) -> AuthResponse:
         """
         Creates a new anonymous user.
+
+        Args:
+            data: The user metadata to store on the new user.
+            captcha_token: The token of a solved captcha.
+
+        Returns:
+            The new user and their session.
         """
         auth_response = await self._sign_in_anonymously(data, captcha_token)
         await self._save_session_and_notify(auth_response)
         return auth_response
 
+    @overload
     async def sign_up(
         self,
-        credentials: SignUpWithPasswordCredentials,
+        *,
+        email: str,
+        password: str,
+        data: JSON = None,
+        redirect_to: str | None = None,
+        captcha_token: str | None = None,
+    ) -> AuthResponse: ...
+
+    @overload
+    async def sign_up(
+        self,
+        *,
+        phone: str,
+        password: str,
+        data: JSON = None,
+        channel: OtpChannel | None = None,
+        captcha_token: str | None = None,
+    ) -> AuthResponse: ...
+
+    async def sign_up(
+        self,
+        *,
+        password: str,
+        email: str | None = None,
+        phone: str | None = None,
+        data: JSON = None,
+        redirect_to: str | None = None,
+        channel: OtpChannel | None = None,
+        captcha_token: str | None = None,
     ) -> AuthResponse:
         """
-        Creates a new user.
+        Creates a new user with an email address or a phone number.
+
+        Args:
+            password: The password of the new user.
+            email: The email address of the new user.
+            phone: The phone number of the new user.
+            data: The user metadata to store on the new user.
+            redirect_to: The URL to redirect to after the user confirms their
+                email address.
+            channel: The channel that sends the OTP to the phone number.
+            captcha_token: The token of a solved captcha.
+
+        Returns:
+            The new user, and their session if no confirmation is needed.
         """
-        pkce_flow = (
-            await self._start_pkce_flow()
-            if isinstance(credentials, SignUpWithEmailAndPasswordCredentials)
-            else None
+        body = _request_body(
+            captcha_token,
+            email=email,
+            phone=phone,
+            password=password,
+            data=data,
+            channel=channel,
         )
+        pkce_flow = await self._start_pkce_flow() if email is not None else None
         async with self._removing_rejected_flow(pkce_flow):
-            auth_response = await self._sign_up(credentials, pkce_flow)
+            auth_response = await self._sign_up(body, redirect_to, pkce_flow)
         if pkce_flow and auth_response.session:
             await self._remove_pkce_flow(pkce_flow.flow_id)
         await self._save_session_and_notify(auth_response)
         return auth_response
 
+    @overload
+    async def sign_in_with_password(
+        self, *, email: str, password: str, captcha_token: str | None = None
+    ) -> AuthResponse: ...
+
+    @overload
+    async def sign_in_with_password(
+        self, *, phone: str, password: str, captcha_token: str | None = None
+    ) -> AuthResponse: ...
+
     async def sign_in_with_password(
         self,
-        credentials: SignInWithPasswordCredentials,
+        *,
+        password: str,
+        email: str | None = None,
+        phone: str | None = None,
+        captcha_token: str | None = None,
     ) -> AuthResponse:
         """
-        Log in an existing user with an email or phone and password.
+        Log in an existing user with an email address or a phone number and a
+        password.
+
+        Args:
+            password: The password of the user.
+            email: The email address of the user.
+            phone: The phone number of the user.
+            captcha_token: The token of a solved captcha.
+
+        Returns:
+            The user and their session.
         """
-        auth_response = await self._sign_in_with_password(credentials)
+        body = _request_body(captcha_token, email=email, phone=phone, password=password)
+        auth_response = await self._sign_in_with_password(body)
         await self._save_session_and_notify(auth_response)
         return auth_response
 
     async def sign_in_with_id_token(
         self,
-        provider: Literal["google", "apple", "azure", "facebook", "kakao"] | str,  # noqa: PYI051
+        *,
+        provider: Provider | str,
         token: str,
         access_token: str | None = None,
         nonce: str | None = None,
         captcha_token: str | None = None,
     ) -> AuthResponse:
         """
-        Allows signing in with an OIDC ID token. The authentication provider used should be enabled and configured.
-        A custom OIDC provider is named by its identifier, like `custom:mycompany`.
+        Allows signing in with an OIDC ID token. The authentication provider
+        used should be enabled and configured.
+
+        Args:
+            provider: The provider that issued the ID token. A custom OIDC
+                provider is named by its identifier, like `custom:mycompany`.
+            token: The ID token.
+            access_token: The access token issued with the ID token, if the ID
+                token has an `at_hash` claim.
+            nonce: The nonce the ID token was issued with, if it has one.
+            captcha_token: The token of a solved captcha.
+
+        Returns:
+            The user and their session.
         """
-        auth_response = await self._sign_in_with_id_token(
-            provider, token, access_token, nonce, captcha_token
+        body = _request_body(
+            captcha_token,
+            provider=provider,
+            id_token=token,
+            access_token=access_token,
+            nonce=nonce,
         )
+        auth_response = await self._sign_in_with_id_token(body)
         await self._save_session_and_notify(auth_response)
         return auth_response
 
     async def sign_in_with_oauth(
         self,
+        *,
         provider: Provider | str,
         redirect_to: str | None = None,
         scopes: str | None = None,
-        query_params: dict[str, str] | None = None,
+        query_params: Mapping[str, str] | None = None,
     ) -> OAuthResponse:
         """
-        Log in an existing user via a third-party provider. A custom OIDC or
-        OAuth provider is named by its identifier, like `custom:mycompany`.
+        Log in an existing user via a third-party provider.
+
+        Args:
+            provider: The provider to log in with. A custom OIDC or OAuth
+                provider is named by its identifier, like `custom:mycompany`.
+            redirect_to: The URL to redirect to after the user logs in.
+            scopes: The space separated scopes to request from the provider.
+            query_params: More query parameters for the authorization URL.
+
+        Returns:
+            The URL to send the user to.
         """
         oauth_response, pkce_flow = self._sign_in_with_oauth(
             provider, redirect_to, scopes, query_params
@@ -1071,11 +1114,25 @@ class AsyncSupabaseAuthClient(
 
     async def link_identity(
         self,
+        *,
         provider: Provider | str,
         redirect_to: str | None = None,
         scopes: str | None = None,
-        query_params: dict[str, str] | None = None,
+        query_params: Mapping[str, str] | None = None,
     ) -> OAuthResponse:
+        """
+        Links an identity of a third-party provider to the signed in user.
+
+        Args:
+            provider: The provider of the identity. A custom OIDC or OAuth
+                provider is named by its identifier, like `custom:mycompany`.
+            redirect_to: The URL to redirect to after the user logs in.
+            scopes: The space separated scopes to request from the provider.
+            query_params: More query parameters for the authorization URL.
+
+        Returns:
+            The URL to send the user to.
+        """
         session = await self._session_manager.get_session_or_raise()
         oauth_response, pkce_flow = await self._link_identity(
             session, provider, redirect_to, scopes, query_params
@@ -1094,9 +1151,38 @@ class AsyncSupabaseAuthClient(
         session = await self._session_manager.get_session_or_raise()
         return await self._unlink_identity(session, identity)
 
+    @overload
     async def sign_in_with_otp(
         self,
-        credentials: SignInWithPasswordlessCredentials,
+        *,
+        email: str,
+        data: JSON = None,
+        should_create_user: bool = True,
+        redirect_to: str | None = None,
+        captcha_token: str | None = None,
+    ) -> AuthOtpResponse: ...
+
+    @overload
+    async def sign_in_with_otp(
+        self,
+        *,
+        phone: str,
+        data: JSON = None,
+        should_create_user: bool = True,
+        channel: OtpChannel | None = None,
+        captcha_token: str | None = None,
+    ) -> AuthOtpResponse: ...
+
+    async def sign_in_with_otp(
+        self,
+        *,
+        email: str | None = None,
+        phone: str | None = None,
+        data: JSON = None,
+        should_create_user: bool = True,
+        redirect_to: str | None = None,
+        channel: OtpChannel | None = None,
+        captcha_token: str | None = None,
     ) -> AuthOtpResponse:
         """
         Log in a user using magiclink or a one-time password (OTP).
@@ -1109,46 +1195,144 @@ class AsyncSupabaseAuthClient(
 
         If you're using phone sign-ins, only an OTP will be sent.
         You won't be able to send a magiclink for phone sign-ins.
-        """
-        pkce_flow = (
-            await self._start_pkce_flow()
-            if isinstance(credentials, SignInWithEmailAndPasswordlessCredentials)
-            else None
-        )
-        async with self._removing_rejected_flow(pkce_flow):
-            return await self._sign_in_with_otp(credentials, pkce_flow)
 
-    async def resend(self, credentials: ResendCredentials) -> AuthOtpResponse:
+        Args:
+            email: The email address to send the magiclink or OTP to.
+            phone: The phone number to send the OTP to.
+            data: The user metadata to store on a new user.
+            should_create_user: Whether to create the user if they do not
+                exist yet.
+            redirect_to: The URL to redirect to after the user clicks the
+                magiclink.
+            channel: The channel that sends the OTP to the phone number.
+            captcha_token: The token of a solved captcha.
+
+        Returns:
+            The response of the auth service.
+        """
+        body = _request_body(
+            captcha_token,
+            email=email,
+            phone=phone,
+            data=data,
+            create_user=should_create_user,
+            channel=channel,
+        )
+        pkce_flow = await self._start_pkce_flow() if email is not None else None
+        async with self._removing_rejected_flow(pkce_flow):
+            return await self._sign_in_with_otp(body, redirect_to, pkce_flow)
+
+    @overload
+    async def resend(
+        self,
+        *,
+        email: str,
+        type: Literal["signup", "email_change"],
+        redirect_to: str | None = None,
+        captcha_token: str | None = None,
+    ) -> AuthOtpResponse: ...
+
+    @overload
+    async def resend(
+        self,
+        *,
+        phone: str,
+        type: Literal["sms", "phone_change"],
+        captcha_token: str | None = None,
+    ) -> AuthOtpResponse: ...
+
+    async def resend(
+        self,
+        *,
+        type: Literal["signup", "email_change", "sms", "phone_change"],
+        email: str | None = None,
+        phone: str | None = None,
+        redirect_to: str | None = None,
+        captcha_token: str | None = None,
+    ) -> AuthOtpResponse:
         """
         Resends a sign-up or email change confirmation, or an SMS or phone
         change OTP.
+
+        Args:
+            type: What to resend.
+            email: The email address to resend the confirmation to.
+            phone: The phone number to resend the OTP to.
+            redirect_to: The URL to redirect to after the user confirms their
+                email address.
+            captcha_token: The token of a solved captcha.
+
+        Returns:
+            The response of the auth service.
         """
-        pkce_flow = (
-            await self._start_pkce_flow()
-            if isinstance(credentials, ResendEmailCredentials)
-            else None
-        )
+        body = _request_body(captcha_token, type=type, email=email, phone=phone)
+        pkce_flow = await self._start_pkce_flow() if email is not None else None
         async with self._removing_rejected_flow(pkce_flow):
-            return await self._resend(credentials, pkce_flow)
+            return await self._resend(body, redirect_to, pkce_flow)
+
+    @overload
+    async def sign_in_with_sso(
+        self,
+        *,
+        domain: str,
+        redirect_to: str | None = None,
+        captcha_token: str | None = None,
+    ) -> SSOResponse: ...
+
+    @overload
+    async def sign_in_with_sso(
+        self,
+        *,
+        provider_id: UUID | str,
+        redirect_to: str | None = None,
+        captcha_token: str | None = None,
+    ) -> SSOResponse: ...
 
     async def sign_in_with_sso(
-        self, credentials: SignInWithSSOCredentials
+        self,
+        *,
+        domain: str | None = None,
+        provider_id: UUID | str | None = None,
+        redirect_to: str | None = None,
+        captcha_token: str | None = None,
     ) -> SSOResponse:
         """
         Attempts a single-sign on using an enterprise Identity Provider.
+
+        Args:
+            domain: The domain of the identity provider to use.
+            provider_id: The ID of the identity provider to use.
+            redirect_to: The URL to redirect to after the user logs in.
+            captcha_token: The token of a solved captcha.
+
+        Returns:
+            The URL to send the user to.
         """
+        body = _request_body(
+            captcha_token,
+            domain=domain,
+            provider_id=None if provider_id is None else str(provider_id),
+            skip_http_redirect=True,
+        )
         pkce_flow = await self._start_pkce_flow()
         async with self._removing_rejected_flow(pkce_flow):
-            return await self._sign_in_with_sso(credentials, pkce_flow)
+            return await self._sign_in_with_sso(body, redirect_to, pkce_flow)
 
     async def reset_password_for_email(
         self,
+        *,
         email: str,
-        captcha_token: str | None = None,
         redirect_to: str | None = None,
+        captcha_token: str | None = None,
     ) -> None:
         """
         Sends a password reset request to an email address.
+
+        Args:
+            email: The email address to send the password reset link to.
+            redirect_to: The URL to redirect to after the user clicks the
+                link.
+            captcha_token: The token of a solved captcha.
         """
         pkce_flow = await self._start_pkce_flow(password_recovery=True)
         async with self._removing_rejected_flow(pkce_flow):
@@ -1156,15 +1340,73 @@ class AsyncSupabaseAuthClient(
                 email, captcha_token, redirect_to, pkce_flow
             )
 
-    async def verify_otp(self, params: VerifyOtpParams) -> AuthResponse:
+    @overload
+    async def verify_otp(
+        self,
+        *,
+        email: str,
+        token: str,
+        type: EmailOtpType,
+        redirect_to: str | None = None,
+        captcha_token: str | None = None,
+    ) -> AuthResponse: ...
+
+    @overload
+    async def verify_otp(
+        self,
+        *,
+        phone: str,
+        token: str,
+        type: Literal["sms", "phone_change"],
+        redirect_to: str | None = None,
+        captcha_token: str | None = None,
+    ) -> AuthResponse: ...
+
+    @overload
+    async def verify_otp(
+        self, *, token_hash: str, type: EmailOtpType
+    ) -> AuthResponse: ...
+
+    async def verify_otp(
+        self,
+        *,
+        type: EmailOtpType | Literal["sms", "phone_change"],
+        email: str | None = None,
+        phone: str | None = None,
+        token: str | None = None,
+        token_hash: str | None = None,
+        redirect_to: str | None = None,
+        captcha_token: str | None = None,
+    ) -> AuthResponse:
         """
-        Log in a user given a User supplied OTP received via mobile.
+        Log in a user with an OTP they received by email or on their phone, or
+        with the token hash of an email link.
 
         Notifies listeners with `PASSWORD_RECOVERY` for a `recovery` OTP and
         with `SIGNED_IN` otherwise.
+
+        Args:
+            type: The type of the OTP.
+            email: The email address the OTP was sent to.
+            phone: The phone number the OTP was sent to.
+            token: The OTP.
+            token_hash: The token hash of an email link.
+            redirect_to: The URL to redirect to after the user is verified.
+            captcha_token: The token of a solved captcha.
+
+        Returns:
+            The user and their session.
         """
-        auth_response = await self._verify_otp(params)
-        await self._save_session_and_notify(auth_response, _verify_otp_event(params))
+        body = _request_body(
+            captcha_token,
+            email=email,
+            phone=phone,
+            token=token,
+            token_hash=token_hash,
+            type=type,
+        )
+        auth_response = await self._verify_otp(body, type, redirect_to)
+        await self._save_session_and_notify(auth_response, _verify_otp_event(type))
         return auth_response
 
     async def reauthenticate(self) -> AuthResponse:
@@ -1195,7 +1437,7 @@ class AsyncSupabaseAuthClient(
         return await self._session_manager.get_user(jwt)
 
     async def update_user(
-        self, attributes: UserAttributes, email_redirect_to: str | None = None
+        self, attributes: UserAttributes, *, redirect_to: str | None = None
     ) -> UserResponse:
         """
         Updates user data, if there is a logged in user.
@@ -1207,7 +1449,7 @@ class AsyncSupabaseAuthClient(
 
         Args:
             attributes: The user attributes to update.
-            email_redirect_to: The URL to redirect to after the user confirms
+            redirect_to: The URL to redirect to after the user confirms
                 a new email address.
 
         Returns:
@@ -1222,7 +1464,7 @@ class AsyncSupabaseAuthClient(
         )
         async with self._removing_rejected_flow(pkce_flow):
             user_response = await self._update_user(
-                session, attributes, email_redirect_to, pkce_flow
+                session, attributes, redirect_to, pkce_flow
             )
         manager = self._session_manager
         async with manager.exclusive():
@@ -1704,73 +1946,179 @@ class SyncSupabaseAuthClient(SupabaseAuthHttpClient[SyncHttpIO, _SyncSessionMana
     # Public methods
 
     def sign_in_anonymously(
-        self, data: JSON = None, captcha_token: str | None = None
+        self, *, data: JSON = None, captcha_token: str | None = None
     ) -> AuthResponse:
         """
         Creates a new anonymous user.
+
+        Args:
+            data: The user metadata to store on the new user.
+            captcha_token: The token of a solved captcha.
+
+        Returns:
+            The new user and their session.
         """
         auth_response = self._sign_in_anonymously(data, captcha_token)
         self._save_session_and_notify(auth_response)
         return auth_response
 
+    @overload
     def sign_up(
         self,
-        credentials: SignUpWithPasswordCredentials,
+        *,
+        email: str,
+        password: str,
+        data: JSON = None,
+        redirect_to: str | None = None,
+        captcha_token: str | None = None,
+    ) -> AuthResponse: ...
+
+    @overload
+    def sign_up(
+        self,
+        *,
+        phone: str,
+        password: str,
+        data: JSON = None,
+        channel: OtpChannel | None = None,
+        captcha_token: str | None = None,
+    ) -> AuthResponse: ...
+
+    def sign_up(
+        self,
+        *,
+        password: str,
+        email: str | None = None,
+        phone: str | None = None,
+        data: JSON = None,
+        redirect_to: str | None = None,
+        channel: OtpChannel | None = None,
+        captcha_token: str | None = None,
     ) -> AuthResponse:
         """
-        Creates a new user.
+        Creates a new user with an email address or a phone number.
+
+        Args:
+            password: The password of the new user.
+            email: The email address of the new user.
+            phone: The phone number of the new user.
+            data: The user metadata to store on the new user.
+            redirect_to: The URL to redirect to after the user confirms their
+                email address.
+            channel: The channel that sends the OTP to the phone number.
+            captcha_token: The token of a solved captcha.
+
+        Returns:
+            The new user, and their session if no confirmation is needed.
         """
-        pkce_flow = (
-            self._start_pkce_flow()
-            if isinstance(credentials, SignUpWithEmailAndPasswordCredentials)
-            else None
+        body = _request_body(
+            captcha_token,
+            email=email,
+            phone=phone,
+            password=password,
+            data=data,
+            channel=channel,
         )
+        pkce_flow = self._start_pkce_flow() if email is not None else None
         with self._removing_rejected_flow(pkce_flow):
-            auth_response = self._sign_up(credentials, pkce_flow)
+            auth_response = self._sign_up(body, redirect_to, pkce_flow)
         if pkce_flow and auth_response.session:
             self._remove_pkce_flow(pkce_flow.flow_id)
         self._save_session_and_notify(auth_response)
         return auth_response
 
+    @overload
+    def sign_in_with_password(
+        self, *, email: str, password: str, captcha_token: str | None = None
+    ) -> AuthResponse: ...
+
+    @overload
+    def sign_in_with_password(
+        self, *, phone: str, password: str, captcha_token: str | None = None
+    ) -> AuthResponse: ...
+
     def sign_in_with_password(
         self,
-        credentials: SignInWithPasswordCredentials,
+        *,
+        password: str,
+        email: str | None = None,
+        phone: str | None = None,
+        captcha_token: str | None = None,
     ) -> AuthResponse:
         """
-        Log in an existing user with an email or phone and password.
+        Log in an existing user with an email address or a phone number and a
+        password.
+
+        Args:
+            password: The password of the user.
+            email: The email address of the user.
+            phone: The phone number of the user.
+            captcha_token: The token of a solved captcha.
+
+        Returns:
+            The user and their session.
         """
-        auth_response = self._sign_in_with_password(credentials)
+        body = _request_body(captcha_token, email=email, phone=phone, password=password)
+        auth_response = self._sign_in_with_password(body)
         self._save_session_and_notify(auth_response)
         return auth_response
 
     def sign_in_with_id_token(
         self,
-        provider: Literal["google", "apple", "azure", "facebook", "kakao"] | str,  # noqa: PYI051
+        *,
+        provider: Provider | str,
         token: str,
         access_token: str | None = None,
         nonce: str | None = None,
         captcha_token: str | None = None,
     ) -> AuthResponse:
         """
-        Allows signing in with an OIDC ID token. The authentication provider used should be enabled and configured.
-        A custom OIDC provider is named by its identifier, like `custom:mycompany`.
+        Allows signing in with an OIDC ID token. The authentication provider
+        used should be enabled and configured.
+
+        Args:
+            provider: The provider that issued the ID token. A custom OIDC
+                provider is named by its identifier, like `custom:mycompany`.
+            token: The ID token.
+            access_token: The access token issued with the ID token, if the ID
+                token has an `at_hash` claim.
+            nonce: The nonce the ID token was issued with, if it has one.
+            captcha_token: The token of a solved captcha.
+
+        Returns:
+            The user and their session.
         """
-        auth_response = self._sign_in_with_id_token(
-            provider, token, access_token, nonce, captcha_token
+        body = _request_body(
+            captcha_token,
+            provider=provider,
+            id_token=token,
+            access_token=access_token,
+            nonce=nonce,
         )
+        auth_response = self._sign_in_with_id_token(body)
         self._save_session_and_notify(auth_response)
         return auth_response
 
     def sign_in_with_oauth(
         self,
+        *,
         provider: Provider | str,
         redirect_to: str | None = None,
         scopes: str | None = None,
-        query_params: dict[str, str] | None = None,
+        query_params: Mapping[str, str] | None = None,
     ) -> OAuthResponse:
         """
-        Log in an existing user via a third-party provider. A custom OIDC or
-        OAuth provider is named by its identifier, like `custom:mycompany`.
+        Log in an existing user via a third-party provider.
+
+        Args:
+            provider: The provider to log in with. A custom OIDC or OAuth
+                provider is named by its identifier, like `custom:mycompany`.
+            redirect_to: The URL to redirect to after the user logs in.
+            scopes: The space separated scopes to request from the provider.
+            query_params: More query parameters for the authorization URL.
+
+        Returns:
+            The URL to send the user to.
         """
         oauth_response, pkce_flow = self._sign_in_with_oauth(
             provider, redirect_to, scopes, query_params
@@ -1781,11 +2129,25 @@ class SyncSupabaseAuthClient(SupabaseAuthHttpClient[SyncHttpIO, _SyncSessionMana
 
     def link_identity(
         self,
+        *,
         provider: Provider | str,
         redirect_to: str | None = None,
         scopes: str | None = None,
-        query_params: dict[str, str] | None = None,
+        query_params: Mapping[str, str] | None = None,
     ) -> OAuthResponse:
+        """
+        Links an identity of a third-party provider to the signed in user.
+
+        Args:
+            provider: The provider of the identity. A custom OIDC or OAuth
+                provider is named by its identifier, like `custom:mycompany`.
+            redirect_to: The URL to redirect to after the user logs in.
+            scopes: The space separated scopes to request from the provider.
+            query_params: More query parameters for the authorization URL.
+
+        Returns:
+            The URL to send the user to.
+        """
         session = self._session_manager.get_session_or_raise()
         oauth_response, pkce_flow = self._link_identity(
             session, provider, redirect_to, scopes, query_params
@@ -1804,9 +2166,38 @@ class SyncSupabaseAuthClient(SupabaseAuthHttpClient[SyncHttpIO, _SyncSessionMana
         session = self._session_manager.get_session_or_raise()
         return self._unlink_identity(session, identity)
 
+    @overload
     def sign_in_with_otp(
         self,
-        credentials: SignInWithPasswordlessCredentials,
+        *,
+        email: str,
+        data: JSON = None,
+        should_create_user: bool = True,
+        redirect_to: str | None = None,
+        captcha_token: str | None = None,
+    ) -> AuthOtpResponse: ...
+
+    @overload
+    def sign_in_with_otp(
+        self,
+        *,
+        phone: str,
+        data: JSON = None,
+        should_create_user: bool = True,
+        channel: OtpChannel | None = None,
+        captcha_token: str | None = None,
+    ) -> AuthOtpResponse: ...
+
+    def sign_in_with_otp(
+        self,
+        *,
+        email: str | None = None,
+        phone: str | None = None,
+        data: JSON = None,
+        should_create_user: bool = True,
+        redirect_to: str | None = None,
+        channel: OtpChannel | None = None,
+        captcha_token: str | None = None,
     ) -> AuthOtpResponse:
         """
         Log in a user using magiclink or a one-time password (OTP).
@@ -1819,58 +2210,214 @@ class SyncSupabaseAuthClient(SupabaseAuthHttpClient[SyncHttpIO, _SyncSessionMana
 
         If you're using phone sign-ins, only an OTP will be sent.
         You won't be able to send a magiclink for phone sign-ins.
-        """
-        pkce_flow = (
-            self._start_pkce_flow()
-            if isinstance(credentials, SignInWithEmailAndPasswordlessCredentials)
-            else None
-        )
-        with self._removing_rejected_flow(pkce_flow):
-            return self._sign_in_with_otp(credentials, pkce_flow)
 
-    def resend(self, credentials: ResendCredentials) -> AuthOtpResponse:
+        Args:
+            email: The email address to send the magiclink or OTP to.
+            phone: The phone number to send the OTP to.
+            data: The user metadata to store on a new user.
+            should_create_user: Whether to create the user if they do not
+                exist yet.
+            redirect_to: The URL to redirect to after the user clicks the
+                magiclink.
+            channel: The channel that sends the OTP to the phone number.
+            captcha_token: The token of a solved captcha.
+
+        Returns:
+            The response of the auth service.
+        """
+        body = _request_body(
+            captcha_token,
+            email=email,
+            phone=phone,
+            data=data,
+            create_user=should_create_user,
+            channel=channel,
+        )
+        pkce_flow = self._start_pkce_flow() if email is not None else None
+        with self._removing_rejected_flow(pkce_flow):
+            return self._sign_in_with_otp(body, redirect_to, pkce_flow)
+
+    @overload
+    def resend(
+        self,
+        *,
+        email: str,
+        type: Literal["signup", "email_change"],
+        redirect_to: str | None = None,
+        captcha_token: str | None = None,
+    ) -> AuthOtpResponse: ...
+
+    @overload
+    def resend(
+        self,
+        *,
+        phone: str,
+        type: Literal["sms", "phone_change"],
+        captcha_token: str | None = None,
+    ) -> AuthOtpResponse: ...
+
+    def resend(
+        self,
+        *,
+        type: Literal["signup", "email_change", "sms", "phone_change"],
+        email: str | None = None,
+        phone: str | None = None,
+        redirect_to: str | None = None,
+        captcha_token: str | None = None,
+    ) -> AuthOtpResponse:
         """
         Resends a sign-up or email change confirmation, or an SMS or phone
         change OTP.
-        """
-        pkce_flow = (
-            self._start_pkce_flow()
-            if isinstance(credentials, ResendEmailCredentials)
-            else None
-        )
-        with self._removing_rejected_flow(pkce_flow):
-            return self._resend(credentials, pkce_flow)
 
-    def sign_in_with_sso(self, credentials: SignInWithSSOCredentials) -> SSOResponse:
+        Args:
+            type: What to resend.
+            email: The email address to resend the confirmation to.
+            phone: The phone number to resend the OTP to.
+            redirect_to: The URL to redirect to after the user confirms their
+                email address.
+            captcha_token: The token of a solved captcha.
+
+        Returns:
+            The response of the auth service.
+        """
+        body = _request_body(captcha_token, type=type, email=email, phone=phone)
+        pkce_flow = self._start_pkce_flow() if email is not None else None
+        with self._removing_rejected_flow(pkce_flow):
+            return self._resend(body, redirect_to, pkce_flow)
+
+    @overload
+    def sign_in_with_sso(
+        self,
+        *,
+        domain: str,
+        redirect_to: str | None = None,
+        captcha_token: str | None = None,
+    ) -> SSOResponse: ...
+
+    @overload
+    def sign_in_with_sso(
+        self,
+        *,
+        provider_id: UUID | str,
+        redirect_to: str | None = None,
+        captcha_token: str | None = None,
+    ) -> SSOResponse: ...
+
+    def sign_in_with_sso(
+        self,
+        *,
+        domain: str | None = None,
+        provider_id: UUID | str | None = None,
+        redirect_to: str | None = None,
+        captcha_token: str | None = None,
+    ) -> SSOResponse:
         """
         Attempts a single-sign on using an enterprise Identity Provider.
+
+        Args:
+            domain: The domain of the identity provider to use.
+            provider_id: The ID of the identity provider to use.
+            redirect_to: The URL to redirect to after the user logs in.
+            captcha_token: The token of a solved captcha.
+
+        Returns:
+            The URL to send the user to.
         """
+        body = _request_body(
+            captcha_token,
+            domain=domain,
+            provider_id=None if provider_id is None else str(provider_id),
+            skip_http_redirect=True,
+        )
         pkce_flow = self._start_pkce_flow()
         with self._removing_rejected_flow(pkce_flow):
-            return self._sign_in_with_sso(credentials, pkce_flow)
+            return self._sign_in_with_sso(body, redirect_to, pkce_flow)
 
     def reset_password_for_email(
         self,
+        *,
         email: str,
-        captcha_token: str | None = None,
         redirect_to: str | None = None,
+        captcha_token: str | None = None,
     ) -> None:
         """
         Sends a password reset request to an email address.
+
+        Args:
+            email: The email address to send the password reset link to.
+            redirect_to: The URL to redirect to after the user clicks the
+                link.
+            captcha_token: The token of a solved captcha.
         """
         pkce_flow = self._start_pkce_flow(password_recovery=True)
         with self._removing_rejected_flow(pkce_flow):
             self._reset_password_for_email(email, captcha_token, redirect_to, pkce_flow)
 
-    def verify_otp(self, params: VerifyOtpParams) -> AuthResponse:
+    @overload
+    def verify_otp(
+        self,
+        *,
+        email: str,
+        token: str,
+        type: EmailOtpType,
+        redirect_to: str | None = None,
+        captcha_token: str | None = None,
+    ) -> AuthResponse: ...
+
+    @overload
+    def verify_otp(
+        self,
+        *,
+        phone: str,
+        token: str,
+        type: Literal["sms", "phone_change"],
+        redirect_to: str | None = None,
+        captcha_token: str | None = None,
+    ) -> AuthResponse: ...
+
+    @overload
+    def verify_otp(self, *, token_hash: str, type: EmailOtpType) -> AuthResponse: ...
+
+    def verify_otp(
+        self,
+        *,
+        type: EmailOtpType | Literal["sms", "phone_change"],
+        email: str | None = None,
+        phone: str | None = None,
+        token: str | None = None,
+        token_hash: str | None = None,
+        redirect_to: str | None = None,
+        captcha_token: str | None = None,
+    ) -> AuthResponse:
         """
-        Log in a user given a User supplied OTP received via mobile.
+        Log in a user with an OTP they received by email or on their phone, or
+        with the token hash of an email link.
 
         Notifies listeners with `PASSWORD_RECOVERY` for a `recovery` OTP and
         with `SIGNED_IN` otherwise.
+
+        Args:
+            type: The type of the OTP.
+            email: The email address the OTP was sent to.
+            phone: The phone number the OTP was sent to.
+            token: The OTP.
+            token_hash: The token hash of an email link.
+            redirect_to: The URL to redirect to after the user is verified.
+            captcha_token: The token of a solved captcha.
+
+        Returns:
+            The user and their session.
         """
-        auth_response = self._verify_otp(params)
-        self._save_session_and_notify(auth_response, _verify_otp_event(params))
+        body = _request_body(
+            captcha_token,
+            email=email,
+            phone=phone,
+            token=token,
+            token_hash=token_hash,
+            type=type,
+        )
+        auth_response = self._verify_otp(body, type, redirect_to)
+        self._save_session_and_notify(auth_response, _verify_otp_event(type))
         return auth_response
 
     def reauthenticate(self) -> AuthResponse:
@@ -1901,7 +2448,7 @@ class SyncSupabaseAuthClient(SupabaseAuthHttpClient[SyncHttpIO, _SyncSessionMana
         return self._session_manager.get_user(jwt)
 
     def update_user(
-        self, attributes: UserAttributes, email_redirect_to: str | None = None
+        self, attributes: UserAttributes, *, redirect_to: str | None = None
     ) -> UserResponse:
         """
         Updates user data, if there is a logged in user.
@@ -1913,7 +2460,7 @@ class SyncSupabaseAuthClient(SupabaseAuthHttpClient[SyncHttpIO, _SyncSessionMana
 
         Args:
             attributes: The user attributes to update.
-            email_redirect_to: The URL to redirect to after the user confirms
+            redirect_to: The URL to redirect to after the user confirms
                 a new email address.
 
         Returns:
@@ -1926,7 +2473,7 @@ class SyncSupabaseAuthClient(SupabaseAuthHttpClient[SyncHttpIO, _SyncSessionMana
         pkce_flow = self._start_pkce_flow() if attributes.email is not None else None
         with self._removing_rejected_flow(pkce_flow):
             user_response = self._update_user(
-                session, attributes, email_redirect_to, pkce_flow
+                session, attributes, redirect_to, pkce_flow
             )
         manager = self._session_manager
         with manager.exclusive():

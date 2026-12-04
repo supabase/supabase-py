@@ -10,12 +10,9 @@ from supabase_auth.types import (
     CreateSSOProviderParams,
     GenerateLinkParams,
     MFAEnroll,
-    Resend,
     SAMLAttribute,
     SAMLAttributeMapping,
     SAMLNameIDFormat,
-    SignInWithPassword,
-    SignUpWithPassword,
     UpdateOAuthClientParams,
     UpdateSSOProviderParams,
     User,
@@ -167,7 +164,7 @@ def test_modify_confirm_email_using_update_user_by_id(
 def test_resend(
     auth_client: SyncSupabaseAuthClient,
 ) -> None:
-    auth_client.resend(Resend.phone(phone="+112345678", type="sms"))
+    auth_client.resend(phone="+112345678", type="sms")
 
 
 def test_reauthenticate(
@@ -193,7 +190,7 @@ def test_resend_missing_credentials(
     auth_client: SyncSupabaseAuthClient,
 ) -> None:
     credentials = mock_user_credentials()
-    auth_client.resend(Resend.email(type="email_change", email=credentials.email))
+    auth_client.resend(type="email_change", email=credentials.email)
 
 
 def test_sign_in_anonymously(
@@ -298,18 +295,10 @@ def test_get_item_from_memory_storage(
     auth_client: SyncSupabaseAuthClient,
 ) -> None:
     credentials = mock_user_credentials()
-    auth_client.sign_up(
-        SignUpWithPassword.email(
-            email=credentials.email,
-            password=credentials.password,
-        )
-    )
+    auth_client.sign_up(email=credentials.email, password=credentials.password)
 
     auth_client.sign_in_with_password(
-        SignInWithPassword.email(
-            email=credentials.email,
-            password=credentials.password,
-        )
+        email=credentials.email, password=credentials.password
     )
     assert (
         auth_client._session_manager.storage.get_item(
@@ -322,18 +311,10 @@ def test_get_item_from_memory_storage(
 def test_recover_and_refresh(auth_client: SyncSupabaseAuthClient) -> None:
     credentials = mock_user_credentials()
     auth_client._session_manager.auto_refresh_token = True
-    auth_client.sign_up(
-        SignUpWithPassword.email(
-            email=credentials.email,
-            password=credentials.password,
-        )
-    )
+    auth_client.sign_up(email=credentials.email, password=credentials.password)
 
     auth_client.sign_in_with_password(
-        SignInWithPassword.email(
-            email=credentials.email,
-            password=credentials.password,
-        )
+        email=credentials.email, password=credentials.password
     )
     auth_client._session_manager.recover_and_refresh()
     assert (auth_client.get_user_identities()).identities[0].identity_data[
@@ -344,19 +325,9 @@ def test_recover_and_refresh(auth_client: SyncSupabaseAuthClient) -> None:
 def test_update_user(auth_client: SyncSupabaseAuthClient) -> None:
     credentials = mock_user_credentials()
     auth_client._session_manager.auto_refresh_token = True
-    auth_client.sign_up(
-        SignUpWithPassword.email(
-            email=credentials.email,
-            password=credentials.password,
-        )
-    )
+    auth_client.sign_up(email=credentials.email, password=credentials.password)
     auth_client.update_user(UserAttributes(password="123e5a"))
-    auth_client.sign_in_with_password(
-        SignInWithPassword.email(
-            email=credentials.email,
-            password="123e5a",
-        )
-    )
+    auth_client.sign_in_with_password(email=credentials.email, password="123e5a")
 
 
 def test_create_user_with_app_metadata(
@@ -383,18 +354,10 @@ def test_admin_list_factors(
     import pyotp
 
     credentials = mock_user_credentials()
-    auth_client.sign_up(
-        SignUpWithPassword.email(
-            email=credentials.email,
-            password=credentials.password,
-        )
-    )
+    auth_client.sign_up(email=credentials.email, password=credentials.password)
 
     auth_response = auth_client.sign_in_with_password(
-        SignInWithPassword.email(
-            email=credentials.email,
-            password=credentials.password,
-        )
+        email=credentials.email, password=credentials.password
     )
     assert auth_response.user
     enroll_response = auth_client.mfa.enroll(MFAEnroll.totp(friendly_name="test_otp"))

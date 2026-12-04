@@ -206,7 +206,7 @@ async def test_sign_in_with_oauth_accepts_a_custom_provider() -> None:
         ),
     )
 
-    response = await client.sign_in_with_oauth("custom:mycompany")
+    response = await client.sign_in_with_oauth(provider="custom:mycompany")
 
     assert response.provider == "custom:mycompany"
     assert URL(response.url).query["provider"] == "custom:mycompany"
@@ -242,7 +242,7 @@ async def test_sign_in_with_id_token_accepts_a_custom_provider() -> None:
         ),
     )
 
-    await client.sign_in_with_id_token("custom:mycompany", "id-token")
+    await client.sign_in_with_id_token(provider="custom:mycompany", token="id-token")
 
     assert requests[0].url.params["grant_type"] == "id_token"
     assert json.loads(requests[0].content)["provider"] == "custom:mycompany"

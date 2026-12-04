@@ -43,13 +43,7 @@ the session and stops the automatic token refresh.
 
 ```python
 from httpx import Client
-from supabase_auth import (
-    SignInWithPassword,
-    SignInWithPasswordless,
-    SignUpWithPassword,
-    SyncSupabaseAuthClient,
-    UserAttributes,
-)
+from supabase_auth import SyncSupabaseAuthClient, UserAttributes
 from supabase_utils.http.adapters.httpx import HttpxSession
 
 with SyncSupabaseAuthClient(
@@ -57,19 +51,17 @@ with SyncSupabaseAuthClient(
     HttpxSession(Client()),
     headers={"apikey": "your-publishable-key"},
 ) as client:
-    client.sign_up(
-        SignUpWithPassword.email("someone@example.com", "a-strong-password")
-    )
+    client.sign_up(email="someone@example.com", password="a-strong-password")
     client.sign_in_with_password(
-        SignInWithPassword.email("someone@example.com", "a-strong-password")
+        email="someone@example.com", password="a-strong-password"
     )
 
     # Magic link and phone one-time password
-    client.sign_in_with_otp(SignInWithPasswordless.email("someone@example.com"))
-    client.sign_in_with_otp(SignInWithPasswordless.phone("+1234567890"))
+    client.sign_in_with_otp(email="someone@example.com")
+    client.sign_in_with_otp(phone="+1234567890")
 
     # OAuth: send the user to the returned URL
-    print(client.sign_in_with_oauth("google").url)
+    print(client.sign_in_with_oauth(provider="google").url)
 
     user = client.get_user()
     client.update_user(UserAttributes(data={"name": "John Doe"}))

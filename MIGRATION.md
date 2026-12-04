@@ -342,9 +342,7 @@ Option and parameter dataclasses are frozen. Setting a field raises
 This covers `PostgrestClientOptions`, `AuthClientOptions`,
 `StorageClientOptions`, `FunctionsClientOptions`, `RealtimeClientOptions`,
 `realtime.RealtimeChannelOptions`, `realtime.PostgresChangesBinding`, the
-`storage3.types` `SortBy` and `TransformOptions`, and the `supabase_auth`
-credential and parameter classes such as `SignUpWithEmailAndPasswordCredentials`
-and `VerifyEmailOtpParams`.
+`storage3.types` `SortBy` and `TransformOptions`.
 
 | Before                                                 | After                                                                     |
 | ------------------------------------------------------ | ------------------------------------------------------------------------- |
@@ -856,6 +854,47 @@ so a comparison with a string id is always `False`.
 `User.deleted_at`, `User.banned_until`, `OAuthClient.created_at` and
 `OAuthClient.updated_at` are `datetime` instead of `str`, like the other
 timestamps of the auth models.
+
+## Auth sign-in methods take keyword arguments
+
+The sign-in methods take keyword arguments instead of a dictionary of
+credentials. An email address or a phone number picks the variant, and the
+options that were nested under `options` are arguments of their own.
+
+```python skip
+client.auth.sign_up(
+    {
+        "email": "someone@example.com",
+        "password": "a-strong-password",
+        "options": {"data": {"name": "Ada"}},
+    }
+)
+client.auth.sign_in_with_oauth(
+    {"provider": "github", "options": {"redirect_to": url}}
+)
+client.auth.verify_otp(
+    {"phone": "+1234567890", "token": "123456", "type": "sms"}
+)
+```
+
+```python
+client.auth.sign_up(
+    email="someone@example.com",
+    password="a-strong-password",
+    data={"name": "Ada"},
+)
+client.auth.sign_in_with_oauth(provider="github", redirect_to=url)
+client.auth.verify_otp(phone="+1234567890", token="123456", type="sms")
+```
+
+- This covers `sign_up`, `sign_in_with_password`, `sign_in_with_otp`,
+  `sign_in_with_id_token`, `sign_in_with_oauth`, `sign_in_with_sso`,
+  `sign_in_anonymously`, `link_identity`, `resend`, `verify_otp` and
+  `reset_password_for_email`.
+- The redirect URL is `redirect_to` everywhere. `email_redirect_to` of
+  `sign_up`, `sign_in_with_otp`, `resend` and `update_user` is renamed.
+- `admin.mfa.delete_factor` takes `user_id` and `factor_id` as keyword
+  arguments, and the id of `admin.delete_user` is named `user_id`.
 
 ## Request timeouts
 

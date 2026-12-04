@@ -5,7 +5,6 @@ from typing import TYPE_CHECKING
 
 import httpx
 import pytest
-from supabase_auth import SignInWithPassword
 
 from taskboard.api import create_app
 from taskboard.supabase_schema import MemberRole
@@ -32,7 +31,7 @@ async def api(settings: Settings) -> AsyncIterator[httpx.AsyncClient]:
 
 async def access_token(user: User) -> str:
     response = await user.client.auth.sign_in_with_password(
-        SignInWithPassword.email(user.email, user.password)
+        email=user.email, password=user.password
     )
     assert response.session is not None
     return response.session.access_token

@@ -161,13 +161,9 @@ The sync client takes a function that returns the token instead.
 ## Auth
 
 ```python
-from supabase_auth import SignInWithPassword, SignUpWithPassword
-
-supabase.auth.sign_up(
-    SignUpWithPassword.email("someone@example.com", "a-strong-password")
-)
+supabase.auth.sign_up(email="someone@example.com", password="a-strong-password")
 supabase.auth.sign_in_with_password(
-    SignInWithPassword.email("someone@example.com", "a-strong-password")
+    email="someone@example.com", password="a-strong-password"
 )
 ```
 

@@ -202,7 +202,7 @@ def test_sign_in_with_oauth_accepts_a_custom_provider() -> None:
         ),
     )
 
-    response = client.sign_in_with_oauth("custom:mycompany")
+    response = client.sign_in_with_oauth(provider="custom:mycompany")
 
     assert response.provider == "custom:mycompany"
     assert URL(response.url).query["provider"] == "custom:mycompany"
@@ -236,7 +236,7 @@ def test_sign_in_with_id_token_accepts_a_custom_provider() -> None:
         http_session=HttpxSession(client=Client(transport=MockTransport(handler))),
     )
 
-    client.sign_in_with_id_token("custom:mycompany", "id-token")
+    client.sign_in_with_id_token(provider="custom:mycompany", token="id-token")
 
     assert requests[0].url.params["grant_type"] == "id_token"
     assert json.loads(requests[0].content)["provider"] == "custom:mycompany"

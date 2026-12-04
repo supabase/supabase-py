@@ -44,12 +44,12 @@ from .types import (
     SSOResponse,
     User,
     UserResponse,
-    VerifyOtpParams,
     _expires_at_from_now,
 )
 
 if TYPE_CHECKING:
     from supabase_utils.http.request import Response
+    from supabase_utils.types import JSON
 
 
 def _parse_session(response: Response) -> Session:
@@ -81,10 +81,8 @@ class _PendingSecureEmailChange(BaseModel):
     msg: str
 
 
-def _parse_verify_otp_response(
-    response: Response, params: VerifyOtpParams
-) -> AuthResponse:
-    if params.body.type == "email_change" and response.is_success:
+def _parse_verify_otp_response(response: Response, type: str) -> AuthResponse:
+    if type == "email_change" and response.is_success:
         try:
             _PendingSecureEmailChange.model_validate_json(response.content)
         except ValidationError:
@@ -94,8 +92,8 @@ def _parse_verify_otp_response(
     return parse_auth_response(response)
 
 
-def _verify_otp_event(params: VerifyOtpParams) -> AuthChangeEvent:
-    if params.body.type == "recovery":
+def _verify_otp_event(type: str) -> AuthChangeEvent:
+    if type == "recovery":
         return AuthChangeEvent.PASSWORD_RECOVERY
     return AuthChangeEvent.SIGNED_IN
 
@@ -397,6 +395,16 @@ def _validate_path_segment(value: uuid.UUID | str, name: str) -> None:
     segment = str(value)
     if segment in ("", ".", "..") or "/" in segment:
         raise ValueError(f"Invalid {name}, '{segment}' is not a single path segment")
+
+
+def _request_body(captcha_token: str | None, **fields: JSON) -> dict[str, JSON]:
+    """A request body with the fields that are given and the captcha token."""
+    body: dict[str, JSON] = {
+        name: value for name, value in fields.items() if value is not None
+    }
+    if captcha_token is not None:
+        body["gotrue_meta_security"] = {"captcha_token": captcha_token}
+    return body
 
 
 def _redirect_to_as_query(redirect_to: str | None) -> URLQuery:

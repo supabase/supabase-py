@@ -13,6 +13,6 @@ def test_oauth_url_normalizes_trailing_slash() -> None:
         auto_refresh_token=False,
     )
 
-    response = client.sign_in_with_oauth("github")
+    response = client.sign_in_with_oauth(provider="github")
 
     assert urlsplit(response.url).path == "/auth/v1/authorize"
