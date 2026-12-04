@@ -13,6 +13,7 @@ from realtime import (
     NotConnectedError,
     PushRejectedError,
     RealtimeError,
+    RealtimeTimeoutError,
 )
 from realtime._serializer import decode, encode
 from realtime.channel import RealtimeChannel, RealtimeChannelOptions
@@ -112,11 +113,22 @@ async def test_send_raises_when_the_connection_is_closed(
             await SENDS[name](channel)
 
 
+CONNECTION_FAILURES: dict[str, Exception] = {
+    "timeout": TimeoutError(),
+    "heartbeat_timeout": RealtimeTimeoutError("heartbeat", "phoenix", 1.0),
+    "invalid_reply": ValueError("invalid reply"),
+}
+
+
 @pytest.mark.asyncio
 @pytest.mark.parametrize("send", SENDS.values(), ids=SENDS.keys())
+@pytest.mark.parametrize(
+    "failure", CONNECTION_FAILURES.values(), ids=CONNECTION_FAILURES.keys()
+)
 async def test_send_raises_when_the_connection_already_failed(
     server: FakeServer,
     send: Callable[[RealtimeChannel], Awaitable[object]],
+    failure: Exception,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     async with connect_once(server.url, get_token) as client:
@@ -125,11 +137,11 @@ async def test_send_raises_when_the_connection_already_failed(
         ws_send = AsyncMock()
         monkeypatch.setattr(client._ws_connection, "send", ws_send)
 
-        connection_failure(client).set_exception(TimeoutError())
+        connection_failure(client).set_exception(failure)
         with pytest.raises(NotConnectedError) as error:
             await send(channel)
 
-        assert isinstance(error.value.__cause__, TimeoutError)
+        assert error.value.__cause__ is failure
         ws_send.assert_not_awaited()
 
 

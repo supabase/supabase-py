@@ -14,6 +14,7 @@ from supabase_auth import (
     AsyncMemoryStorage,
     AsyncSupabaseAuthClient,
     AuthRetryableError,
+    AuthUnknownError,
     SyncMemoryStorage,
     SyncSupabaseAuthClient,
 )
@@ -811,8 +812,10 @@ def expired_session_json() -> str:
     )
 
 
-def token_endpoint(status_code: int) -> httpx.MockTransport:
+def token_endpoint(status_code: int, html: bool = False) -> httpx.MockTransport:
     def handler(request: httpx.Request) -> httpx.Response:
+        if html:
+            return httpx.Response(status_code, content=b"<html>Forbidden</html>")
         return httpx.Response(
             status_code,
             json={"error_code": "refresh_token_not_found", "msg": "rejected"},
@@ -925,3 +928,37 @@ async def test_async_create_raises_a_session_storage_failure() -> None:
                 AsyncHttpxSession(client=http_client),
                 auth=AuthClientOptions(session_storage=FailingAsyncStorage()),
             )
+
+
+def test_sync_create_raises_a_refresh_failure_it_cannot_parse() -> None:
+    storage = SyncMemoryStorage()
+    storage.set_item(STORAGE_KEY, expired_session_json())
+    with (
+        SyncHttpxClient(transport=token_endpoint(403, html=True)) as http_client,
+        pytest.raises(AuthUnknownError),
+    ):
+        Client.create(
+            URL,
+            KEY,
+            HttpxSession(client=http_client),
+            auth=AuthClientOptions(session_storage=storage),
+        )
+
+    assert STORAGE_KEY in storage.storage
+
+
+async def test_async_create_raises_a_refresh_failure_it_cannot_parse() -> None:
+    storage = AsyncMemoryStorage()
+    await storage.set_item(STORAGE_KEY, expired_session_json())
+    async with AsyncHttpxClient(
+        transport=token_endpoint(403, html=True)
+    ) as http_client:
+        with pytest.raises(AuthUnknownError):
+            await AsyncClient.create(
+                URL,
+                KEY,
+                AsyncHttpxSession(client=http_client),
+                auth=AuthClientOptions(session_storage=storage),
+            )
+
+    assert STORAGE_KEY in storage.storage

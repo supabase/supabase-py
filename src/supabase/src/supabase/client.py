@@ -16,6 +16,7 @@ from supabase_auth import (
     AuthApiError,
     AuthChangeEvent,
     AuthRetryableError,
+    AuthUnknownError,
     SyncSupabaseAuthClient,
     SyncSupportedStorage,
 )
@@ -864,7 +865,7 @@ class AsyncClient(SupabaseClient[AsyncHttpIO, AsyncSupportedStorage]):
         if auth_header is None and not client._uses_secret_key:
             try:
                 session = await client.auth.get_session()
-            except AuthRetryableError:
+            except (AuthRetryableError, AuthUnknownError):
                 raise
             except AuthApiError:
                 session = None
@@ -1121,7 +1122,7 @@ class Client(SupabaseClient[SyncHttpIO, SyncSupportedStorage]):
         if auth_header is None and not client._uses_secret_key:
             try:
                 session = client.auth.get_session()
-            except AuthRetryableError:
+            except (AuthRetryableError, AuthUnknownError):
                 raise
             except AuthApiError:
                 session = None

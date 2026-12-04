@@ -1023,7 +1023,7 @@ class RealtimeChannel(Generic[Change]):
             join_ref=self.join_ref,
             payload=payload,
         )
-        with _raise_not_connected(func_name, self.topic):
+        with _raise_not_connected(self.socket, func_name, self.topic):
             return await self.socket._send(message)
 
     async def _send_event_no_wait(
@@ -1036,7 +1036,7 @@ class RealtimeChannel(Generic[Change]):
             join_ref=self.join_ref,
             payload=payload,
         )
-        with _raise_not_connected(func_name, self.topic):
+        with _raise_not_connected(self.socket, func_name, self.topic):
             await self.socket._send_no_wait(message)
 
     # Broadcast methods
@@ -1262,7 +1262,7 @@ class RealtimeChannel(Generic[Change]):
             join_ref=self.join_ref,
             payload=payload,
         )
-        with _raise_not_connected(func_name, self.topic):
+        with _raise_not_connected(self.socket, func_name, self.topic):
             reply = await self.socket._send(message, channel_closed=self._closed)
         if isinstance(reply.payload, ErrorReplyMessage):
             reason = reply.payload.response.get("reason")
@@ -1277,15 +1277,29 @@ class RealtimeChannel(Generic[Change]):
 
 
 @contextlib.contextmanager
-def _raise_not_connected(func_name: str, topic: str) -> Generator[None]:
+def _raise_not_connected(
+    socket: RealtimeClient, func_name: str, topic: str
+) -> Generator[None]:
+    failure = socket._connection_failure
     try:
         yield
-    except RealtimeError:
+    except NotConnectedError:
         raise
-    except (websockets.ConnectionClosed, OSError) as error:
-        raise NotConnectedError(
-            func_name, f"the connection of the channel {topic!r} is closed"
-        ) from error
+    except Exception as error:
+        failed_connection = (
+            failure is not None
+            and failure.done()
+            and not failure.cancelled()
+            and failure.exception() is error
+        )
+        if failed_connection or (
+            not isinstance(error, RealtimeError)
+            and isinstance(error, (websockets.ConnectionClosed, OSError))
+        ):
+            raise NotConnectedError(
+                func_name, f"the connection of the channel {topic!r} is closed"
+            ) from error
+        raise
 
 
 def _error_message(response: Response) -> str:
