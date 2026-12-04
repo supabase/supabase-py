@@ -59,6 +59,8 @@ features:
     symbols:
       - AsyncSupabaseAuthClient.verify_otp
       - SyncSupabaseAuthClient.verify_otp
+    supporting_symbols:
+      - OtpType
   auth.sign_in.resend_confirmation:
     status: implemented
     symbols:

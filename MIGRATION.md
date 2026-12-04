@@ -893,8 +893,11 @@ client.auth.verify_otp(phone="+1234567890", token="123456", type="sms")
   `reset_password_for_email`.
 - The redirect URL is `redirect_to` everywhere. `email_redirect_to` of
   `sign_up`, `sign_in_with_otp`, `resend` and `update_user` is renamed.
+- `sign_in_with_sso` always skips the HTTP redirect and returns the URL, so
+  `skip_http_redirect` is removed.
 - `admin.mfa.delete_factor` takes `user_id` and `factor_id` as keyword
-  arguments, and the id of `admin.delete_user` is named `user_id`.
+  arguments. The id of `admin.delete_user` is named `user_id`, and its
+  `should_soft_delete` is a keyword argument.
 
 ## Request timeouts
 

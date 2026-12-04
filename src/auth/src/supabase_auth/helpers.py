@@ -39,6 +39,7 @@ from .types import (
     JWTHeader,
     JWTPayload,
     LinkIdentityResponse,
+    OtpType,
     Pagination,
     Session,
     SSOResponse,
@@ -81,8 +82,8 @@ class _PendingSecureEmailChange(BaseModel):
     msg: str
 
 
-def _parse_verify_otp_response(response: Response, type: str) -> AuthResponse:
-    if type == "email_change" and response.is_success:
+def _parse_verify_otp_response(response: Response, otp_type: OtpType) -> AuthResponse:
+    if otp_type == "email_change" and response.is_success:
         try:
             _PendingSecureEmailChange.model_validate_json(response.content)
         except ValidationError:
@@ -92,8 +93,8 @@ def _parse_verify_otp_response(response: Response, type: str) -> AuthResponse:
     return parse_auth_response(response)
 
 
-def _verify_otp_event(type: str) -> AuthChangeEvent:
-    if type == "recovery":
+def _verify_otp_event(otp_type: OtpType) -> AuthChangeEvent:
+    if otp_type == "recovery":
         return AuthChangeEvent.PASSWORD_RECOVERY
     return AuthChangeEvent.SIGNED_IN
 
