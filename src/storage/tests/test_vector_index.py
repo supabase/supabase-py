@@ -228,6 +228,10 @@ async def test_query_vectors_requires_top_k(use_async: bool) -> None:
 POSITIONAL_OPTION_ACTIONS: list[Callable[[Any], Any]] = [
     lambda vectors: vectors.list_buckets("prefix-"),
     lambda vectors: vectors.from_("my-bucket").list_indexes("cursor-1"),
+    lambda vectors: vectors.from_("my-bucket").index("idx").list(10),
+    lambda vectors: vectors.from_("my-bucket")
+    .index("idx")
+    .query(VectorData(float32=[0.1]), 3, {"genre": "news"}),
 ]
 
 
