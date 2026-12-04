@@ -13,6 +13,7 @@ from supabase_utils.http.io import (
     _SharedHttpSession,
 )
 from supabase_utils.http.retry import DatabaseRetry
+from typing_extensions import deprecated
 from yarl import URL
 
 from .request_builder import (
@@ -28,7 +29,7 @@ from .typed_builder import (
     _function_call_builder,
     _select_builder,
 )
-from .utils import is_http_url
+from .utils import _renamed, is_http_url
 from .version import __version__
 
 if TYPE_CHECKING:
@@ -455,6 +456,16 @@ class PostgrestClient[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
         *,
         read_only: bool = False,
     ) -> RPCFilterRequestBuilder[HttpIO]: ...
+    @overload
+    @deprecated("params and get are renamed to arguments and read_only")
+    def rpc(
+        self, name: str, /, *, params: Mapping[str, JSON], get: bool = False
+    ) -> RPCFilterRequestBuilder[HttpIO]: ...
+    @overload
+    @deprecated("get is renamed to read_only")
+    def rpc(
+        self, name: str, /, arguments: Mapping[str, JSON] | None = None, *, get: bool
+    ) -> RPCFilterRequestBuilder[HttpIO]: ...
 
     def rpc(
         self: PostgrestClient[Any],
@@ -462,7 +473,9 @@ class PostgrestClient[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
         /,
         arguments: Mapping[str, JSON] | None = None,
         *,
-        read_only: bool = False,
+        read_only: bool | None = None,
+        params: Mapping[str, JSON] | None = None,
+        get: bool | None = None,
     ) -> (
         RPCFilterRequestBuilder[Any]
         | TypedFilterBuilder[Any, Any, Any]
@@ -491,6 +504,8 @@ class PostgrestClient[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
                 read an argument as something else, one named like an option
                 such as `limit`, a `None`, or a value that starts like a
                 filter such as `eq.x`, it is called with a `POST` instead.
+            params: Deprecated, use `arguments`.
+            get: Deprecated, use `read_only`.
 
         Returns:
             `RPCFilterRequestBuilder` for a function name;
@@ -508,6 +523,8 @@ class PostgrestClient[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
             await client.rpc("foobar", {"arg": "value"}).execute()
             ```
         """
+        arguments = _renamed("params", params, "arguments", arguments)
+        read_only = _renamed("get", get, "read_only", read_only)
         if not isinstance(name, str):
             if arguments is not None or read_only:
                 raise TypeError(
@@ -519,7 +536,7 @@ class PostgrestClient[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
             executor=self.executor,
             base_url=self.base_url,
             default_headers=self.default_headers,
-            request=pre_rpc(name, arguments or {}, get=read_only),
+            request=pre_rpc(name, arguments or {}, get=bool(read_only)),
         )
 
 

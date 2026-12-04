@@ -34,6 +34,7 @@ from supabase_utils.http.request import (
 )
 from supabase_utils.http.retry import validate_retry_switch
 from supabase_utils.types import JSON
+from typing_extensions import deprecated
 from yarl import URL
 
 from ._parsing import InvalidResponseBodyError, parse_json, parse_object, parse_rows
@@ -57,6 +58,7 @@ from .types import (
 from .utils import (
     _in_members,
     _quote,
+    _renamed,
     _row_payload,
     _rows_payload,
     _rpc_arguments_fit_query,
@@ -647,6 +649,10 @@ def _content_range_rows(response: Response) -> int | None:
     return int(last) - int(first) + 1
 
 
+def _range_operand(range: tuple[FilterValue, FilterValue]) -> str:
+    return f"({range[0]},{range[1]})"
+
+
 @dataclass(frozen=True, kw_only=True)
 class BaseFilterRequestBuilder:
     request: PostgrestRequest
@@ -864,17 +870,34 @@ class BaseFilterRequestBuilder:
         """
         return self.filter(column, FilterOperator.ILIKE, pattern)
 
-    def or_(self: Self, filters: str, *, referenced_table: str | None = None) -> Self:
+    @overload
+    def or_(
+        self: Self, filters: str, *, referenced_table: str | None = None
+    ) -> Self: ...
+    @overload
+    @deprecated("reference_table is renamed to referenced_table, a keyword argument")
+    def or_(self: Self, filters: str, reference_table: str) -> Self: ...
+    def or_(
+        self: Self,
+        filters: str,
+        reference_table: str | None = None,
+        *,
+        referenced_table: str | None = None,
+    ) -> Self:
         """An 'or' filter
 
         Args:
             filters: The filters to use, following PostgREST syntax
+            reference_table: Deprecated, use `referenced_table`
             referenced_table: The embedded table to filter, instead of the
                 table of the query
 
         Returns:
             A copy of this query with the filter added.
         """
+        referenced_table = _renamed(
+            "reference_table", reference_table, "referenced_table", referenced_table
+        )
         op = "not.or" if self.negate_next else "or"
         key = f"{sanitize_param(referenced_table)}.{op}" if referenced_table else op
         request = replace(
@@ -975,6 +998,56 @@ class BaseFilterRequestBuilder:
     def range_adjacent(self: Self, column: str, min: str, max: str) -> Self:
         return self.filter(column, FilterOperator.RANGE_ADJACENT, f"({min},{max})")
 
+    @deprecated("Use text_search() instead")
+    def fts(self: Self, column: str, query: str) -> Self:
+        return self.text_search(column, query)
+
+    @deprecated("Use text_search(type=TextSearchType.PLAIN) instead")
+    def plfts(self: Self, column: str, query: str) -> Self:
+        return self.text_search(column, query, type=TextSearchType.PLAIN)
+
+    @deprecated("Use text_search(type=TextSearchType.PHRASE) instead")
+    def phfts(self: Self, column: str, query: str) -> Self:
+        return self.text_search(column, query, type=TextSearchType.PHRASE)
+
+    @deprecated("Use text_search(type=TextSearchType.WEB_SEARCH) instead")
+    def wfts(self: Self, column: str, query: str) -> Self:
+        return self.text_search(column, query, type=TextSearchType.WEB_SEARCH)
+
+    @deprecated("Use contains() instead")
+    def cs(self: Self, column: str, values: Iterable[FilterValue]) -> Self:
+        return self.contains(column, values)
+
+    @deprecated("Use contained_by() instead")
+    def cd(self: Self, column: str, values: Iterable[FilterValue]) -> Self:
+        return self.contained_by(column, values)
+
+    @deprecated("Use overlaps() instead")
+    def ov(
+        self: Self, column: str, value: Iterable[FilterValue] | str | dict[str, JSON]
+    ) -> Self:
+        return self.overlaps(column, value)
+
+    @deprecated("Use range_lt() instead")
+    def sl(self: Self, column: str, range: tuple[FilterValue, FilterValue]) -> Self:
+        return self.filter(column, FilterOperator.RANGE_LT, _range_operand(range))
+
+    @deprecated("Use range_gt() instead")
+    def sr(self: Self, column: str, range: tuple[FilterValue, FilterValue]) -> Self:
+        return self.filter(column, FilterOperator.RANGE_GT, _range_operand(range))
+
+    @deprecated("Use range_gte() instead")
+    def nxl(self: Self, column: str, range: tuple[FilterValue, FilterValue]) -> Self:
+        return self.filter(column, FilterOperator.RANGE_GTE, _range_operand(range))
+
+    @deprecated("Use range_lte() instead")
+    def nxr(self: Self, column: str, range: tuple[FilterValue, FilterValue]) -> Self:
+        return self.filter(column, FilterOperator.RANGE_LTE, _range_operand(range))
+
+    @deprecated("Use range_adjacent() instead")
+    def adj(self: Self, column: str, range: tuple[FilterValue, FilterValue]) -> Self:
+        return self.filter(column, FilterOperator.RANGE_ADJACENT, _range_operand(range))
+
     def match(self: Self, query: dict[str, str | int]) -> Self:
         updated_query = self
 
@@ -1004,6 +1077,7 @@ class BaseFilterRequestBuilder:
 
 @dataclass(frozen=True, kw_only=True)
 class BaseSelectRequestBuilder(BaseFilterRequestBuilder):
+    @overload
     def order(
         self: Self,
         column: str,
@@ -1011,6 +1085,28 @@ class BaseSelectRequestBuilder(BaseFilterRequestBuilder):
         desc: bool = False,
         nulls_first: bool | None = None,
         referenced_table: str | None = None,
+    ) -> Self: ...
+    @overload
+    @deprecated(
+        "nullsfirst and foreign_table are renamed to nulls_first and referenced_table"
+    )
+    def order(
+        self: Self,
+        column: str,
+        *,
+        desc: bool = False,
+        nullsfirst: bool | None = None,
+        foreign_table: str | None = None,
+    ) -> Self: ...
+    def order(
+        self: Self,
+        column: str,
+        *,
+        desc: bool = False,
+        nulls_first: bool | None = None,
+        referenced_table: str | None = None,
+        nullsfirst: bool | None = None,
+        foreign_table: str | None = None,
     ) -> Self:
         """Sort the returned rows in some specific order.
 
@@ -1021,10 +1117,16 @@ class BaseSelectRequestBuilder(BaseFilterRequestBuilder):
                 Without it, the default of PostgreSQL applies.
             referenced_table: The embedded table whose rows are ordered,
                 instead of the table of the query
+            nullsfirst: Deprecated, use `nulls_first`
+            foreign_table: Deprecated, use `referenced_table`
 
         Returns:
             A copy of this query sorted by `column`.
         """
+        nulls_first = _renamed("nullsfirst", nullsfirst, "nulls_first", nulls_first)
+        referenced_table = _renamed(
+            "foreign_table", foreign_table, "referenced_table", referenced_table
+        )
         key = f"{referenced_table}.order" if referenced_table else "order"
         order = f"{column}.{'desc' if desc else 'asc'}"
         nulls = (
@@ -1044,40 +1146,100 @@ class BaseSelectRequestBuilder(BaseFilterRequestBuilder):
         """
         return replace(self, request=replace(self.request, strip_nulls=True))
 
-    def limit(self: Self, count: int, *, referenced_table: str | None = None) -> Self:
+    @overload
+    def limit(
+        self: Self, count: int, *, referenced_table: str | None = None
+    ) -> Self: ...
+    @overload
+    @deprecated("size and foreign_table are renamed to count and referenced_table")
+    def limit(self: Self, *, size: int, foreign_table: str | None = None) -> Self: ...
+    @overload
+    @deprecated("foreign_table is renamed to referenced_table")
+    def limit(self: Self, count: int, *, foreign_table: str) -> Self: ...
+    def limit(
+        self: Self,
+        count: int | None = None,
+        *,
+        referenced_table: str | None = None,
+        size: int | None = None,
+        foreign_table: str | None = None,
+    ) -> Self:
         """Limit the number of rows returned by a query.
 
         Args:
             count: The number of rows to be returned
             referenced_table: The embedded table whose rows are limited,
                 instead of the table of the query
+            size: Deprecated, use `count`
+            foreign_table: Deprecated, use `referenced_table`
 
         Returns:
             A copy of this query with the limit set.
+
+        Raises:
+            TypeError: If no number of rows is given.
         """
+        count = _renamed("size", size, "count", count)
+        if count is None:
+            raise TypeError("limit() is missing the number of rows, count")
+        referenced_table = _renamed(
+            "foreign_table", foreign_table, "referenced_table", referenced_table
+        )
         query = self.request.query.set(
             f"{referenced_table}.limit" if referenced_table else "limit", count
         )
         return replace(self, request=replace(self.request, query=query))
 
-    def offset(self: Self, count: int, *, referenced_table: str | None = None) -> Self:
+    @overload
+    def offset(
+        self: Self, count: int, *, referenced_table: str | None = None
+    ) -> Self: ...
+    @overload
+    @deprecated("size is renamed to count")
+    def offset(self: Self, *, size: int) -> Self: ...
+    def offset(
+        self: Self,
+        count: int | None = None,
+        *,
+        referenced_table: str | None = None,
+        size: int | None = None,
+    ) -> Self:
         """Skip the first rows of the result.
 
         Args:
             count: The number of rows to skip
             referenced_table: The embedded table whose rows are skipped,
                 instead of the table of the query
+            size: Deprecated, use `count`
 
         Returns:
             A copy of this query with the offset set.
+
+        Raises:
+            TypeError: If no number of rows is given.
         """
+        count = _renamed("size", size, "count", count)
+        if count is None:
+            raise TypeError("offset() is missing the number of rows, count")
         query = self.request.query.set(
             f"{referenced_table}.offset" if referenced_table else "offset", count
         )
         return replace(self, request=replace(self.request, query=query))
 
+    @overload
     def range(
         self: Self, start: int, end: int, *, referenced_table: str | None = None
+    ) -> Self: ...
+    @overload
+    @deprecated("foreign_table is renamed to referenced_table, a keyword argument")
+    def range(self: Self, start: int, end: int, foreign_table: str) -> Self: ...
+    def range(
+        self: Self,
+        start: int,
+        end: int,
+        foreign_table: str | None = None,
+        *,
+        referenced_table: str | None = None,
     ) -> Self:
         """Limit the result to the rows from `start` to `end`, both included
         and counted from zero.
@@ -1085,12 +1247,16 @@ class BaseSelectRequestBuilder(BaseFilterRequestBuilder):
         Args:
             start: The index of the first row
             end: The index of the last row
+            foreign_table: Deprecated, use `referenced_table`
             referenced_table: The embedded table whose rows are limited,
                 instead of the table of the query
 
         Returns:
             A copy of this query with the range set.
         """
+        referenced_table = _renamed(
+            "foreign_table", foreign_table, "referenced_table", referenced_table
+        )
         return self.offset(start, referenced_table=referenced_table).limit(
             end - start + 1, referenced_table=referenced_table
         )
