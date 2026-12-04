@@ -8,6 +8,7 @@ from supabase_utils.types import JSON
 
 from postgrest import (
     AsyncPostgrestClient,
+    CountedResponse,
     PostgrestAPIError,
     RPCResponse,
     SyncPostgrestClient,
@@ -182,6 +183,22 @@ class TestWrite:
 
         assert result is None
         assert transport.accept == OBJECT
+
+    def test_no_affected_row_counts_zero(self) -> None:
+        transport = Transport(status=406, body=NO_ROW)
+
+        result = (
+            sync_client(transport)
+            .from_("t")
+            .update({"a": 1})
+            .eq("id", 1)
+            .select()
+            .maybe_single()
+            .count()
+            .execute()
+        )
+
+        assert result == CountedResponse(None, 0)
 
     def test_an_empty_body_is_none(self) -> None:
         transport = Transport(status=204)
