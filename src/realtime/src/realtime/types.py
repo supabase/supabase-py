@@ -4,7 +4,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from enum import Enum
-from typing import TYPE_CHECKING, Annotated, Any, Literal, TypeVar
+from typing import TYPE_CHECKING, Annotated, Any, TypeVar
 
 from postgrest import PartialRow
 from pydantic import (
@@ -116,12 +116,6 @@ class RealtimeSubscribeStates(str, Enum):
     TIMED_OUT = "TIMED_OUT"
     CLOSED = "CLOSED"
     CHANNEL_ERROR = "CHANNEL_ERROR"
-
-
-class RealtimePresenceListenEvents(str, Enum):
-    SYNC = "SYNC"
-    JOIN = "JOIN"
-    LEAVE = "LEAVE"
 
 
 class RealtimeAcknowledgementStatus(str, Enum):
@@ -307,17 +301,6 @@ class Presence(BaseModel):
     presence_ref: str
 
 
-class PresenceEvents:
-    def __init__(self, state: str, diff: str) -> None:
-        self.state = state
-        self.diff = diff
-
-
-class PresenceOptions:
-    def __init__(self, events: PresenceEvents) -> None:
-        self.events = events
-
-
 class ReplayOption(BaseModel):
     since: int
     limit: int | None
@@ -372,22 +355,3 @@ RawPresenceState = dict[str, RawPresenceStateEntry]
 class RawPresenceDiff(BaseModel):
     joins: RawPresenceState
     leaves: RawPresenceState
-
-
-class PresenceDiff(BaseModel):
-    joins: RealtimePresenceState
-    leaves: RealtimePresenceState
-
-
-class RealtimePresenceJoinPayload(BaseModel):
-    event: Literal[RealtimePresenceListenEvents.JOIN]
-    key: str
-    current_presences: list[Presence]
-    new_presences: list[Presence]
-
-
-class RealtimePresenceLeavePayload(BaseModel):
-    event: Literal[RealtimePresenceListenEvents.LEAVE]
-    key: str
-    current_presences: list[Presence]
-    left_presences: list[Presence]
