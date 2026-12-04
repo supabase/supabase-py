@@ -685,6 +685,11 @@ class SupabaseClient[
         )
         return builder
 
+    def _uses_stored_session(self, headers: Mapping[str, str] | None) -> bool:
+        return not self._uses_secret_key and (
+            headers is None or _find_authorization(headers) is None
+        )
+
     def _timeout_for(self, service_options: _ServiceClientOptions) -> float | None:
         if service_options.request_timeout is not None:
             return service_options.request_timeout
@@ -859,19 +864,21 @@ class AsyncClient(SupabaseClient[AsyncHttpIO, AsyncSupportedStorage]):
             realtime=realtime,
             allow_insecure_http=allow_insecure_http,
         )
-        auth_header = _find_authorization(headers) if headers else None
-
-        if auth_header is None and not client._uses_secret_key:
-            try:
-                session = await client.auth.get_session()
-            except AuthRetryableError:
-                raise
-            except AuthApiError:
-                session = None
-            if session:
-                client._set_access_token(session.access_token)
-
+        await client._restore_session(headers)
         return client
+
+    async def _restore_session(self, headers: Mapping[str, str] | None) -> None:
+        if not self._uses_stored_session(headers):
+            return
+        try:
+            session = await self.auth.get_session()
+        except AuthRetryableError:
+            raise
+        except AuthApiError:
+            session = None
+        if session:
+            self.auth._session_manager.schedule_refresh(session)
+            self._set_access_token(session.access_token)
 
     async def aclose(self) -> None:
         """Stop the auth auto-refresh and close the connections the client opened.
@@ -1116,19 +1123,21 @@ class Client(SupabaseClient[SyncHttpIO, SyncSupportedStorage]):
             functions=functions,
             allow_insecure_http=allow_insecure_http,
         )
-        auth_header = _find_authorization(headers) if headers else None
-
-        if auth_header is None and not client._uses_secret_key:
-            try:
-                session = client.auth.get_session()
-            except AuthRetryableError:
-                raise
-            except AuthApiError:
-                session = None
-            if session:
-                client._set_access_token(session.access_token)
-
+        client._restore_session(headers)
         return client
+
+    def _restore_session(self, headers: Mapping[str, str] | None) -> None:
+        if not self._uses_stored_session(headers):
+            return
+        try:
+            session = self.auth.get_session()
+        except AuthRetryableError:
+            raise
+        except AuthApiError:
+            session = None
+        if session:
+            self.auth._session_manager.schedule_refresh(session)
+            self._set_access_token(session.access_token)
 
     def close(self) -> None:
         """Stop the auth auto-refresh and close the HTTP session the client created.

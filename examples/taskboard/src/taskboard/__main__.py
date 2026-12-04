@@ -78,8 +78,12 @@ def print_board(columns: Mapping[TaskStatus, Sequence[object]]) -> None:
 
 async def demo(settings: Settings, *, keep: bool) -> None:
     async with (
-        create_async_client(settings.supabase_url, settings.publishable_key) as alice,
-        create_async_client(settings.supabase_url, settings.publishable_key) as bob,
+        await create_async_client(
+            settings.supabase_url, settings.publishable_key
+        ) as alice,
+        await create_async_client(
+            settings.supabase_url, settings.publishable_key
+        ) as bob,
     ):
         alice_board = Board(alice, await sign_in(alice, "alice"))
         bob_board = Board(bob, await sign_in(bob, "bob"))

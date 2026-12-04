@@ -17,7 +17,7 @@ def test_create_client_follows_redirects() -> None:
 
 
 async def test_create_async_client_follows_redirects() -> None:
-    async with create_async_client(URL, KEY) as client:
+    async with await create_async_client(URL, KEY) as client:
         assert isinstance(client.http_session, AsyncHttpxSession)
         assert client.http_session.client.follow_redirects
 
@@ -29,7 +29,7 @@ def test_create_client_times_out_after_60_seconds() -> None:
 
 
 async def test_create_async_client_times_out_after_60_seconds() -> None:
-    async with create_async_client(URL, KEY) as client:
+    async with await create_async_client(URL, KEY) as client:
         assert isinstance(client.http_session, AsyncHttpxSession)
         assert client.http_session.client.timeout == httpx.Timeout(60)
 
@@ -37,7 +37,7 @@ async def test_create_async_client_times_out_after_60_seconds() -> None:
 def test_create_client_keeps_the_timeout_of_a_passed_in_client() -> None:
     with (
         SyncHttpxClient(timeout=3) as http_client,
-        create_client(URL, KEY, http_client=http_client) as client,
+        create_client(URL, KEY, http_session=http_client) as client,
     ):
         assert isinstance(client.http_session, HttpxSession)
         assert client.http_session.client.timeout == httpx.Timeout(3)
@@ -46,7 +46,7 @@ def test_create_client_keeps_the_timeout_of_a_passed_in_client() -> None:
 async def test_create_async_client_keeps_the_timeout_of_a_passed_in_client() -> None:
     async with (
         AsyncHttpxClient(timeout=3) as http_client,
-        create_async_client(URL, KEY, http_client=http_client) as client,
+        await create_async_client(URL, KEY, http_session=http_client) as client,
     ):
         assert isinstance(client.http_session, AsyncHttpxSession)
         assert client.http_session.client.timeout == httpx.Timeout(3)

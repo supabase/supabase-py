@@ -10,7 +10,7 @@ KEY = "publishable-key"
 
 
 async def test_create_async_client_times_out_after_60_seconds() -> None:
-    async with create_async_client(URL, KEY) as client:
+    async with await create_async_client(URL, KEY) as client:
         assert isinstance(client.http_session, AsyncAiohttpSession)
         assert client.http_session.client.timeout == ClientTimeout(
             total=None, connect=60, sock_connect=60, sock_read=60
@@ -21,7 +21,7 @@ async def test_create_async_client_keeps_the_timeout_of_a_passed_in_session() ->
     timeout = ClientTimeout(total=3)
     async with (
         ClientSession(timeout=timeout) as http_client,
-        create_async_client(URL, KEY, http_client=http_client) as client,
+        await create_async_client(URL, KEY, http_session=http_client) as client,
     ):
         assert isinstance(client.http_session, AsyncAiohttpSession)
         assert client.http_session.client.timeout is timeout
@@ -36,7 +36,7 @@ async def test_request_timeout_overrides_the_default_timeout(
         timeouts.append(kwargs["timeout"])
         raise RuntimeError("sent")
 
-    async with create_async_client(
+    async with await create_async_client(
         URL, KEY, functions=FunctionsClientOptions(request_timeout=10)
     ) as client:
         assert isinstance(client.http_session, AsyncAiohttpSession)

@@ -1,4 +1,5 @@
 import re
+from collections.abc import Awaitable, Callable
 from unittest.mock import patch
 
 import pytest
@@ -12,6 +13,8 @@ import supabase.httpx
 from supabase import AsyncClient, Client, SupabaseException
 
 KEY = "sb_publishable_abc123"
+
+type AsyncFactory = Callable[..., Awaitable[AsyncClient]]
 
 LOOPBACK_URLS = [
     "http://localhost:54321",
@@ -108,23 +111,36 @@ async def test_async_client_passes_allow_insecure_http_on_to_realtime() -> None:
     assert client.with_token("token").realtime.url == client.realtime.url
 
 
-def test_factories_reject_http_on_another_host_before_creating_a_session() -> None:
-    factories = [
-        supabase.httpx.create_client,
-        supabase.httpx.create_async_client,
-        supabase.aiohttp.create_async_client,
-    ]
-    for factory in factories:
-        with (
-            patch("supabase.aiohttp.ClientSession") as aiohttp_session,
-            patch("supabase.httpx.SyncHttpxClient") as sync_httpx_client,
-            patch("supabase.httpx.AsyncHttpxClient") as async_httpx_client,
-            pytest.raises(SupabaseException, match="allow_insecure_http"),
-        ):
-            factory("http://192.168.1.20:8000", KEY)
-        aiohttp_session.assert_not_called()
-        sync_httpx_client.assert_not_called()
-        async_httpx_client.assert_not_called()
+def test_sync_factory_rejects_http_on_another_host_before_creating_a_session() -> None:
+    with (
+        patch("supabase.aiohttp.ClientSession") as aiohttp_session,
+        patch("supabase.httpx.SyncHttpxClient") as sync_httpx_client,
+        patch("supabase.httpx.AsyncHttpxClient") as async_httpx_client,
+        pytest.raises(SupabaseException, match="allow_insecure_http"),
+    ):
+        supabase.httpx.create_client("http://192.168.1.20:8000", KEY)
+    aiohttp_session.assert_not_called()
+    sync_httpx_client.assert_not_called()
+    async_httpx_client.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    "factory",
+    [supabase.httpx.create_async_client, supabase.aiohttp.create_async_client],
+)
+async def test_async_factories_reject_http_on_another_host_before_creating_a_session(
+    factory: AsyncFactory,
+) -> None:
+    with (
+        patch("supabase.aiohttp.ClientSession") as aiohttp_session,
+        patch("supabase.httpx.SyncHttpxClient") as sync_httpx_client,
+        patch("supabase.httpx.AsyncHttpxClient") as async_httpx_client,
+        pytest.raises(SupabaseException, match="allow_insecure_http"),
+    ):
+        await factory("http://192.168.1.20:8000", KEY)
+    aiohttp_session.assert_not_called()
+    sync_httpx_client.assert_not_called()
+    async_httpx_client.assert_not_called()
 
 
 def test_sync_factory_passes_allow_insecure_http_on() -> None:
@@ -139,7 +155,7 @@ async def test_async_factories_pass_allow_insecure_http_on() -> None:
         supabase.httpx.create_async_client,
         supabase.aiohttp.create_async_client,
     ]:
-        async with factory(
+        async with await factory(
             "http://192.168.1.20:8000", KEY, allow_insecure_http=True
         ) as client:
             assert client.realtime.url == URL("ws://192.168.1.20:8000/realtime/v1")
