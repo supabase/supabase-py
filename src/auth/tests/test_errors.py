@@ -95,9 +95,19 @@ def test_unknown_error_keeps_the_body_on_the_response() -> None:
         code="unexpected_failure",
         response=response,
     )
-    assert isinstance(error, SupabaseAPIError)
+    assert isinstance(error, AuthApiError)
     assert error.response is not None
     assert error.response.content == b"<html>"
+
+
+def test_implicit_grant_redirect_error_carries_the_code() -> None:
+    error = AuthImplicitGrantRedirectError(
+        "Email link is invalid or has expired",
+        error="access_denied",
+        code="otp_expired",
+    )
+    assert error.code == "otp_expired"
+    assert error.error == "access_denied"
 
 
 def test_errors_can_be_pickled() -> None:

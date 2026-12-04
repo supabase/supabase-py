@@ -4,5 +4,4 @@ __all__ = ["SupabaseException"]
 
 
 class SupabaseException(SupabaseError):
-    """Raised when the client is created with a missing or invalid URL or key, or
-    when `auth` is used on a client returned by `with_token()`."""
+    """Raised when `auth` is used on a client returned by `with_token()`."""

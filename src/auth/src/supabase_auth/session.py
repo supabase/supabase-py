@@ -66,7 +66,9 @@ def _is_terminal_refresh_error(error: BaseException) -> bool:
     `AuthRetryableError`) and a response that could not be parsed say nothing
     about the token, so the session is kept and refreshed again later.
     """
-    return isinstance(error, AuthApiError) and not isinstance(error, AuthRetryableError)
+    return isinstance(error, AuthApiError) and not isinstance(
+        error, (AuthRetryableError, AuthUnknownError)
+    )
 
 
 def _consume_exception(task: asyncio.Task[Any]) -> None:

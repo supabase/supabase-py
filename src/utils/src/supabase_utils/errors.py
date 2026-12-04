@@ -16,11 +16,12 @@ class SupabaseError(Exception):
     """Base class of every exception the supabase packages raise.
 
     A plain `SupabaseError` is a failure a client raised on its own, without
-    or before a request, such as a missing session or an invalid URL. A
-    failure a service answered with is a `SupabaseAPIError`, and a request
-    that failed before a response could be read is a `SupabaseTransportError`,
-    both in
-    `supabase_utils.http.errors`.
+    or before a request, such as a missing session. A failure a service
+    answered with is a `SupabaseAPIError`, and a request that failed before a
+    response could be read is a `SupabaseTransportError`, both in
+    `supabase_utils.http.errors`. An invalid argument, such as a malformed
+    URL, raises the built-in `ValueError`, or `TypeError` for an argument of
+    the wrong type, as in the standard library.
 
     The roots of the packages all inherit from it: `AuthError`,
     `postgrest.APIError`, `StorageException`, `FunctionsError`,

@@ -9,7 +9,7 @@ from yarl import URL
 
 import supabase.aiohttp
 import supabase.httpx
-from supabase import AsyncClient, Client, SupabaseException
+from supabase import AsyncClient, Client
 
 KEY = "sb_publishable_abc123"
 
@@ -72,25 +72,25 @@ async def test_async_client_accepts_http_on_a_loopback_host(url: str) -> None:
 
 @pytest.mark.parametrize("url", INSECURE_URLS)
 def test_sync_client_rejects_http_on_another_host(url: str) -> None:
-    with pytest.raises(SupabaseException, match="must use https, since http"):
+    with pytest.raises(ValueError, match="must use https, since http"):
         sync_client(url)
 
 
 @pytest.mark.parametrize("url", INSECURE_URLS)
 async def test_async_client_rejects_http_on_another_host(url: str) -> None:
-    with pytest.raises(SupabaseException, match="must use https, since http"):
+    with pytest.raises(ValueError, match="must use https, since http"):
         async_client(url)
 
 
 @pytest.mark.parametrize("url", ["", "abc.supabase.co", "https://", "https:///rest"])
 def test_rejects_a_url_without_a_host(url: str) -> None:
-    with pytest.raises(SupabaseException):
+    with pytest.raises(ValueError, match="supabase_url"):
         sync_client(url)
 
 
 @pytest.mark.parametrize("url", ["ws://localhost:54321", "ftp://abc.supabase.co"])
 def test_rejects_another_scheme(url: str) -> None:
-    with pytest.raises(SupabaseException, match=re.escape("must use https or http")):
+    with pytest.raises(ValueError, match=re.escape("must use https or http")):
         sync_client(url, allow_insecure_http=True)
 
 
@@ -119,7 +119,7 @@ def test_factories_reject_http_on_another_host_before_creating_a_session() -> No
             patch("supabase.aiohttp.ClientSession") as aiohttp_session,
             patch("supabase.httpx.SyncHttpxClient") as sync_httpx_client,
             patch("supabase.httpx.AsyncHttpxClient") as async_httpx_client,
-            pytest.raises(SupabaseException, match="allow_insecure_http"),
+            pytest.raises(ValueError, match="allow_insecure_http"),
         ):
             factory("http://192.168.1.20:8000", KEY)
         aiohttp_session.assert_not_called()

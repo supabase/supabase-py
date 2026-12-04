@@ -666,7 +666,7 @@ class RealtimeClient:
                 return
             try:
                 await self._send_token(token)
-            except (websockets.ConnectionClosed, OSError):
+            except NotConnectedError:
                 raise
             except Exception as exception:
                 logger.warning(
@@ -755,8 +755,8 @@ class RealtimeClient:
         stored and sent in the join message when they subscribe again.
 
         Raises:
-            websockets.ConnectionClosed: If the connection closes while the
-                token is sent to a joined channel. The token is not stored, so
+            NotConnectedError: If the connection closes while the token is
+                sent to a joined channel. The token is not stored, so
                 calling this method again with the same token sends it again.
         """
         if token is None and self.get_access_token is None:
@@ -794,7 +794,9 @@ class RealtimeClient:
         for channel in list(self.channels.values()):
             if channel.joined:
                 await channel._send_event_no_wait(
-                    ChannelEvents.ACCESS_TOKEN, {"access_token": token}
+                    "RealtimeClient.set_auth",
+                    ChannelEvents.ACCESS_TOKEN,
+                    {"access_token": token},
                 )
         self.last_token = token
 
@@ -807,7 +809,9 @@ class RealtimeClient:
                 return
             try:
                 await channel._send_event_no_wait(
-                    ChannelEvents.ACCESS_TOKEN, {"access_token": token}
+                    "RealtimeClient.set_auth",
+                    ChannelEvents.ACCESS_TOKEN,
+                    {"access_token": token},
                 )
             except Exception as exception:
                 logger.warning(

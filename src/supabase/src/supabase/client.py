@@ -99,7 +99,7 @@ def _parse_supabase_url(supabase_url: str, *, allow_insecure_http: bool) -> URL:
             example="https://your-project.supabase.co",
         )
     except ValueError as error:
-        raise SupabaseException(f"Invalid URL: {error}") from error
+        raise ValueError(f"Invalid URL: {error}") from error
     return url if url.path.endswith("/") else url.with_path(url.path + "/")
 
 

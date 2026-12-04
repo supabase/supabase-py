@@ -420,7 +420,9 @@ def _raise_for_redirect_error(parameters: dict[str, str]) -> None:
     description = parameters.get("error_description")
     message = description or error or code
     if message:
-        raise AuthImplicitGrantRedirectError(message, error=error, code=code)
+        raise AuthImplicitGrantRedirectError(
+            message, error=error, code=_parse_error_code(code)
+        )
 
 
 _JWKS_REFETCH_MIN_WAIT = 1.0
