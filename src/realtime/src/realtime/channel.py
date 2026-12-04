@@ -1151,10 +1151,10 @@ class RealtimeChannel(Generic[Change]):
             if deadline.expired():
                 raise RealtimeTimeoutError("broadcast", self.topic, seconds) from None
             raise
-        if response.status != 202:
+        if response.status_code != 202:
             raise RealtimeAPIError(
                 _error_message(response),
-                status_code=response.status,
+                status_code=response.status_code,
                 response=response,
             )
 
@@ -1258,4 +1258,4 @@ def _error_message(response: Response) -> str:
         for key in ("error", "message"):
             if isinstance(message := body.get(key), str) and message:
                 return message
-    return f"the server answered the broadcast with status {response.status}"
+    return f"the server answered the broadcast with status {response.status_code}"

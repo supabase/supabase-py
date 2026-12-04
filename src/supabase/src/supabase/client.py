@@ -223,8 +223,8 @@ class SupabaseClient[
 
         The returned client shares the HTTP session, the headers and the
         options of this client, and does no I/O, so creating one per request
-        is cheap. Leaving it or its services with `with` or `async with` does
-        not close the shared HTTP session.
+        is cheap. Closing it or its services, or leaving them with `with` or
+        `async with`, does not close the shared HTTP session.
 
         `access_token` is sent as the `Authorization` header and is never
         refreshed or replaced. The returned client has no auth client, so

@@ -662,7 +662,7 @@ def prefer_header_without_count() -> str:
 @pytest.fixture
 def request_response_without_prefer_header() -> Response:
     return Response(
-        status=200,
+        status_code=200,
         request=Request(
             method="GET",
             url=URL("http://example.com"),
@@ -680,7 +680,7 @@ def request_response_with_prefer_header_without_count(
     prefer_header_without_count: str,
 ) -> Response:
     return Response(
-        status=200,
+        status_code=200,
         headers=Headers.empty(),
         content=b"",
         request=Request(
@@ -698,7 +698,7 @@ def request_response_with_prefer_header_with_count_and_content_range(
     prefer_header_with_count: str, content_range_header_with_count: str
 ) -> Response:
     return Response(
-        status=200,
+        status_code=200,
         headers=Headers.from_mapping(
             {"content-range": content_range_header_with_count}
         ),
@@ -720,7 +720,7 @@ def request_response_with_data(
     api_response: list[dict[str, JSON]],
 ) -> Response:
     return Response(
-        status=200,
+        status_code=200,
         headers=Headers.from_mapping(
             {"content-range": content_range_header_with_count}
         ),
@@ -742,7 +742,7 @@ def request_response_with_single_data(
     single_api_response: dict[str, JSON],
 ) -> Response:
     return Response(
-        status=200,
+        status_code=200,
         headers=Headers.from_mapping(
             {"content-range": content_range_header_with_count}
         ),
@@ -760,7 +760,7 @@ def request_response_with_single_data(
 @pytest.fixture
 def request_response_with_csv_data(csv_api_response: str) -> Response:
     return Response(
-        status=200,
+        status_code=200,
         content=csv_api_response.encode("utf-8"),
         headers=Headers.empty(),
         request=Request(

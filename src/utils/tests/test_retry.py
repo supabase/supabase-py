@@ -39,7 +39,7 @@ def make_response(status: int, headers: dict[str, str] | None = None) -> Respons
     return Response(
         headers=Headers.from_mapping(headers or {}),
         content=b"",
-        status=status,
+        status_code=status,
         request=make_request(),
     )
 

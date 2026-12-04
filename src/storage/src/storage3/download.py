@@ -49,8 +49,8 @@ def _download_total(headers: Headers) -> int | None:
 
 
 class _DownloadHead:
-    def __init__(self, status: int, headers: Headers) -> None:
-        self.status = status
+    def __init__(self, status_code: int, headers: Headers) -> None:
+        self.status_code = status_code
         """The HTTP status: 200, or 206 for a byte range."""
         self.headers = headers
         """The response headers."""
@@ -187,7 +187,7 @@ class StorageDownload(_DownloadHead):
     def __init__(
         self, response: StreamedResponse, on_progress: ProgressCallback | None = None
     ) -> None:
-        super().__init__(response.status, response.headers)
+        super().__init__(response.status_code, response.headers)
         self._body = response.body
         if on_progress is not None:
             self._body = _downloaded(self._body, on_progress, self._total)
@@ -225,7 +225,7 @@ class StorageDownload(_DownloadHead):
         range sends, replaces `path` as it does without `resume`.
         """
         destination = _destination(path)
-        if resume and self.status == 206:
+        if resume and self.status_code == 206:
             with _open_to_resume(destination, _range_start(self.headers)) as file:
                 for chunk in self:
                     file.write(chunk)
@@ -256,7 +256,7 @@ class AsyncStorageDownload(_DownloadHead):
         response: AsyncStreamedResponse,
         on_progress: ProgressCallback | None = None,
     ) -> None:
-        super().__init__(response.status, response.headers)
+        super().__init__(response.status_code, response.headers)
         self._body = response.body
         if on_progress is not None:
             self._body = _async_downloaded(self._body, on_progress, self._total)
@@ -299,7 +299,7 @@ class AsyncStorageDownload(_DownloadHead):
         `resume`.
         """
         destination = _destination(path)
-        if resume and self.status == 206:
+        if resume and self.status_code == 206:
             file = await asyncio.to_thread(
                 _open_to_resume, destination, _range_start(self.headers)
             )
@@ -391,7 +391,7 @@ def _sync_read(
 
     def observe(response: StreamedResponse) -> Iterator[bytes]:
         if byte_range is not None:
-            _check_range(response.status, response.headers, byte_range)
+            _check_range(response.status_code, response.headers, byte_range)
         if on_progress is None:
             return response.body
         return _downloaded(
@@ -418,7 +418,7 @@ async def _async_read(
 
     def observe(response: AsyncStreamedResponse) -> AsyncIterator[bytes]:
         if byte_range is not None:
-            _check_range(response.status, response.headers, byte_range)
+            _check_range(response.status_code, response.headers, byte_range)
         if on_progress is None:
             return response.body
         return _async_downloaded(

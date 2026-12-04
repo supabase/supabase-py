@@ -205,7 +205,7 @@ class RequestsSession:
         except requests.RequestException as error:
             raise transport_error(request, error) from error
         return Response(
-            status=response.status_code,
+            status_code=response.status_code,
             content=content,
             headers=Headers.from_mapping(response.headers),
             request=request,
@@ -226,7 +226,7 @@ class RequestsSession:
 
         with response:
             yield StreamedResponse(
-                status=response.status_code,
+                status_code=response.status_code,
                 headers=Headers.from_mapping(response.headers),
                 request=request,
                 body=body(),

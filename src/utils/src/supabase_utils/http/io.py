@@ -56,12 +56,12 @@ def _log_response(request: Request, started: float, response: Response) -> None:
         "%s %s %d in %.3f seconds",
         request.method,
         request.url.raw_path,
-        response.status,
+        response.status_code,
         duration,
         extra={
             "http_method": request.method,
             "http_path": request.url.raw_path,
-            "http_status": response.status,
+            "http_status": response.status_code,
             "duration": duration,
         },
     )
@@ -93,7 +93,7 @@ def _read_response(
     return Response(
         headers=streamed.headers,
         content=content,
-        status=streamed.status,
+        status_code=streamed.status_code,
         request=streamed.request,
     )
 

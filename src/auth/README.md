@@ -38,7 +38,8 @@ self-host, upgrade Supabase Auth when you upgrade this SDK.
 ## Usage
 
 The client takes the URL of the auth service and an HTTP session. Leaving its
-context manager closes the session and stops the automatic token refresh.
+context manager, or calling `close()`, closes the session and stops the
+automatic token refresh.
 
 ```python
 from httpx import Client

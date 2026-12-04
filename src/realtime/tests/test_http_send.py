@@ -46,7 +46,7 @@ class FakeSession:
         return Response(
             headers=Headers.empty(),
             content=self.content,
-            status=self.status,
+            status_code=self.status,
             request=request,
         )
 
@@ -59,7 +59,7 @@ class FakeSession:
 
         yield AsyncStreamedResponse(
             headers=response.headers,
-            status=response.status,
+            status_code=response.status_code,
             request=request,
             body=body(),
         )

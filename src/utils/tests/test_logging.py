@@ -28,7 +28,7 @@ def create_item() -> HttpMethod[int]:
         query=URLQuery.from_mapping({"token": "secret-query"}),
         retry=True,
     )
-    return response.status
+    return response.status_code
 
 
 def http_logs(caplog: pytest.LogCaptureFixture) -> list[str]:
@@ -91,7 +91,7 @@ async def test_async_requests_are_logged_without_secrets(
 
 def get_item(key: str) -> HttpMethod[int]:
     response = yield EmptyRequest(path=["items", key], method="GET")
-    return response.status
+    return response.status_code
 
 
 def test_paths_are_logged_percent_encoded(caplog: pytest.LogCaptureFixture) -> None:

@@ -211,7 +211,7 @@ class RetryPolicy:
         """
         if isinstance(outcome, SupabaseTransportError):
             return self.wait(retries, elapsed) if self.retry_network_errors else None
-        if outcome.status not in self.retryable_statuses:
+        if outcome.status_code not in self.retryable_statuses:
             return None
         requested = _retry_after(outcome.headers)
         if requested is None:
@@ -352,11 +352,11 @@ class _FixedRetry(ABC):
             return None
         if isinstance(outcome, SupabaseTransportError):
             return self.backoff(retries + 1)
-        if outcome.status not in self._STATUSES:
+        if outcome.status_code not in self._STATUSES:
             return None
         requested = _retry_after(outcome.headers)
         if requested is None:
-            if outcome.status in self._STATUSES_NEEDING_RETRY_AFTER:
+            if outcome.status_code in self._STATUSES_NEEDING_RETRY_AFTER:
                 return None
             return self.backoff(retries + 1)
         return requested if requested <= self._MAX_DELAY else None

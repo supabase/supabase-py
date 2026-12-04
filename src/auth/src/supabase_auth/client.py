@@ -724,6 +724,12 @@ class AsyncSupabaseAuthClient(
             _session_manager=self._session_manager,
         )
 
+    async def aclose(self) -> None:
+        """Stop the auto refresh, cancel the refresh in flight and close the
+        HTTP session the client was created with."""
+        self._session_manager.close()
+        await self.executor.session.__aexit__(None, None, None)
+
     async def __aenter__(self) -> Self:
         await self.executor.session.__aenter__()
         await self._session_manager.__aenter__()
@@ -735,8 +741,7 @@ class AsyncSupabaseAuthClient(
         exc: BaseException | None,
         tb: TracebackType | None,
     ) -> None:
-        await self.executor.session.__aexit__(exc_type, exc, tb)
-        await self._session_manager.__aexit__(exc_type, exc, tb)
+        await self.aclose()
 
     def stop_auto_refresh(self) -> None:
         """Stops refreshing the session in the background.
@@ -1435,6 +1440,12 @@ class SyncSupabaseAuthClient(SupabaseAuthHttpClient[SyncHttpIO, _SyncSessionMana
             _session_manager=self._session_manager,
         )
 
+    def close(self) -> None:
+        """Stop the auto refresh and close the HTTP session the client was
+        created with."""
+        self._session_manager.stop_auto_refresh()
+        self.executor.session.__exit__(None, None, None)
+
     def __enter__(self) -> Self:
         self.executor.session.__enter__()
         self._session_manager.__enter__()
@@ -1446,8 +1457,7 @@ class SyncSupabaseAuthClient(SupabaseAuthHttpClient[SyncHttpIO, _SyncSessionMana
         exc: BaseException | None,
         tb: TracebackType | None,
     ) -> None:
-        self.executor.session.__exit__(exc_type, exc, tb)
-        self._session_manager.__exit__(exc_type, exc, tb)
+        self.close()
 
     def stop_auto_refresh(self) -> None:
         """Stops refreshing the session in the background.

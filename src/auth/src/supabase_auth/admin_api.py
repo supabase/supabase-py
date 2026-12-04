@@ -720,6 +720,10 @@ class SyncSupabaseAuthAdmin(SupabaseAuthAdmin[SyncHttpIO]):
                 next_page if result.users and next_page and next_page > page else None
             )
 
+    def close(self) -> None:
+        """Close the HTTP session the client was created with."""
+        self.executor.session.__exit__(None, None, None)
+
     def __enter__(self) -> Self:
         self.executor.session.__enter__()
         return self
@@ -730,7 +734,7 @@ class SyncSupabaseAuthAdmin(SupabaseAuthAdmin[SyncHttpIO]):
         exc: BaseException | None,
         tb: TracebackType | None,
     ) -> None:
-        self.executor.session.__exit__(exc_type, exc, tb)
+        self.close()
 
 
 class AsyncSupabaseAuthAdmin(SupabaseAuthAdmin[AsyncHttpIO]):
@@ -772,6 +776,10 @@ class AsyncSupabaseAuthAdmin(SupabaseAuthAdmin[AsyncHttpIO]):
                 next_page if result.users and next_page and next_page > page else None
             )
 
+    async def aclose(self) -> None:
+        """Close the HTTP session the client was created with."""
+        await self.executor.session.__aexit__(None, None, None)
+
     async def __aenter__(self) -> Self:
         await self.executor.session.__aenter__()
         return self
@@ -782,4 +790,4 @@ class AsyncSupabaseAuthAdmin(SupabaseAuthAdmin[AsyncHttpIO]):
         exc: BaseException | None,
         tb: TracebackType | None,
     ) -> None:
-        await self.executor.session.__aexit__(exc_type, exc, tb)
+        await self.aclose()

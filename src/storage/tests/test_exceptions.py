@@ -19,7 +19,7 @@ def _response(content: bytes, status: int = 502) -> Response:
     return Response(
         headers=Headers.empty(),
         content=content,
-        status=status,
+        status_code=status,
         request=Request(
             url=URL("https://example.com"),
             method="GET",

@@ -77,37 +77,32 @@ class PostgrestClient[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
             .override("Content-Profile", schema)
         )
 
-    def set_auth(
-        self,
-        token: str,
-    ) -> Self:
-        """Authenticate the client with a bearer token.
+    def set_auth(self, token: str) -> None:
+        """Authenticate the client with a bearer token, in place.
 
         Use `set_auth_with_password` for basic authentication.
 
         Args:
             token: The token sent in the `Authorization` header of the requests
                 built after this call.
-
-        Returns:
-            This client.
         """
         self.default_headers = self.default_headers.override(
             "Authorization", f"Bearer {token}"
         )
-        return self
 
-    def set_auth_with_password(
-        self,
-        username: str,
-        password: str,
-    ) -> Self:
+    def set_auth_with_password(self, username: str, password: str) -> None:
+        """Authenticate the client with basic authentication, in place.
+
+        Args:
+            username: The user name sent in the `Authorization` header of the
+                requests built after this call.
+            password: The password sent with `username`.
+        """
         userpass = f"{username}:{password}"
         token = b64encode(userpass.encode("utf8")).decode()
         self.default_headers = self.default_headers.override(
             "Authorization", f"Basic {token}"
         )
-        return self
 
     def from_(self, table: str) -> RequestBuilder[HttpIO]:
         """Perform a table operation.
@@ -613,6 +608,10 @@ class AsyncPostgrestClient(PostgrestClient[AsyncHttpIO]):
             retry=self._retry,
         )
 
+    async def aclose(self) -> None:
+        """Close the HTTP session the client was created with."""
+        await self.executor.session.__aexit__(None, None, None)
+
     async def __aenter__(self) -> Self:
         await self.executor.session.__aenter__()
         return self
@@ -623,7 +622,7 @@ class AsyncPostgrestClient(PostgrestClient[AsyncHttpIO]):
         exc: BaseException | None,
         tb: TracebackType | None,
     ) -> None:
-        await self.executor.session.__aexit__(exc_type, exc, tb)
+        await self.aclose()
 
 
 class SyncPostgrestClient(PostgrestClient[SyncHttpIO]):
@@ -665,6 +664,10 @@ class SyncPostgrestClient(PostgrestClient[SyncHttpIO]):
             schema=schema,
         )
 
+    def close(self) -> None:
+        """Close the HTTP session the client was created with."""
+        self.executor.session.__exit__(None, None, None)
+
     def __enter__(self) -> Self:
         self.executor.session.__enter__()
         return self
@@ -675,7 +678,7 @@ class SyncPostgrestClient(PostgrestClient[SyncHttpIO]):
         exc: BaseException | None,
         tb: TracebackType | None,
     ) -> None:
-        self.executor.session.__exit__(exc_type, exc, tb)
+        self.close()
 
     def schema(self, schema: str) -> SyncPostgrestClient:
         """Switch to another schema."""

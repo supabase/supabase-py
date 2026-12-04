@@ -6,7 +6,8 @@ from contextlib import (
     asynccontextmanager,
     contextmanager,
 )
-from typing import Any, Literal, cast, overload
+from types import TracebackType
+from typing import Any, Literal, Self, cast, overload
 from urllib.parse import parse_qsl
 
 from pydantic import BaseModel, TypeAdapter
@@ -58,12 +59,12 @@ class FunctionsClient[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
         self.base_url = url
 
     def set_auth(self, token: str) -> None:
-        """Updates the authorization header
+        """Authenticate the client with a bearer token, in place.
 
         Args:
-            token: the new jwt token sent in the authorization header
+            token: The token sent in the `Authorization` header of the
+                invocations made after this call.
         """
-
         self.default_headers = self.default_headers.override(
             "Authorization", f"Bearer {token}"
         )
@@ -344,6 +345,22 @@ class AsyncFunctionsClient(FunctionsClient[AsyncHttpIO]):
             headers=headers,
         )
 
+    async def aclose(self) -> None:
+        """Close the HTTP session the client was created with."""
+        await self.executor.session.__aexit__(None, None, None)
+
+    async def __aenter__(self) -> Self:
+        await self.executor.session.__aenter__()
+        return self
+
+    async def __aexit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc: BaseException | None,
+        tb: TracebackType | None,
+    ) -> None:
+        await self.aclose()
+
 
 class SyncFunctionsClient(FunctionsClient[SyncHttpIO]):
     def __init__(
@@ -376,6 +393,22 @@ class SyncFunctionsClient(FunctionsClient[SyncHttpIO]):
             ),
             headers=headers,
         )
+
+    def close(self) -> None:
+        """Close the HTTP session the client was created with."""
+        self.executor.session.__exit__(None, None, None)
+
+    def __enter__(self) -> Self:
+        self.executor.session.__enter__()
+        return self
+
+    def __exit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc: BaseException | None,
+        tb: TracebackType | None,
+    ) -> None:
+        self.close()
 
 
 @overload

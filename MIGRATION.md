@@ -507,6 +507,21 @@ header, so a function returning an array, such as `int[]`, resolves to the whole
 array instead of raising, and a function returning a scalar or a single row
 resolves to it.
 
+## PostgREST `set_auth` returns `None`
+
+`set_auth()` and `set_auth_with_password()` change the client in place and
+return `None` instead of the client, as `set_auth()` of the functions client
+does. Call them on their own line instead of chaining from them.
+
+```python skip
+client = SyncPostgrestClient(url, session).set_auth(token)
+```
+
+```python skip
+client = SyncPostgrestClient(url, session)
+client.set_auth(token)
+```
+
 ## Plain `http` URLs need a loopback host
 
 The supabase client raises `SupabaseException` for a `supabase_url` that is not

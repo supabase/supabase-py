@@ -37,7 +37,7 @@ class MockHttpClient:
     def send(self, request: Request) -> Response:
         return Response(
             headers=self.headers,
-            status=self.status,
+            status_code=self.status,
             content=self.content,
             request=request,
         )
@@ -47,7 +47,7 @@ class MockHttpClient:
         response = self.send(request)
         yield StreamedResponse(
             headers=response.headers,
-            status=response.status,
+            status_code=response.status_code,
             request=request,
             body=iter([response.content]),
         )
@@ -419,7 +419,7 @@ def test_invoke_region_replaces_force_function_region_in_function_name() -> None
 def test_invoke_stream_gives_the_body_as_it_arrives() -> None:
     client = client_returning(content="héllo".encode(), status=200)
     with client.invoke_stream("test-function", body="hi", method="PUT") as response:
-        assert response.status == 200
+        assert response.status_code == 200
         assert "".join(response.iter_text()) == "héllo"
 
 

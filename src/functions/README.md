@@ -33,7 +33,8 @@ JSON values is sent as JSON, and a pydantic model as `model_dump_json()`
 serializes it. `response.json()` decodes a JSON answer.
 
 An error status raises `FunctionsHttpError`, and a function the relay could not
-reach raises `FunctionsRelayError`.
+reach raises `FunctionsRelayError`. Leaving the context manager, or calling
+`aclose()`, closes the session.
 
 ```python
 from httpx import AsyncClient
@@ -44,12 +45,11 @@ from supabase_functions import (
 )
 from supabase_utils.http.adapters.httpx import AsyncHttpxSession
 
-async with AsyncHttpxSession(AsyncClient()) as session:
-    functions = AsyncFunctionsClient(
-        "https://<project_ref>.supabase.co/functions/v1",
-        {"apikey": "your-publishable-key"},
-        session,
-    )
+async with AsyncFunctionsClient(
+    "https://<project_ref>.supabase.co/functions/v1",
+    {"apikey": "your-publishable-key"},
+    AsyncHttpxSession(AsyncClient()),
+) as functions:
     try:
         response = await functions.invoke(
             "payment-sheet", body={"amount": 1000, "currency": "usd"}

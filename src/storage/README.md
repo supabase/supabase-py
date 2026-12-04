@@ -30,7 +30,7 @@ Older releases ignore the `list_buckets()` arguments and return every bucket.
 ## Usage
 
 The client takes the storage URL, the headers to send and the HTTP session.
-Leaving the context manager closes the session:
+Leaving the context manager, or calling `aclose()`, closes the session:
 
 ```python
 import asyncio
@@ -103,7 +103,7 @@ arrives. `write_to` replaces the file only once the whole body arrived.
 ```python
 bucket = storage_client.from_("bucket")
 async with bucket.download_stream("videos/intro.mp4") as download:
-    print(download.status, download.content_length)
+    print(download.status_code, download.content_length)
     await download.write_to("intro.mp4")
 ```
 

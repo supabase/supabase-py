@@ -22,7 +22,7 @@ def make_response(
     return Response(
         headers=headers or Headers.empty(),
         content=content,
-        status=status,
+        status_code=status,
         request=Request(
             url=URL("https://example.com/test-function"),
             method="POST",
@@ -69,7 +69,7 @@ def test_errors_can_be_pickled() -> None:
     assert str(copy) == "boom"
     assert copy.status_code == 404
     assert copy.response is not None
-    assert copy.response.status == 500
+    assert copy.response.status_code == 500
 
 
 def test_error_message_types() -> None:
@@ -112,7 +112,7 @@ def test_on_error_response_http_error() -> None:
     assert error.message == "boom"
     assert error.status_code == 404
     assert error.response is not None
-    assert error.response.status == 404
+    assert error.response.status_code == 404
 
 
 def test_on_error_response_http_error_fallback_message() -> None:

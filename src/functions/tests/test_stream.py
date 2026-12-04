@@ -32,7 +32,7 @@ def sync_stream(
     return FunctionResponseStream(
         StreamedResponse(
             headers=headers(content_type),
-            status=200,
+            status_code=200,
             request=REQUEST,
             body=iter(chunks),
         )
@@ -49,7 +49,7 @@ def async_stream(
     return AsyncFunctionResponseStream(
         AsyncStreamedResponse(
             headers=headers(content_type),
-            status=200,
+            status_code=200,
             request=REQUEST,
             body=body(),
         )
