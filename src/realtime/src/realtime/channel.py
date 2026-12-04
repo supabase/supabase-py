@@ -167,11 +167,12 @@ class RealtimeChannelOptions(Generic[Change]):
 
     def private(self, private: bool = True) -> Self:
         """
-        Make the channel private, so the realtime policies of the project
-        decide who may join it.
+        Set whether the channel is private. Only users the realtime policies
+        of the project allow may join a private channel.
 
         Args:
-            private: Whether the channel is private.
+            private: Whether the channel is private. Pass `False` to make it
+                public again.
 
         Returns:
             A copy of these options with the privacy setting.
