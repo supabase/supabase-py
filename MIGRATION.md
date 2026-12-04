@@ -552,9 +552,10 @@ channel is not joined. Before, the server's error was only logged. With
 instead of returning the error reply. To broadcast without subscribing, call
 `http_send()`.
 
-`http_send()` takes `request_timeout` instead of `timeout`, and sends its
-request with the `http_session` of the client. It raises `RealtimeAPIError` when
-the server rejects the broadcast and `RealtimeTimeoutError` when it times out,
+`http_send()` no longer takes `timeout`. The `timeout` of the client bounds it,
+and `asyncio.timeout()` around the call bounds it shorter. It sends its request
+with the `http_session` of the client. It raises `RealtimeAPIError` when the
+server rejects the broadcast and `RealtimeTimeoutError` when it times out,
 instead of `RealtimeHTTPError`. Its payload is a JSON object or bytes, the only
 payloads the server accepts, so a list, a string, a number or `None` is a type
 error instead of a server error or a `ValueError`. A `RealtimeClient` created
@@ -778,11 +779,11 @@ exactly those. A write is never retried, not even with `retry(True)`.
 to the client.
 
 Storage retries a request that only reads, a download, a listing or a GET of a
-bucket, which it did not before. A request is sent up to three times in total
-after a `SupabaseTransportError` or a 408, 429, 500, 502, 503, 504 or Cloudflare
-52x response, and a 429 only when its `Retry-After` says when. An upload, a
-move, a removal or another write is always sent once. Set the attempt count with
-`StorageClientOptions(max_attempts=...)`, where 1 turns retries off.
+bucket, which it did not before. A request is retried up to twice after a
+`SupabaseTransportError` or a 408, 429, 500, 502, 503, 504 or Cloudflare 52x
+response, and a 429 only when its `Retry-After` says when. An upload, a move, a
+removal or another write is always sent once. Set the retry count with
+`StorageClientOptions(max_retries=...)`, where 0 turns retries off.
 
 The global `retry` of the client applies to auth and edge functions only, so
 `retry=RetryPolicy(max_retries=0)` no longer turns the database and storage
@@ -808,7 +809,7 @@ supabase = create_client(
     key,
     retry=RetryPolicy(max_retries=0),
     postgrest=PostgrestClientOptions(retry=False),
-    storage=StorageClientOptions(max_attempts=1),
+    storage=StorageClientOptions(max_retries=0),
 )
 ```
 

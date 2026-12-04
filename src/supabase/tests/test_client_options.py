@@ -139,13 +139,15 @@ class TestClientOptions:
             PostgrestClientOptions(retry=retry)
 
     def test_storage_attempts_three_times_by_default(self) -> None:
-        assert StorageClientOptions().max_attempts == 3
-        assert StorageClientOptions(max_attempts=1).max_attempts == 1
+        assert StorageClientOptions().max_retries == 2
+        assert StorageClientOptions(max_retries=0).max_retries == 0
 
-    @pytest.mark.parametrize("max_attempts", [0, -1, 2.5])
-    def test_storage_attempts_must_be_positive(self, max_attempts: int) -> None:
-        with pytest.raises(ValueError, match="max_attempts must be a positive integer"):
-            StorageClientOptions(max_attempts=max_attempts)
+    @pytest.mark.parametrize("max_retries", [-1, 2.5, True])
+    def test_storage_retries_must_be_non_negative(self, max_retries: int) -> None:
+        with pytest.raises(
+            ValueError, match="max_retries must be a non-negative integer"
+        ):
+            StorageClientOptions(max_retries=max_retries)
 
     @pytest.mark.parametrize("options_class", SERVICE_OPTIONS)
     @pytest.mark.parametrize("timeout", [0, -1, float("nan"), float("inf")])

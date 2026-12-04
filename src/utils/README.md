@@ -93,8 +93,8 @@ rules:
   `RetryPolicy(max_retries=0)` sends every request once.
 - `DatabaseRetry`, for PostgREST. A `GET` or `HEAD` request is retried up to
   three times on a `SupabaseTransportError`, or a 503 or 520 status.
-- `StorageRetry`, for storage. A read is sent up to `max_attempts` times on a
-  `SupabaseTransportError` or a transient status.
+- `StorageRetry`, for storage. A read is retried up to `max_retries` times,
+  twice by default, on a `SupabaseTransportError` or a transient status.
 
 ### Modules
 

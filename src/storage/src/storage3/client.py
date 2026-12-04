@@ -427,7 +427,7 @@ class AsyncStorageClient(StorageClient[AsyncHttpIO]):
         http_session: AsyncHttpSession,
         *,
         request_timeout: float | None = None,
-        max_attempts: int = 3,
+        max_retries: int = 2,
     ) -> None:
         """Create a storage client.
 
@@ -437,11 +437,12 @@ class AsyncStorageClient(StorageClient[AsyncHttpIO]):
             http_session: The HTTP session that sends the requests.
             request_timeout: Seconds a request may go without progress before it fails with
                 `RequestTimeoutError`. None leaves the timeout to the HTTP client.
-            max_attempts: How many times a request that only reads, like a
-                download or a listing, is sent at most after a network error or
-                a response that a later attempt may not repeat, its first
-                attempt included. 1 sends every request once. A request that
-                writes, like an upload, is always sent once.
+            max_retries: How many times a request that only reads, like a
+                download or a listing, is sent again after a network error or
+                a response that a later attempt may not repeat. 0 sends every
+                request once. A request that writes, like an upload, is always
+                sent once. Only the count can be tuned, since the storage
+                service fixes the rest of the rule.
         """
         super().__init__(
             url=url,
@@ -449,7 +450,7 @@ class AsyncStorageClient(StorageClient[AsyncHttpIO]):
             executor=AsyncHttpIO(
                 session=http_session,
                 request_timeout=request_timeout,
-                retry=StorageRetry(max_attempts=max_attempts),
+                retry=StorageRetry(max_retries=max_retries),
             ),
         )
 
@@ -474,7 +475,7 @@ class SyncStorageClient(StorageClient[SyncHttpIO]):
         http_session: HttpSession,
         *,
         request_timeout: float | None = None,
-        max_attempts: int = 3,
+        max_retries: int = 2,
     ) -> None:
         """Create a storage client.
 
@@ -484,11 +485,12 @@ class SyncStorageClient(StorageClient[SyncHttpIO]):
             http_session: The HTTP session that sends the requests.
             request_timeout: Seconds a request may go without progress before it fails with
                 `RequestTimeoutError`. None leaves the timeout to the HTTP client.
-            max_attempts: How many times a request that only reads, like a
-                download or a listing, is sent at most after a network error or
-                a response that a later attempt may not repeat, its first
-                attempt included. 1 sends every request once. A request that
-                writes, like an upload, is always sent once.
+            max_retries: How many times a request that only reads, like a
+                download or a listing, is sent again after a network error or
+                a response that a later attempt may not repeat. 0 sends every
+                request once. A request that writes, like an upload, is always
+                sent once. Only the count can be tuned, since the storage
+                service fixes the rest of the rule.
         """
         super().__init__(
             url=url,
@@ -496,7 +498,7 @@ class SyncStorageClient(StorageClient[SyncHttpIO]):
             executor=SyncHttpIO(
                 session=http_session,
                 request_timeout=request_timeout,
-                retry=StorageRetry(max_attempts=max_attempts),
+                retry=StorageRetry(max_retries=max_retries),
             ),
         )
 

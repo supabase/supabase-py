@@ -460,10 +460,10 @@ def test_sync_client_passes_retry_policies_to_sub_clients() -> None:
             HttpxSession(client=http_client),
             retry=shared,
             postgrest=PostgrestClientOptions(retry=False),
-            storage=StorageClientOptions(max_attempts=5),
+            storage=StorageClientOptions(max_retries=4),
         )
         assert client.postgrest.executor.retry_policy == DatabaseRetry(enabled=False)
-        assert client.storage.executor.retry_policy == StorageRetry(max_attempts=5)
+        assert client.storage.executor.retry_policy == StorageRetry(max_retries=4)
         assert client.auth.executor.retry_policy is shared
         assert client.functions.executor.retry_policy is shared
 
