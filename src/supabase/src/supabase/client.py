@@ -686,6 +686,11 @@ class SupabaseClient[
         )
         return builder
 
+    def _uses_stored_session(self, headers: Mapping[str, str] | None) -> bool:
+        return not self._uses_secret_key and (
+            headers is None or _find_authorization(headers) is None
+        )
+
     def _timeout_for(self, service_options: _ServiceClientOptions) -> float | None:
         if service_options.request_timeout is not None:
             return service_options.request_timeout
@@ -864,9 +869,7 @@ class AsyncClient(SupabaseClient[AsyncHttpIO, AsyncSupportedStorage]):
         return client
 
     async def _restore_session(self, headers: Mapping[str, str] | None) -> None:
-        if self._uses_secret_key or (
-            headers is not None and _find_authorization(headers) is not None
-        ):
+        if not self._uses_stored_session(headers):
             return
         try:
             session = await self.auth.get_session()
@@ -875,6 +878,7 @@ class AsyncClient(SupabaseClient[AsyncHttpIO, AsyncSupportedStorage]):
         except AuthApiError:
             session = None
         if session:
+            self.auth._session_manager.schedule_refresh(session)
             self._set_access_token(session.access_token)
 
     async def aclose(self) -> None:
@@ -1124,9 +1128,7 @@ class Client(SupabaseClient[SyncHttpIO, SyncSupportedStorage]):
         return client
 
     def _restore_session(self, headers: Mapping[str, str] | None) -> None:
-        if self._uses_secret_key or (
-            headers is not None and _find_authorization(headers) is not None
-        ):
+        if not self._uses_stored_session(headers):
             return
         try:
             session = self.auth.get_session()
@@ -1135,6 +1137,7 @@ class Client(SupabaseClient[SyncHttpIO, SyncSupportedStorage]):
         except AuthApiError:
             session = None
         if session:
+            self.auth._session_manager.schedule_refresh(session)
             self._set_access_token(session.access_token)
 
     def close(self) -> None:

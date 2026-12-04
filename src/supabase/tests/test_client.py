@@ -1017,6 +1017,7 @@ def test_create_client_uses_the_stored_session() -> None:
         URL, KEY, auth=AuthClientOptions(session_storage=storage)
     ) as client:
         assert authorization_headers(client) == ["Bearer storedjwt"] * 4
+        assert client.auth._session_manager.refresh_token_timer is not None
 
 
 @pytest.mark.parametrize(
@@ -1035,6 +1036,7 @@ async def test_create_async_client_uses_the_stored_session(
         URL, KEY, auth=AuthClientOptions(session_storage=storage)
     ) as client:
         assert authorization_headers(client) == ["Bearer storedjwt"] * 4
+        assert client.auth._session_manager.refresh_token_timer is not None
 
 
 def test_create_client_closes_the_http_client_it_created_when_restoring_fails() -> None:

@@ -300,10 +300,10 @@ changing the original dictionary later has no effect.
 The remaining option `TypedDict`s are dataclasses. Fields you leave out use the
 same defaults as before.
 
-| Package    | Before                                                       | After                                                                                  |
-| ---------- | ------------------------------------------------------------ | -------------------------------------------------------------------------------------- |
-| `supabase` | `AsyncClientOptions(realtime={"heartbeat_interval": 30})`    | `create_async_client(url, key, realtime=RealtimeClientOptions(heartbeat_interval=30))` |
-| `storage3` | `list_v2(sort_by={"column": "created_at", "order": "desc"})` | `list(sort_by=SortBy(column="created_at", order="desc"))`                              |
+| Package    | Before                                                       | After                                                                                        |
+| ---------- | ------------------------------------------------------------ | -------------------------------------------------------------------------------------------- |
+| `supabase` | `AsyncClientOptions(realtime={"heartbeat_interval": 30})`    | `await create_async_client(url, key, realtime=RealtimeClientOptions(heartbeat_interval=30))` |
+| `storage3` | `list_v2(sort_by={"column": "created_at", "order": "desc"})` | `list(sort_by=SortBy(column="created_at", order="desc"))`                                    |
 
 `RealtimeClientOptions` is exported from `supabase`, and `SortBy` from
 `storage3.types`.
