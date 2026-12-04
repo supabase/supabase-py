@@ -38,7 +38,7 @@ def sync_client() -> SyncPostgrestClient:
 def test_table_geojson_returns_the_feature_collection_with_the_count() -> None:
     client = sync_client()
     response = (
-        client.from_("places").select("*", count=CountMethod.exact).geojson().execute()
+        client.from_("places").select("*", count=CountMethod.EXACT).geojson().execute()
     )
     assert response == SingleAPIResponse(data=COLLECTION, count=1)
 

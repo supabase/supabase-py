@@ -31,7 +31,7 @@ async def get_token() -> str:
 def reply_ack(topic: str, ref: str) -> str | bytes:
     return encode(
         Message(
-            event=ChannelEvents.reply,
+            event=ChannelEvents.REPLY,
             topic=topic,
             ref=ref,
             payload={"status": "ok", "response": {"postgres_changes": []}},
@@ -94,7 +94,7 @@ class RealtimeServer:
 def test_parses_the_access_token_message_the_client_sends() -> None:
     message = Message(
         topic="realtime:test-channel",
-        event=ChannelEvents.access_token,
+        event=ChannelEvents.ACCESS_TOKEN,
         payload={"access_token": "token"},
         ref="3",
     )

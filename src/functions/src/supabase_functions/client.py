@@ -94,7 +94,7 @@ class FunctionsClient[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
         for key, value in parse_qsl(query_string, keep_blank_values=True):
             query_params = query_params.set(key, value)
 
-        if region and (resolved := str(region)) != FunctionRegion.Any:
+        if region and (resolved := str(region)) != FunctionRegion.ANY:
             new_headers = new_headers.override("x-region", resolved)
             query_params = query_params.override("forceFunctionRegion", resolved)
         if body is None:

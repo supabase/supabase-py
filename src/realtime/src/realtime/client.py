@@ -514,7 +514,7 @@ class RealtimeClient:
                 )
                 if fut is not None and not fut.done():
                     fut.set_result(message)
-                elif message.event == ChannelEvents.reply:
+                elif message.event == ChannelEvents.REPLY:
                     logger.debug(
                         "Ignoring a reply nobody is waiting on: %s", describe(message)
                     )
@@ -622,7 +622,7 @@ class RealtimeClient:
             while True:
                 data = Message(
                     topic=PHOENIX_CHANNEL,
-                    event=ChannelEvents.heartbeat,
+                    event=ChannelEvents.HEARTBEAT,
                     payload={},
                     ref=self._make_ref(),
                 )
@@ -794,7 +794,7 @@ class RealtimeClient:
         for channel in list(self.channels.values()):
             if channel.joined:
                 await channel._send_event_no_wait(
-                    ChannelEvents.access_token, {"access_token": token}
+                    ChannelEvents.ACCESS_TOKEN, {"access_token": token}
                 )
         self.last_token = token
 
@@ -807,7 +807,7 @@ class RealtimeClient:
                 return
             try:
                 await channel._send_event_no_wait(
-                    ChannelEvents.access_token, {"access_token": token}
+                    ChannelEvents.ACCESS_TOKEN, {"access_token": token}
                 )
             except Exception as exception:
                 logger.warning(

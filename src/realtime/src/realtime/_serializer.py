@@ -36,7 +36,7 @@ def encode(message: Message) -> str | bytes:
     if not isinstance(metadata, dict):
         metadata = None
     if (
-        message.event == ChannelEvents.broadcast
+        message.event == ChannelEvents.BROADCAST
         and isinstance(user_event, str)
         and (isinstance(user_payload, bytes) or metadata is not None)
     ):
@@ -106,14 +106,14 @@ def _decode_user_broadcast(frame: bytes) -> Message:
         raise ValueError(f"unknown user broadcast payload encoding {encoding}")
 
     payload: dict[str, JSON | bytes] = {
-        "type": ChannelEvents.broadcast.value,
+        "type": ChannelEvents.BROADCAST.value,
         "event": user_event.decode(),
         "payload": user_payload,
     }
     if metadata:
         payload["meta"] = json.loads(metadata)
     return Message(
-        topic=topic.decode(), event=ChannelEvents.broadcast.value, payload=payload
+        topic=topic.decode(), event=ChannelEvents.BROADCAST.value, payload=payload
     )
 
 

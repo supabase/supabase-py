@@ -248,9 +248,9 @@ def test_count(client: SyncPostgrestClient) -> None:
     assert (
         client.select(Books).where(Books.isbn.is_null()).count().head().execute() == 1
     )
-    assert client.select(Books).count(CountMethod.estimated).head().execute() == 3
+    assert client.select(Books).count(CountMethod.ESTIMATED).head().execute() == 3
     assert isinstance(
-        client.select(Books).count(CountMethod.planned).head().execute(), int
+        client.select(Books).count(CountMethod.PLANNED).head().execute(), int
     )
 
 

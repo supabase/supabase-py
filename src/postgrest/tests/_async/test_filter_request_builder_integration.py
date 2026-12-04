@@ -12,7 +12,7 @@ from postgrest.exceptions import APIError
 async def test_multivalued_param_httpx(postgrest_client: AsyncPostgrestClient) -> None:
     res = await (
         postgrest_client.from_("countries")
-        .select("country_name, iso", count=CountMethod.exact)
+        .select("country_name, iso", count=CountMethod.EXACT)
         .lte("numcode", 8)
         .gte("numcode", 4)
         .execute()
@@ -28,7 +28,7 @@ async def test_multivalued_param_httpx(postgrest_client: AsyncPostgrestClient) -
 async def test_multivalued_param(postgrest_client: AsyncPostgrestClient) -> None:
     res = await (
         postgrest_client.from_("countries")
-        .select("country_name, iso", count=CountMethod.exact)
+        .select("country_name, iso", count=CountMethod.EXACT)
         .lte("numcode", 8)
         .gte("numcode", 4)
         .execute()
@@ -98,7 +98,7 @@ async def test_head_query_error(postgrest_client: AsyncPostgrestClient) -> None:
     with pytest.raises(APIError) as exc_info:
         await (
             postgrest_client.from_("countries")
-            .select("*", count=CountMethod.exact, head=True)
+            .select("*", count=CountMethod.EXACT, head=True)
             .eq("ref.othercol", 123)
             .execute()
         )
@@ -625,7 +625,7 @@ async def test_rpc_get_with_count(postgrest_client: AsyncPostgrestClient) -> Non
             "search_countries_by_name",
             {"search_name": "Al"},
             get=True,
-            count=CountMethod.exact,
+            count=CountMethod.EXACT,
         )
         .select("nicename")
         .execute()
@@ -639,7 +639,7 @@ async def test_rpc_head_count(postgrest_client: AsyncPostgrestClient) -> None:
         "search_countries_by_name",
         {"search_name": "Al"},
         head=True,
-        count=CountMethod.exact,
+        count=CountMethod.EXACT,
     ).execute()
 
     assert res == 2
@@ -953,7 +953,7 @@ async def test_dry_run_of_an_insert(postgrest_client: AsyncPostgrestClient) -> N
 
     assert response.data["title"] == "Ghost"
     count = (
-        await books.select("id", count=CountMethod.exact).eq("title", "Ghost").execute()
+        await books.select("id", count=CountMethod.EXACT).eq("title", "Ghost").execute()
     )
     assert count.count == 0
 

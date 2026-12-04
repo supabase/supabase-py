@@ -1625,7 +1625,7 @@ class RequestBuilder[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
         json: RequestBody,
         *,
         count: CountMethod | None = None,
-        returning: ReturnMethod = ReturnMethod.representation,
+        returning: ReturnMethod = ReturnMethod.REPRESENTATION,
         upsert: bool = False,
         default_to_null: bool = True,
     ) -> QueryRequestBuilder[HttpIO]:
@@ -1679,7 +1679,7 @@ class RequestBuilder[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
         json: RequestBody,
         *,
         count: CountMethod | None = None,
-        returning: ReturnMethod = ReturnMethod.representation,
+        returning: ReturnMethod = ReturnMethod.REPRESENTATION,
         ignore_duplicates: bool = False,
         on_conflict: str = "",
         default_to_null: bool = True,
@@ -1731,7 +1731,7 @@ class RequestBuilder[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
         json: Mapping[str, object],
         *,
         count: CountMethod | None = None,
-        returning: ReturnMethod = ReturnMethod.representation,
+        returning: ReturnMethod = ReturnMethod.REPRESENTATION,
     ) -> MutationRequestBuilder[HttpIO]:
         """Run an UPDATE query.
 
@@ -1770,7 +1770,7 @@ class RequestBuilder[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
         self,
         *,
         count: CountMethod | None = None,
-        returning: ReturnMethod = ReturnMethod.representation,
+        returning: ReturnMethod = ReturnMethod.REPRESENTATION,
     ) -> MutationRequestBuilder[HttpIO]:
         """Run a DELETE query.
 

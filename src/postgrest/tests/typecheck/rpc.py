@@ -47,10 +47,10 @@ def sync_rpc(client: SyncPostgrestClient) -> None:
     query = client.rpc("fn", {}).csv()
     assert_type(query, TextRequestBuilder[SyncHttpIO])
     assert_type(query.execute(), TextAPIResponse)
-    counted = client.rpc("fn", {}, count=CountMethod.exact).csv()
+    counted = client.rpc("fn", {}, count=CountMethod.EXACT).csv()
     assert_type(counted, TextRequestBuilder[SyncHttpIO])
     assert_type(
-        client.rpc("fn", {}, count=CountMethod.exact, head=True),
+        client.rpc("fn", {}, count=CountMethod.EXACT, head=True),
         RPCCountRequestBuilder[SyncHttpIO],
     )
 
@@ -65,7 +65,7 @@ def rejected(client: SyncPostgrestClient) -> None:
     client.rpc("fn", {}).csv().strip_nulls()  # error: nothing chains after csv()
     client.rpc("fn", {}).csv().eq("id", 1)  # error: nothing chains after csv()
     client.rpc("fn", {}, head=True, count=None, get=False).csv()  # error: no csv()
-    client.rpc("fn", {}, count=CountMethod.exact, head=True).csv()  # error: no csv()
+    client.rpc("fn", {}, count=CountMethod.EXACT, head=True).csv()  # error: no csv()
 
 
 def sync_typed_rpc(client: SyncPostgrestClient) -> None:

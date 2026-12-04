@@ -194,7 +194,7 @@ class TestTableRequest:
                 operation=TableOperation.UPDATE,
                 filter=Books.id.eq(1) & ~Books.title.eq("a"),
                 payload={"title": "b"},
-                count=CountMethod.exact,
+                count=CountMethod.EXACT,
                 options=RequestOptions(headers={"X-Query": "q"}, timeout=3),
             )
 

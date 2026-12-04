@@ -52,7 +52,7 @@ class TestSelect:
     def test_select_with_count(
         self, request_builder: RequestBuilder[SyncHttpIO]
     ) -> None:
-        builder = request_builder.select(count=CountMethod.exact)
+        builder = request_builder.select(count=CountMethod.EXACT)
 
         assert builder.request.query["select"] == "*"
         assert builder.request.headers["prefer"] == "count=exact"
@@ -87,7 +87,7 @@ class TestInsert:
     def test_insert_with_count(
         self, request_builder: RequestBuilder[SyncHttpIO]
     ) -> None:
-        builder = request_builder.insert({"key1": "val1"}, count=CountMethod.exact)
+        builder = request_builder.insert({"key1": "val1"}, count=CountMethod.EXACT)
 
         assert builder.request.headers.get_list("prefer") == [
             "return=representation",
@@ -173,7 +173,7 @@ class TestInsert:
         self, request_builder: RequestBuilder[SyncHttpIO]
     ) -> None:
         builder = request_builder.insert(
-            {"key1": "val1"}, returning=ReturnMethod.minimal
+            {"key1": "val1"}, returning=ReturnMethod.MINIMAL
         ).select("id")
 
         assert builder.request.query["select"] == "id"
@@ -298,7 +298,7 @@ class TestUpdate:
     def test_update_with_count(
         self, request_builder: RequestBuilder[SyncHttpIO]
     ) -> None:
-        builder = request_builder.update({"key1": "val1"}, count=CountMethod.exact)
+        builder = request_builder.update({"key1": "val1"}, count=CountMethod.EXACT)
 
         assert builder.request.headers.get_list("prefer") == [
             "return=representation",
@@ -370,7 +370,7 @@ class TestDelete:
     def test_delete_with_count(
         self, request_builder: RequestBuilder[SyncHttpIO]
     ) -> None:
-        builder = request_builder.delete(count=CountMethod.exact)
+        builder = request_builder.delete(count=CountMethod.EXACT)
 
         assert builder.request.headers.get_list("prefer") == [
             "return=representation",

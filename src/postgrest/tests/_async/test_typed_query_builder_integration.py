@@ -262,9 +262,9 @@ async def test_count(client: AsyncPostgrestClient) -> None:
         await client.select(Books).where(Books.isbn.is_null()).count().head().execute()
         == 1
     )
-    assert await client.select(Books).count(CountMethod.estimated).head().execute() == 3
+    assert await client.select(Books).count(CountMethod.ESTIMATED).head().execute() == 3
     assert isinstance(
-        await client.select(Books).count(CountMethod.planned).head().execute(), int
+        await client.select(Books).count(CountMethod.PLANNED).head().execute(), int
     )
 
 

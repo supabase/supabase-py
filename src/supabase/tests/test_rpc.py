@@ -26,11 +26,11 @@ def test_sync_rpc_call_shapes() -> None:
         assert_type(read_only, RPCFilterRequestBuilder[SyncHttpIO])
         assert read_only.request.method == "GET"
 
-        counted = client.rpc("fn", count=CountMethod.exact)
+        counted = client.rpc("fn", count=CountMethod.EXACT)
         assert_type(counted, RPCFilterRequestBuilder[SyncHttpIO])
         assert counted.request.headers.get("Prefer") == "count=exact"
 
-        head = client.rpc("fn", head=True, count=CountMethod.exact)
+        head = client.rpc("fn", head=True, count=CountMethod.EXACT)
         assert_type(head, RPCCountRequestBuilder[SyncHttpIO])
         assert isinstance(head, RPCCountRequestBuilder)
         assert head.request.method == "HEAD"
@@ -52,11 +52,11 @@ async def test_async_rpc_call_shapes() -> None:
         assert_type(read_only, RPCFilterRequestBuilder[AsyncHttpIO])
         assert read_only.request.method == "GET"
 
-        counted = client.rpc("fn", count=CountMethod.exact)
+        counted = client.rpc("fn", count=CountMethod.EXACT)
         assert_type(counted, RPCFilterRequestBuilder[AsyncHttpIO])
         assert counted.request.headers.get("Prefer") == "count=exact"
 
-        head = client.rpc("fn", head=True, count=CountMethod.exact)
+        head = client.rpc("fn", head=True, count=CountMethod.EXACT)
         assert_type(head, RPCCountRequestBuilder[AsyncHttpIO])
         assert isinstance(head, RPCCountRequestBuilder)
         assert head.request.method == "HEAD"

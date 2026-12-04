@@ -59,7 +59,7 @@ def test_a_dry_run_keeps_its_rollback_through_select_and_max_affected() -> None:
     (
         sync_client(transport)
         .from_("countries")
-        .update({"name": "x"}, count=CountMethod.exact)
+        .update({"name": "x"}, count=CountMethod.EXACT)
         .dry_run()
         .eq("id", 1)
         .max_affected(1)
@@ -102,7 +102,7 @@ def run_rpc(client: SyncPostgrestClient) -> object:
 
 
 def run_rpc_count(client: SyncPostgrestClient) -> object:
-    rpc = client.rpc("create_country", {}, count=CountMethod.exact, head=True)
+    rpc = client.rpc("create_country", {}, count=CountMethod.EXACT, head=True)
     return rpc.dry_run().execute()
 
 

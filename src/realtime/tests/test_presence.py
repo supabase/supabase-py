@@ -318,7 +318,7 @@ def receive_state(
     channel: RealtimeChannel, state: dict[str, object], join_ref: str | None = "1"
 ) -> None:
     channel._receive(
-        presence_message(channel, ChannelEvents.presence_state, state, join_ref)
+        presence_message(channel, ChannelEvents.PRESENCE_STATE, state, join_ref)
     )
 
 
@@ -330,7 +330,7 @@ def receive_diff(
 ) -> None:
     payload: dict[str, object] = {"joins": joins or {}, "leaves": leaves or {}}
     channel._receive(
-        presence_message(channel, ChannelEvents.presence_diff, payload, join_ref)
+        presence_message(channel, ChannelEvents.PRESENCE_DIFF, payload, join_ref)
     )
 
 
@@ -607,7 +607,7 @@ async def test_track_and_untrack_raise_when_the_channel_is_not_joined(
 def reply(status: str, response: dict[str, object]) -> ReplyMessage:
     return ReplyMessage.model_validate(
         {
-            "event": ChannelEvents.reply,
+            "event": ChannelEvents.REPLY,
             "topic": "realtime:room",
             "payload": {"status": status, "response": response},
             "ref": "2",

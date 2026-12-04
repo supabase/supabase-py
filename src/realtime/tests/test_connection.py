@@ -295,10 +295,10 @@ async def test_postgrest_changes(socket: RealtimeClient) -> None:
 
     channel_options = (
         RealtimeChannelOptions()
-        .postgres_changes(RealtimePostgresChangesListenEvent.All, table="todos")
-        .postgres_changes(RealtimePostgresChangesListenEvent.Insert, table="todos")
-        .postgres_changes(RealtimePostgresChangesListenEvent.Update, table="todos")
-        .postgres_changes(RealtimePostgresChangesListenEvent.Delete, table="todos")
+        .postgres_changes(RealtimePostgresChangesListenEvent.ALL, table="todos")
+        .postgres_changes(RealtimePostgresChangesListenEvent.INSERT, table="todos")
+        .postgres_changes(RealtimePostgresChangesListenEvent.UPDATE, table="todos")
+        .postgres_changes(RealtimePostgresChangesListenEvent.DELETE, table="todos")
     )
 
     async with socket.channel("test-postgres-changes", channel_options) as chan:
@@ -323,7 +323,7 @@ async def test_postgrest_changes(socket: RealtimeClient) -> None:
         delete = await message_stream.__anext__()
         assert isinstance(delete, PostgresChangesMessage)
 
-    assert insert.payload.event == RealtimePostgresChangesListenEvent.Insert
+    assert insert.payload.event == RealtimePostgresChangesListenEvent.INSERT
     assert insert.payload.schema_ == "public"
     assert insert.payload.table == "todos"
     assert insert.payload.commit_timestamp.tzinfo is not None
@@ -335,14 +335,14 @@ async def test_postgrest_changes(socket: RealtimeClient) -> None:
     assert insert_record["description"] == "Test todo"
     assert not insert_record["is_completed"]
 
-    assert update.payload.event == RealtimePostgresChangesListenEvent.Update
+    assert update.payload.event == RealtimePostgresChangesListenEvent.UPDATE
     update_record = update.payload.record
     assert update_record is not None
     assert update_record["id"] == created_todo_id
     assert update_record["description"] == "Updated todo"
     assert update_record["is_completed"]
 
-    assert delete.payload.event == RealtimePostgresChangesListenEvent.Delete
+    assert delete.payload.event == RealtimePostgresChangesListenEvent.DELETE
     assert delete.payload.record is None
     delete_record = delete.payload.old_record
     assert delete_record is not None
@@ -357,8 +357,8 @@ async def test_postgrest_changes_on_different_tables(socket: RealtimeClient) -> 
 
     channel_options = (
         RealtimeChannelOptions()
-        .postgres_changes(RealtimePostgresChangesListenEvent.Insert, table="todos")
-        .postgres_changes(RealtimePostgresChangesListenEvent.Insert, table="messages")
+        .postgres_changes(RealtimePostgresChangesListenEvent.INSERT, table="todos")
+        .postgres_changes(RealtimePostgresChangesListenEvent.INSERT, table="messages")
     )
     async with socket.channel(
         "test-postgres-changes", options=channel_options
@@ -417,7 +417,7 @@ async def test_postgres_changes_with_a_typed_filter_and_columns(
     title = f"typed, {datetime.datetime.now(datetime.UTC).isoformat()}"
 
     channel_options = RealtimeChannelOptions().postgres_changes(
-        RealtimePostgresChangesListenEvent.Insert,
+        RealtimePostgresChangesListenEvent.INSERT,
         Messages,
         filter=Messages.title.eq(title) & ~Messages.message.is_null(),
         select=[Messages.title],
@@ -458,7 +458,7 @@ async def test_postgres_changes_can_wait_for_the_server_to_stream_them(
     await socket.set_auth(token)
     options = (
         RealtimeChannelOptions()
-        .postgres_changes(RealtimePostgresChangesListenEvent.Insert, table="todos")
+        .postgres_changes(RealtimePostgresChangesListenEvent.INSERT, table="todos")
         .wait_for_postgres_changes()
     )
 
@@ -485,7 +485,7 @@ async def test_waiting_for_postgres_changes_raises_the_reason_of_the_server(
     options = (
         RealtimeChannelOptions()
         .postgres_changes(
-            RealtimePostgresChangesListenEvent.Insert, table="does_not_exist"
+            RealtimePostgresChangesListenEvent.INSERT, table="does_not_exist"
         )
         .wait_for_postgres_changes()
     )
@@ -642,14 +642,14 @@ def test_postgres_changes_binding_includes_select_only_when_set() -> None:
     options = (
         RealtimeChannelOptions()
         .postgres_changes(
-            RealtimePostgresChangesListenEvent.Insert,
+            RealtimePostgresChangesListenEvent.INSERT,
             table="todos",
             schema="public",
             filter="id=eq.1",
             select=["id", "description"],
         )
         .postgres_changes(
-            RealtimePostgresChangesListenEvent.All, table="todos", schema="public"
+            RealtimePostgresChangesListenEvent.ALL, table="todos", schema="public"
         )
     )
 
@@ -706,10 +706,10 @@ def fake_client() -> tuple[RealtimeClient, list[Message]]:
     async def send(frame: str | bytes) -> None:
         message = decode(frame)
         sent.append(message)
-        if message.ref is not None and message.event != ChannelEvents.access_token:
+        if message.ref is not None and message.event != ChannelEvents.ACCESS_TOKEN:
             reply = Message(
                 topic=message.topic,
-                event=ChannelEvents.reply,
+                event=ChannelEvents.REPLY,
                 ref=message.ref,
                 payload={"status": "ok", "response": {"postgres_changes": []}},
             )
@@ -759,13 +759,13 @@ async def test_set_auth_updates_join_payload_used_on_rejoin() -> None:
 
     await asyncio.wait_for(client.set_auth("refreshed-token"), timeout=1)
 
-    assert sent[-1].event == ChannelEvents.access_token
+    assert sent[-1].event == ChannelEvents.ACCESS_TOKEN
     assert sent[-1].payload == {"access_token": "refreshed-token"}
 
     await channel.unsubscribe()
     await client.channel("test-set-auth-rejoin").subscribe()
 
-    assert sent[-1].event == ChannelEvents.join
+    assert sent[-1].event == ChannelEvents.JOIN
     assert sent[-1].payload["access_token"] == "refreshed-token"
 
 

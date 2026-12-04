@@ -30,7 +30,7 @@ def user_broadcast_frame(
 def test_encode_writes_a_json_array() -> None:
     message = Message(
         topic="realtime:room",
-        event=ChannelEvents.join,
+        event=ChannelEvents.JOIN,
         payload={"config": {"private": False}},
         ref="1",
         join_ref="1",
@@ -51,7 +51,7 @@ def test_encode_writes_a_json_array() -> None:
 def test_encode_writes_utf_8_and_null_for_non_finite_floats() -> None:
     message = Message(
         topic="realtime:room",
-        event=ChannelEvents.presence,
+        event=ChannelEvents.PRESENCE,
         payload={"name": "日本 😀", "score": float("nan")},
     )
 
@@ -68,7 +68,7 @@ def test_broadcast_payload_does_not_read_a_string_as_bytes() -> None:
 def test_encode_keeps_a_json_broadcast_as_text() -> None:
     message = Message(
         topic="realtime:room",
-        event=ChannelEvents.broadcast,
+        event=ChannelEvents.BROADCAST,
         payload={"type": "broadcast", "event": "cursor", "payload": {"x": 1}},
         ref="2",
         join_ref="1",
@@ -83,7 +83,7 @@ def test_encode_keeps_a_json_broadcast_as_text() -> None:
 def test_encode_writes_a_binary_broadcast_as_user_broadcast_push() -> None:
     message = Message(
         topic="realtime:röom",
-        event=ChannelEvents.broadcast,
+        event=ChannelEvents.BROADCAST,
         payload={"type": "broadcast", "event": "ëvent", "payload": b"\x00\xff"},
         ref="12",
         join_ref="1",
@@ -106,7 +106,7 @@ def test_encode_writes_a_binary_broadcast_as_user_broadcast_push() -> None:
 def test_encode_writes_a_broadcast_with_metadata_as_user_broadcast_push() -> None:
     message = Message(
         topic="t",
-        event=ChannelEvents.broadcast,
+        event=ChannelEvents.BROADCAST,
         payload={
             "type": "broadcast",
             "event": "e",
@@ -132,7 +132,7 @@ def test_encode_writes_a_broadcast_with_metadata_as_user_broadcast_push() -> Non
 def test_encode_writes_empty_refs_of_an_unjoined_binary_broadcast() -> None:
     message = Message(
         topic="t",
-        event=ChannelEvents.broadcast,
+        event=ChannelEvents.BROADCAST,
         payload={"type": "broadcast", "event": "e", "payload": b""},
     )
 
@@ -142,7 +142,7 @@ def test_encode_writes_empty_refs_of_an_unjoined_binary_broadcast() -> None:
 def test_encode_rejects_a_binary_broadcast_field_over_255_bytes() -> None:
     message = Message(
         topic="realtime:room",
-        event=ChannelEvents.broadcast,
+        event=ChannelEvents.BROADCAST,
         payload={"type": "broadcast", "event": "é" * 128, "payload": b"data"},
     )
 
@@ -258,7 +258,7 @@ class BroadcastServer:
                     ref, topic = message.ref or "", message.topic.encode()
                 if ref:
                     reply = Message(
-                        event=ChannelEvents.reply,
+                        event=ChannelEvents.REPLY,
                         topic=topic.decode(),
                         ref=ref,
                         payload={"status": "ok", "response": {}},

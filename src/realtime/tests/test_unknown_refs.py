@@ -24,7 +24,7 @@ async def get_token() -> str:
 def reply_ack(topic: str, ref: str) -> str | bytes:
     return encode(
         Message(
-            event=ChannelEvents.reply,
+            event=ChannelEvents.REPLY,
             topic=topic,
             ref=ref,
             payload={"status": "ok", "response": {"postgres_changes": []}},
@@ -57,13 +57,13 @@ class FakeServer:
             message = decode(await connection.recv())
             if message.ref is None:
                 continue
-            if message.event == ChannelEvents.join and self.join_reply_delay:
+            if message.event == ChannelEvents.JOIN and self.join_reply_delay:
                 await asyncio.sleep(self.join_reply_delay)
             await connection.send(reply_ack(message.topic, message.ref))
-            if message.event == ChannelEvents.leave:
+            if message.event == ChannelEvents.LEAVE:
                 close = Message(
                     topic=message.topic,
-                    event=ChannelEvents.close,
+                    event=ChannelEvents.CLOSE,
                     payload={},
                     ref=message.join_ref,
                     join_ref=message.join_ref,
@@ -97,7 +97,7 @@ async def test_orphan_reply_is_not_forwarded_to_the_channel(server: FakeServer) 
         channel = client.channel("room")
         await channel.subscribe()
         await channel.socket._send_no_wait(
-            Message(topic=channel.topic, event=ChannelEvents.leave, payload={}, ref="x")
+            Message(topic=channel.topic, event=ChannelEvents.LEAVE, payload={}, ref="x")
         )
         await asyncio.sleep(0.1)
         queued: list[Message] = []
@@ -105,8 +105,8 @@ async def test_orphan_reply_is_not_forwarded_to_the_channel(server: FakeServer) 
             message = channel.message_stream.get_nowait()
             assert isinstance(message, Message)
             queued.append(message)
-        assert all(message.event != ChannelEvents.reply for message in queued)
-        assert any(message.event == ChannelEvents.close for message in queued)
+        assert all(message.event != ChannelEvents.REPLY for message in queued)
+        assert any(message.event == ChannelEvents.CLOSE for message in queued)
         assert not connection_failure(client).done()
 
 
@@ -137,6 +137,6 @@ async def test_unsubscribe_delivers_a_single_close(server: FakeServer) -> None:
         closes = []
         while not channel.message_stream.empty():
             message = channel.message_stream.get_nowait()
-            if isinstance(message, Message) and message.event == ChannelEvents.close:
+            if isinstance(message, Message) and message.event == ChannelEvents.CLOSE:
                 closes.append(message)
         assert len(closes) == 1

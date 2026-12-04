@@ -226,7 +226,7 @@ def _operation(request: TableRequest) -> PostgrestRequest:
         case TableOperation.SELECT:
             args = pre_select(*_select_list(request), count=request.count, head=head)
         case TableOperation.COUNT:
-            args = pre_select("*", count=request.count or CountMethod.exact, head=True)
+            args = pre_select("*", count=request.count or CountMethod.EXACT, head=True)
         case TableOperation.INSERT:
             payload = _payload(request)
             args = pre_insert(
@@ -283,7 +283,7 @@ def _select_list(request: TableRequest) -> tuple[str, ...]:
 
 
 def _return_method(request: TableRequest) -> ReturnMethod:
-    return ReturnMethod.representation if request.returning else ReturnMethod.minimal
+    return ReturnMethod.REPRESENTATION if request.returning else ReturnMethod.MINIMAL
 
 
 def _payload(request: TableRequest) -> JSON:

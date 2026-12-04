@@ -18,9 +18,9 @@ serializes them, so a `datetime` or a `UUID` is sent as its string, and
 
 
 class CountMethod(StrEnum):
-    exact = "exact"
-    planned = "planned"
-    estimated = "estimated"
+    EXACT = "exact"
+    PLANNED = "planned"
+    ESTIMATED = "estimated"
 
 
 class Filters(StrEnum):
@@ -75,8 +75,8 @@ class ResponseShape(StrEnum):
 
 
 class ReturnMethod(StrEnum):
-    minimal = "minimal"
-    representation = "representation"
+    MINIMAL = "minimal"
+    REPRESENTATION = "representation"
 
 
 class TextSearchType(StrEnum):

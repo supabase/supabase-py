@@ -49,7 +49,7 @@ class RecordingServer:
             else:
                 message = decode(raw)
                 topic, ref = message.topic, message.ref
-                if message.event == ChannelEvents.broadcast:
+                if message.event == ChannelEvents.BROADCAST:
                     self.broadcasts.append(raw)
                     payload = self.broadcast_reply
                 else:
@@ -57,7 +57,7 @@ class RecordingServer:
             if not ref:
                 continue
             reply = Message(
-                event=ChannelEvents.reply, topic=topic, ref=ref, payload=payload
+                event=ChannelEvents.REPLY, topic=topic, ref=ref, payload=payload
             )
             await connection.send(encode(reply))
 
