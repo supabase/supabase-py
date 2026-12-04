@@ -1,5 +1,6 @@
-from typing import assert_type
+from typing import Any, assert_type
 
+import pytest
 from postgrest.request_builder import (
     CountedRequestBuilder,
     CountRequestBuilder,
@@ -63,3 +64,14 @@ async def test_async_rpc_call_shapes() -> None:
         head = client.rpc("fn").count(CountMethod.EXACT).head()
         assert_type(head, CountRequestBuilder[AsyncHttpIO])
         assert head.request.method == "HEAD"
+
+
+def test_rpc_v2_names_warn_and_still_work() -> None:
+    with create_client(URL, KEY) as client:
+        deprecated: Any = client
+        with pytest.warns(DeprecationWarning, match="params") as warnings:
+            builder = deprecated.rpc("fn", params={"a": 1}, get=True)
+
+        assert builder.request.method == "GET"
+        assert builder.request.query["a"] == "1"
+        assert {warning.filename for warning in warnings} == {__file__}

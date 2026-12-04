@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import re
+import warnings
 from collections.abc import Iterable, Mapping, Sequence
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
@@ -15,6 +16,24 @@ if TYPE_CHECKING:
     from yarl import URL
 
 _PYTHON: TypeAdapter[Any] = TypeAdapter(Any)
+
+
+def _renamed[T](old_name: str, old: T | None, new_name: str, new: T | None) -> T | None:
+    """The value of a parameter given by its new name, or by the name
+    `old_name` it had in v2, with a `DeprecationWarning` for the old name.
+
+    Raises `TypeError` when both names are given.
+    """
+    if old is None:
+        return new
+    if new is not None:
+        raise TypeError(f"pass {new_name} only, not {old_name} as well")
+    warnings.warn(
+        f"{old_name} is deprecated and will be removed in v4; use {new_name}",
+        DeprecationWarning,
+        stacklevel=3,
+    )
+    return old
 
 
 def _serialize_filter_value(value: Any) -> str:

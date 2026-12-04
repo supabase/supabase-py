@@ -192,7 +192,8 @@ extra names that pointed at the same classes.
 | `client.rpc("fn", {"a": 1}, get=True)`            | `client.rpc("fn", {"a": 1}, read_only=True)`          |
 
 `rpc` takes the name of the function, its `arguments` and the keyword argument
-`read_only`, like `PostgrestClient.rpc`. See
+`read_only`, like `PostgrestClient.rpc`. `params` and `get` still work until v4,
+with a `DeprecationWarning`. See
 [PostgREST counts and `HEAD` requests are methods](#postgrest-counts-and-head-requests-are-methods).
 
 `SupabaseException` is one class, so `except SupabaseException` also catches
@@ -442,7 +443,9 @@ total_without_rows: int = books.count(CountMethod.EXACT).head().execute()
 ## PostgREST string builder uses the names of the typed API
 
 The string builder of `from_()` and `rpc()` names each concept as the typed API
-does, with one enum per concept.
+does, with one enum per concept. The old parameter and method names of the table
+below still work until v4, with a `DeprecationWarning` and a deprecation report
+from the type checkers. The renamed enums are not kept.
 
 | Before                                         | After                                                                              |
 | ---------------------------------------------- | ---------------------------------------------------------------------------------- |
@@ -459,7 +462,7 @@ does, with one enum per concept.
 | `Filters.CS`, `Filters.SL`, `Filters.LIKE_ALL` | `FilterOperator.CONTAINS`, `FilterOperator.RANGE_LT`, `FilterOperator.LIKE_ALL_OF` |
 | `ResponseShape`, `ResponseShape.PLAN`          | `ResultShape`, `ResultShape.EXPLAIN`                                               |
 
-`range()` and `or_()` take `referenced_table` as a keyword argument only, as
+`range()` and `or_()` take `referenced_table` as a keyword argument, as
 `order()` and `limit()` do. `text_search()` is available on every builder with
 filters, including those of `update()`, `delete()` and `rpc()`.
 

@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING, Any, Never, Self, overload, override
 
 from postgrest import AsyncPostgrestClient, SyncPostgrestClient
 from postgrest.typed_builder import _select_builder
+from postgrest.utils import _renamed
 from realtime import RealtimeClient
 from storage3 import AsyncStorageClient, SyncStorageClient
 from supabase_auth import (
@@ -31,6 +32,7 @@ from supabase_utils.http.io import (
     _SharedHttpSession,
 )
 from supabase_utils.http.request import validate_request_timeout
+from typing_extensions import deprecated
 from yarl import URL
 
 from ._keys import (
@@ -600,6 +602,16 @@ class SupabaseClient[
         *,
         read_only: bool = False,
     ) -> RPCFilterRequestBuilder[HttpIO]: ...
+    @overload
+    @deprecated("params and get are renamed to arguments and read_only")
+    def rpc(
+        self, name: str, /, *, params: Mapping[str, JSON], get: bool = False
+    ) -> RPCFilterRequestBuilder[HttpIO]: ...
+    @overload
+    @deprecated("get is renamed to read_only")
+    def rpc(
+        self, name: str, /, arguments: Mapping[str, JSON] | None = None, *, get: bool
+    ) -> RPCFilterRequestBuilder[HttpIO]: ...
 
     def rpc(
         self: SupabaseClient[Any, Any],
@@ -607,7 +619,9 @@ class SupabaseClient[
         /,
         arguments: Mapping[str, JSON] | None = None,
         *,
-        read_only: bool = False,
+        read_only: bool | None = None,
+        params: Mapping[str, JSON] | None = None,
+        get: bool | None = None,
     ) -> (
         RPCFilterRequestBuilder[Any]
         | TypedFilterBuilder[Any, Any, Any]
@@ -632,6 +646,8 @@ class SupabaseClient[
                 parameters.
             arguments: The named arguments of the call.
             read_only: Call the function with a read-only `GET` request.
+            params: Deprecated, use `arguments`.
+            get: Deprecated, use `read_only`.
 
         Returns:
             A filter builder that lets you apply filters on the response of
@@ -643,8 +659,10 @@ class SupabaseClient[
             TypeError: If `name` is a `FunctionCall` and `arguments` or
                 `read_only` is given, since the call carries its arguments.
         """
+        arguments = _renamed("params", params, "arguments", arguments)
+        read_only = _renamed("get", get, "read_only", read_only)
         if isinstance(name, str):
-            return self.postgrest.rpc(name, arguments, read_only=read_only)
+            return self.postgrest.rpc(name, arguments, read_only=bool(read_only))
         if arguments is not None or read_only:
             raise TypeError(
                 "rpc() of a FunctionCall takes no arguments or read_only; "
