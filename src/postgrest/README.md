@@ -22,7 +22,8 @@ self-host, upgrade PostgREST when you upgrade this package.
 ## Usage
 
 The client takes the URL of PostgREST and the HTTP session to send requests
-with. Leaving the context manager closes the session:
+with. Leaving the context manager, or calling `aclose()` (`close()` on the sync
+client), closes the session:
 
 ```python
 import asyncio

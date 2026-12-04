@@ -6,6 +6,7 @@ from httpx import Client as SyncHttpxClient
 from supabase_auth import SyncMemoryStorage, SyncSupabaseAuthClient
 from supabase_auth.types import AuthChangeEvent, AuthStateChange
 from supabase_utils.http.adapters.httpx import HttpxSession
+from supabase_utils.http.io import _SharedHttpSession
 
 from supabase import (
     AuthClientOptions,
@@ -40,7 +41,9 @@ def test_rpc_client(create_client: SyncClientCallable) -> None:
 
 def test_function_initialization(create_client: SyncClientCallable) -> None:
     with create_client(url, key) as client:
-        assert client.functions.executor.session is client.http_session
+        session = client.functions.executor.session
+        assert isinstance(session, _SharedHttpSession)
+        assert session.session is client.http_session
 
 
 def test_uses_key_as_authorization_header_by_default(

@@ -165,7 +165,7 @@ def test_sync_upload_rejects_an_async_iterator(storage: Storage) -> None:
 
 def test_download_stream_gives_the_head_and_then_the_body(storage: Storage) -> None:
     with storage.sync_client().from_("bucket").download_stream("a.txt") as download:
-        assert download.status == 200
+        assert download.status_code == 200
         assert download.content_length == 10
         assert download.content_type == "text/x"
         assert b"".join(download) == BODY
@@ -174,7 +174,7 @@ def test_download_stream_gives_the_head_and_then_the_body(storage: Storage) -> N
 def test_download_stream_sends_the_cache_nonce(storage: Storage) -> None:
     bucket = storage.sync_client().from_("bucket")
     with bucket.download_stream("a.txt", cache_nonce="v2") as download:
-        assert download.status == 200
+        assert download.status_code == 200
     assert storage.requests[-1].url.params["cacheNonce"] == "v2"
 
 
@@ -190,14 +190,14 @@ async def test_async_download_stream_gives_the_head_and_then_the_body(
 ) -> None:
     bucket = storage.async_client().from_("bucket")
     async with bucket.download_stream("a.txt") as download:
-        assert download.status == 200
+        assert download.status_code == 200
         assert b"".join([chunk async for chunk in download]) == BODY
 
 
 def test_download_stream_returns_a_partial_response(storage: Storage) -> None:
     bucket = storage.sync_client().from_("bucket")
     with bucket.download_stream("partial.txt") as download:
-        assert download.status == 206
+        assert download.status_code == 206
         assert download.headers.get("content-range") == "bytes 0-4/10"
         assert download.read() == b"01234"
 
@@ -360,7 +360,7 @@ def test_download_raises_when_the_range_is_ignored(storage: Storage) -> None:
     with pytest.raises(StorageRangeIgnoredError) as caught:
         bucket.download("a.txt", offset=2, length=3)
     assert caught.value.byte_range == "bytes=2-4"
-    assert caught.value.status == 200
+    assert caught.value.status_code == 200
     assert "bytes=2-4" in str(caught.value)
     assert "200" in str(caught.value)
     assert not isinstance(caught.value, StorageApiError)
@@ -397,7 +397,7 @@ def test_an_invalid_range_raises_before_sending(
 def test_download_stream_sends_the_byte_range(storage: Storage) -> None:
     bucket = storage.sync_client().from_("bucket")
     with bucket.download_stream("ranged.txt", offset=4, length=2) as download:
-        assert download.status == 206
+        assert download.status_code == 206
         assert download.headers.get("content-range") == "bytes 4-5/10"
         assert download.read() == BODY[4:6]
     assert storage.requests[0].headers["range"] == "bytes=4-5"
@@ -406,7 +406,7 @@ def test_download_stream_sends_the_byte_range(storage: Storage) -> None:
 def test_download_stream_returns_an_ignored_range_as_it_is(storage: Storage) -> None:
     bucket = storage.sync_client().from_("bucket")
     with bucket.download_stream("a.txt", offset=4) as download:
-        assert download.status == 200
+        assert download.status_code == 200
         assert download.read() == BODY
 
 

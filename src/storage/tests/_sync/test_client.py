@@ -271,7 +271,7 @@ def test_client_download_byte_range(
     with storage_file_client.download_stream(
         file.bucket_path, offset=3, if_match=etag
     ) as download:
-        assert download.status == 206
+        assert download.status_code == 206
         download.write_to(partial, resume=True)
     assert partial.read_bytes() == file.file_content
 
@@ -571,7 +571,7 @@ def test_client_upload_streams_an_iterator_and_downloads_a_stream(
 
     destination = tmp_path / "download"
     with storage_file_client.download_stream(file.bucket_path) as download:
-        assert download.status == 200
+        assert download.status_code == 200
         assert download.content_type == file.mime_type
         download.write_to(destination)
     assert destination.read_bytes() == file.file_content
@@ -614,7 +614,7 @@ def test_client_info_with_error(
 
     """Ensure StorageException is raised when signed URL creation fails"""
     mock_error_response = Mock(spec=Response)
-    mock_error_response.status = 404
+    mock_error_response.status_code = 404
     mock_error_response.is_success = False
     mock_error_response.content = b'{"error": "Custom error message", "statusCode": 404, "message": "File not found"}'
 

@@ -1972,6 +1972,16 @@ supporting_symbols:
   - Client.storage
   - Client.functions
   - Client.close
+  - AsyncPostgrestClient.aclose
+  - SyncPostgrestClient.close
+  - AsyncStorageClient.aclose
+  - SyncStorageClient.close
+  - AsyncFunctionsClient.aclose
+  - SyncFunctionsClient.close
+  - AsyncSupabaseAuthClient.aclose
+  - SyncSupabaseAuthClient.close
+  - AsyncSupabaseAuthAdmin.aclose
+  - SyncSupabaseAuthAdmin.close
   - AuthClientOptions
   - StorageClientOptions
   - SupabaseException

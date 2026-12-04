@@ -37,7 +37,7 @@ class FunctionResponseStream:
     """
 
     def __init__(self, response: StreamedResponse) -> None:
-        self.status = response.status
+        self.status_code = response.status_code
         """The HTTP status."""
         self.headers = response.headers
         """The response headers."""
@@ -79,7 +79,7 @@ class AsyncFunctionResponseStream:
     """
 
     def __init__(self, response: AsyncStreamedResponse) -> None:
-        self.status = response.status
+        self.status_code = response.status_code
         """The HTTP status."""
         self.headers = response.headers
         """The response headers."""

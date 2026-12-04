@@ -87,8 +87,8 @@ def generate_default_error_message(response: Response) -> dict[str, Any]:
     status otherwise.
     """
     return {
-        "message": _status_phrase(response.status),
-        "code": _proxy_status_error_code(response) or str(response.status),
+        "message": _status_phrase(response.status_code),
+        "code": _proxy_status_error_code(response) or str(response.status_code),
         "hint": None,
         "details": _decode_body(response),
     }

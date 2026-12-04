@@ -86,7 +86,7 @@ def _request_auth(client: Client | AsyncClient, request: HttpxRequest) -> Auth |
 
 def to_supabase_response(req: Request, resp: HttpxResponse) -> Response:
     return Response(
-        status=resp.status_code,
+        status_code=resp.status_code,
         content=resp.content,
         headers=Headers.from_mapping(resp.headers),
         request=req,
@@ -153,7 +153,7 @@ class HttpxSession:
         try:
             yield StreamedResponse(
                 headers=Headers.from_mapping(response.headers),
-                status=response.status_code,
+                status_code=response.status_code,
                 request=request,
                 body=_sync_body(request, response),
             )
@@ -226,7 +226,7 @@ class AsyncHttpxSession:
         try:
             yield AsyncStreamedResponse(
                 headers=Headers.from_mapping(response.headers),
-                status=response.status_code,
+                status_code=response.status_code,
                 request=request,
                 body=_async_body(request, response),
             )

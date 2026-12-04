@@ -168,3 +168,33 @@ async def test_aclose_can_be_called_twice() -> None:
 
     assert isinstance(client.http_session, AsyncHttpxSession)
     assert client.http_session.client.is_closed
+
+
+def test_closing_a_service_leaves_the_http_session_open() -> None:
+    client = supabase.httpx.create_client(URL, KEY)
+    assert isinstance(client.http_session, HttpxSession)
+
+    client.postgrest.close()
+    client.storage.close()
+    client.functions.close()
+    client.auth.close()
+    with client.schema("other"):
+        pass
+
+    assert not client.http_session.client.is_closed
+    client.close()
+
+
+async def test_aclosing_a_service_leaves_the_http_session_open() -> None:
+    client = supabase.httpx.create_async_client(URL, KEY)
+    assert isinstance(client.http_session, AsyncHttpxSession)
+
+    await client.postgrest.aclose()
+    await client.storage.aclose()
+    await client.functions.aclose()
+    await client.auth.aclose()
+    async with client.schema("other"):
+        pass
+
+    assert not client.http_session.client.is_closed
+    await client.aclose()

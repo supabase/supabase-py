@@ -24,7 +24,7 @@ def make_response(status: int, content: bytes = b"{}") -> Response:
     return Response(
         headers=Headers.empty(),
         content=content,
-        status=status,
+        status_code=status,
         request=Request(
             url=URL("https://example.com/auth/v1/token"),
             method="POST",

@@ -166,7 +166,7 @@ def test_an_iterator_body_is_never_retried(sleeps: list[float]) -> None:
     response = sync_io(recorder).communicate(
         BASE_URL, Headers.empty(), upload(post(chunks()))
     )
-    assert response.status == 503
+    assert response.status_code == 503
     assert len(recorder.requests) == 1
     assert sleeps == []
 
@@ -177,7 +177,7 @@ def test_sync_stream_returns_the_head_before_the_body() -> None:
     with executor.stream(
         BASE_URL, Headers.empty(), EmptyRequest(path=["file"], method="GET")
     ) as response:
-        assert response.status == 200
+        assert response.status_code == 200
         assert response.headers.get("content-length") == "10"
         assert b"".join(response.body) == b"0123456789"
 
@@ -196,7 +196,7 @@ def test_sync_stream_retries_before_the_head(sleeps: list[float]) -> None:
     with sync_io(recorder).stream(
         BASE_URL, Headers.empty(), EmptyRequest(path=["file"], method="GET")
     ) as response:
-        assert response.status == 200
+        assert response.status_code == 200
     assert [r.headers.get("x-retry-count") for r in recorder.requests] == [None, "1"]
     assert sleeps == [0.5]
 
@@ -274,7 +274,7 @@ def test_sync_receive_reads_an_error_body_without_observing_it(
     response = sync_io(recorder).receive(
         BASE_URL, Headers.empty(), EmptyRequest(path=["file"], method="GET"), observe
     )
-    assert response.status == 404
+    assert response.status_code == 404
     assert response.content == b"0123456789"
     assert len(recorder.requests) == 2
 
@@ -407,7 +407,7 @@ def test_sync_session_follows_a_body_keeping_redirect_only_with_a_replayable_bod
     response = SyncHttpIO(HttpxSession(client)).communicate(
         BASE_URL, Headers.empty(), upload(post(content()))
     )
-    assert response.status == status
+    assert response.status_code == status
     assert bodies == sent
 
 
@@ -426,7 +426,7 @@ async def test_async_session_follows_a_body_keeping_redirect_only_with_a_replaya
     response = await AsyncHttpIO(AsyncHttpxSession(client)).communicate(
         BASE_URL, Headers.empty(), upload(post(content()))
     )
-    assert response.status == status
+    assert response.status_code == status
     assert bodies == sent
 
 
@@ -439,7 +439,7 @@ def test_sync_session_does_not_follow_a_method_keeping_301_with_a_one_shot_body(
     response = SyncHttpIO(HttpxSession(client)).communicate(
         BASE_URL, Headers.empty(), upload(request)
     )
-    assert response.status == 301
+    assert response.status_code == 301
     assert bodies == [b"hello world"]
 
 
@@ -449,5 +449,5 @@ def test_sync_session_follows_a_301_that_turns_a_post_into_a_get() -> None:
     response = SyncHttpIO(HttpxSession(client)).communicate(
         BASE_URL, Headers.empty(), upload(post(chunks()))
     )
-    assert response.status == 200
+    assert response.status_code == 200
     assert bodies == [b"hello world", b""]

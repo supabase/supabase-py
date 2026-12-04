@@ -74,7 +74,7 @@ async def test_round_trip(server: TestServer) -> None:
             base_url(server), Headers.from_mapping({"apikey": "key"}), create_item()
         )
     assert session.client.closed
-    assert response.status == 201
+    assert response.status_code == 201
     assert response.content == b'{"name":"x"}'
     assert response.headers.get("x-method") == "POST"
     assert response.headers.get("x-query") == "select=id"
@@ -88,7 +88,7 @@ async def test_error_status_is_returned(server: TestServer) -> None:
         response = await AsyncHttpIO(session).communicate(
             base_url(server), Headers.empty(), get_missing()
         )
-    assert response.status == 404
+    assert response.status_code == 404
     assert response.is_error
     assert response.content == b"missing"
     assert response.headers.get("content-type") == "text/plain; charset=utf-8"
@@ -176,7 +176,7 @@ async def test_drops_credentials_on_cross_origin_redirect(
         response = await session.send(
             credential_request(redirect_server, "/cross-origin")
         )
-    assert response.status == 200
+    assert response.status_code == 200
     assert response.headers.get("x-apikey") == ""
     assert response.headers.get("x-authorization") == ""
 
@@ -188,7 +188,7 @@ async def test_keeps_credentials_on_same_origin_redirect(
         response = await session.send(
             credential_request(redirect_server, "/same-origin")
         )
-    assert response.status == 200
+    assert response.status_code == 200
     assert response.headers.get("x-apikey") == "service-role-key"
     assert response.headers.get("x-authorization") == "Bearer jwt"
 
@@ -215,7 +215,7 @@ async def test_does_not_resend_credentials_after_leaving_origin(
         response = await session.send(
             credential_request(redirect_server, "/bounce-back")
         )
-    assert response.status == 200
+    assert response.status_code == 200
     assert response.headers.get("x-apikey") == ""
     assert response.headers.get("x-authorization") == ""
 
@@ -255,7 +255,7 @@ async def test_error_status_is_returned_on_a_session_that_raises(
         response = await AsyncHttpIO(session).communicate(
             base_url(server), Headers.empty(), get_missing()
         )
-    assert response.status == 404
+    assert response.status_code == 404
     assert response.content == b"missing"
 
 
@@ -280,7 +280,7 @@ async def test_request_timeout_overrides_session_read_timeout(
         response = await AsyncHttpIO(session, request_timeout=5).communicate(
             base_url(server), Headers.empty(), get_slow(None)
         )
-    assert response.status == 200
+    assert response.status_code == 200
 
 
 async def test_request_timeout_keeps_session_total() -> None:
