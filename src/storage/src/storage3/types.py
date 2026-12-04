@@ -29,7 +29,7 @@ class Bucket(BaseModel, extra="ignore"):
     updated_at: datetime
     file_size_limit: int | None
     allowed_mime_types: list[str] | None
-    type: Literal["STANDARD", "ANALYTICS"] | None = None
+    type: Literal["STANDARD", "ANALYTICS"] | str | None = None  # noqa: PYI051
     versioning_status: Literal["DISABLED", "ENABLED", "SUSPENDED"] | str | None = None  # noqa: PYI051
     """Whether writes keep the previous versions of a file. ``None`` on servers
     without object versioning. A status this client does not know is kept as
@@ -225,10 +225,10 @@ class ListFolder(BaseModel):
 
 
 class ListResult(BaseModel):
-    hasNext: bool
+    has_next: bool = Field(alias="hasNext")
     folders: list[ListFolder]
     objects: list[ListObject]
-    nextCursor: str | None = None
+    next_cursor: str | None = Field(default=None, alias="nextCursor")
 
 
 class UploadResponse(BaseModel):
@@ -253,13 +253,13 @@ class CreateSignedUrlResponse:
 
 
 class SignedUrlJsonResponse(BaseModel, extra="ignore"):
-    signedURL: str
+    signed_url: str = Field(alias="signedURL")
 
 
 class SignedUrlsJsonItem(BaseModel, extra="ignore"):
     error: str | None
     path: str
-    signedURL: str | None
+    signed_url: str | None = Field(alias="signedURL")
 
 
 SignedUrlsJsonResponse = TypeAdapter(list[SignedUrlsJsonItem])
@@ -278,12 +278,12 @@ class MetadataConfiguration(BaseModel, extra="ignore"):
 
 
 class ListIndexesResponseItem(BaseModel, extra="ignore"):
-    indexName: str
+    index_name: str = Field(alias="indexName")
 
 
 class ListVectorIndexesResponse(BaseModel, extra="ignore"):
     indexes: list[ListIndexesResponseItem]
-    nextToken: str | None = None
+    next_token: str | None = Field(default=None, alias="nextToken")
 
 
 class VectorIndex(BaseModel, extra="ignore"):
@@ -291,7 +291,7 @@ class VectorIndex(BaseModel, extra="ignore"):
     bucket_name: str = Field(alias="vectorBucketName")
     data_type: str = Field(alias="dataType")
     dimension: int
-    distance_metric: DistanceMetric = Field(alias="distanceMetric")
+    distance_metric: DistanceMetric | str = Field(alias="distanceMetric")
     metadata: MetadataConfiguration | None = Field(
         alias="metadataConfiguration", default=None
     )
@@ -328,7 +328,7 @@ class GetVectorsResponse(BaseModel, extra="ignore"):
 
 class ListVectorsResponse(BaseModel, extra="ignore"):
     vectors: list[VectorMatch]
-    nextToken: str | None = None
+    next_token: str | None = Field(default=None, alias="nextToken")
 
 
 class QueryVectorsResponse(BaseModel, extra="ignore"):
@@ -337,7 +337,7 @@ class QueryVectorsResponse(BaseModel, extra="ignore"):
 
 class AnalyticsBucket(BaseModel, extra="ignore"):
     name: str
-    type: Literal["ANALYTICS"] | None = None
+    type: Literal["ANALYTICS"] | str | None = None  # noqa: PYI051
     format: str | None = None
     created_at: datetime
     updated_at: datetime
@@ -354,24 +354,26 @@ class AnalyticsBucketDeleteResponse(BaseModel, extra="ignore"):
 
 
 class VectorBucketEncryptionConfiguration(BaseModel, extra="ignore"):
-    kmsKeyArn: str | None = None
-    sseType: str | None = None
+    kms_key_arn: str | None = Field(default=None, alias="kmsKeyArn")
+    sse_type: str | None = Field(default=None, alias="sseType")
 
 
 class VectorBucket(BaseModel, extra="ignore"):
-    vectorBucketName: str
-    creationTime: datetime | None = None
-    encryptionConfiguration: VectorBucketEncryptionConfiguration | None = None
+    bucket_name: str = Field(alias="vectorBucketName")
+    creation_time: datetime | None = Field(default=None, alias="creationTime")
+    encryption_configuration: VectorBucketEncryptionConfiguration | None = Field(
+        default=None, alias="encryptionConfiguration"
+    )
 
 
 class GetVectorBucketResponse(BaseModel, extra="ignore"):
-    vectorBucket: VectorBucket
+    vector_bucket: VectorBucket = Field(alias="vectorBucket")
 
 
 class ListVectorBucketsItem(BaseModel, extra="ignore"):
-    vectorBucketName: str
+    bucket_name: str = Field(alias="vectorBucketName")
 
 
 class ListVectorBucketsResponse(BaseModel, extra="ignore"):
-    vectorBuckets: list[ListVectorBucketsItem]
-    nextToken: str | None = None
+    vector_buckets: list[ListVectorBucketsItem] = Field(alias="vectorBuckets")
+    next_token: str | None = Field(default=None, alias="nextToken")

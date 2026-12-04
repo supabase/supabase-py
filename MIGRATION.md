@@ -97,18 +97,18 @@ The legacy `POST /object/list` endpoint is gone. `list()` now calls
 removed. The listing types lose their version number. `ListBody` reuses the name
 of the removed legacy request body, with the shape of the former `SearchV2Body`.
 
-| Before                                             | After                                               |
-| -------------------------------------------------- | --------------------------------------------------- |
-| `list_v2(prefix="photos/")`                        | `list("photos/")`                                   |
-| `list("photos")`                                   | `list("photos/", with_delimiter=True)`              |
-| `list("photos", search="cat")`                     | `list("photos/cat", with_delimiter=True)`           |
-| `list("photos", limit=50, offset=50)`              | `list("photos/", limit=50, cursor=page.nextCursor)` |
-| `list("photos", sortBy=SortByType(column="name"))` | `list("photos/", sort_by=SortBy(column="name"))`    |
-| `SortByV2`                                         | `SortBy`                                            |
-| `SearchV2Body`                                     | `ListBody`                                          |
-| `SearchV2Result`                                   | `ListResult`                                        |
-| `SearchV2Object`                                   | `ListObject`                                        |
-| `SearchV2Folder`                                   | `ListFolder`                                        |
+| Before                                             | After                                                |
+| -------------------------------------------------- | ---------------------------------------------------- |
+| `list_v2(prefix="photos/")`                        | `list("photos/")`                                    |
+| `list("photos")`                                   | `list("photos/", with_delimiter=True)`               |
+| `list("photos", search="cat")`                     | `list("photos/cat", with_delimiter=True)`            |
+| `list("photos", limit=50, offset=50)`              | `list("photos/", limit=50, cursor=page.next_cursor)` |
+| `list("photos", sortBy=SortByType(column="name"))` | `list("photos/", sort_by=SortBy(column="name"))`     |
+| `SortByV2`                                         | `SortBy`                                             |
+| `SearchV2Body`                                     | `ListBody`                                           |
+| `SearchV2Result`                                   | `ListResult`                                         |
+| `SearchV2Object`                                   | `ListObject`                                         |
+| `SearchV2Folder`                                   | `ListFolder`                                         |
 | `ListFileObject`                                   | `ListObject` and `ListFolder`                       |
 
 `prefix` is the first positional parameter; the other parameters are
@@ -133,9 +133,9 @@ for folder in page.folders:
     print(folder.name)
 for object in page.objects:
     print(object.name, object.metadata)
-while page.hasNext:
+while page.has_next:
     page = bucket.list(
-        "2024/", with_delimiter=True, sort_by=sort_by, cursor=page.nextCursor
+        "2024/", with_delimiter=True, sort_by=sort_by, cursor=page.next_cursor
     )
 ```
 
@@ -144,7 +144,7 @@ What the legacy endpoint offered and `list()` does not:
 - **Case-insensitive prefix matching.** The legacy endpoint lowercased both the
   prefix and the key. `list()` compares byte by byte, so `list("avatars/john")`
   no longer matches `avatars/John.png`.
-- **`offset` paging.** Page with the `nextCursor` of the previous page, sent
+- **`offset` paging.** Page with the `next_cursor` of the previous page, sent
   together with the same arguments as the first page.
 - **`search`.** The legacy endpoint appended it to the prefix and matched the
   result as a prefix, so pass the joined prefix instead. The only difference is

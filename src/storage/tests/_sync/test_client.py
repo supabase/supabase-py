@@ -891,7 +891,7 @@ def test_client_list(
 
     result = storage_file_client.list()
 
-    assert not result.hasNext
+    assert not result.has_next
     assert len(result.folders) == 0
     assert len(result.objects) == 1
     object = result.objects[0]
@@ -910,7 +910,7 @@ def test_client_list_folder(
 
     result = storage_file_client.list(with_delimiter=True)
 
-    assert not result.hasNext
+    assert not result.has_next
     assert len(result.objects) == 0
     assert len(result.folders) == 1
     folder = result.folders[0]
@@ -927,7 +927,7 @@ def test_client_list_folder_and_object(
 
     result = storage_file_client.list(f"{file.bucket_folder}/", with_delimiter=True)
 
-    assert not result.hasNext
+    assert not result.has_next
     assert [folder.name for folder in result.folders] == [
         f"{file.bucket_folder}/nested/"
     ]
@@ -956,8 +956,8 @@ def test_client_list_paginated(
             limit=2,
             cursor=cursor,
         )
-        has_next = result.hasNext
-        cursor = result.nextCursor or ""
+        has_next = result.has_next
+        cursor = result.next_cursor or ""
 
         assert len(result.objects) == 2
         assert all(f.name.startswith(file.bucket_path) for f in result.objects)

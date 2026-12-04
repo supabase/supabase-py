@@ -189,7 +189,7 @@ async def test_query_vectors_sends_top_k(use_async: bool) -> None:
         lambda client: client.vectors()
         .from_("embeddings")
         .index("docs")
-        .query(VectorData(float32=[0.1, 0.2]), topK=3),
+        .query(VectorData(float32=[0.1, 0.2]), top_k=3),
     )
 
     assert captured["url"].endswith("/vector/QueryVectors")
@@ -212,7 +212,7 @@ async def test_query_vectors_requires_top_k(use_async: bool) -> None:
         requests.append(request)
         return Response(200, json={"vectors": []}, request=request)
 
-    with pytest.raises(TypeError, match="topK"):
+    with pytest.raises(TypeError, match="top_k"):
         await call_with_client(
             use_async,
             handler,
