@@ -10,7 +10,12 @@ import requests
 from httpx import AsyncClient, Client, Request, Response
 from supabase_utils.http.adapters.httpx import AsyncHttpxSession, HttpxSession
 
-from storage3 import AsyncStorageClient, StorageApiError, SyncStorageClient
+from storage3 import (
+    AsyncStorageClient,
+    MessageResponse,
+    StorageApiError,
+    SyncStorageClient,
+)
 
 from .utils import STORAGE_URL, call_with_client, use_async
 
@@ -26,7 +31,7 @@ async def test_analytics_list_sends_camel_case_sort_params(use_async: bool) -> N
     await call_with_client(
         use_async,
         handler,
-        lambda client: client.analytics().list(
+        lambda client: client.analytics().list_buckets(
             limit=5,
             offset=10,
             sort_column="created_at",
@@ -60,9 +65,9 @@ def _analytics_error(request: Request) -> Response:
 
 
 _ANALYTICS_CALLS: list[Callable[[Any], Any]] = [
-    lambda client: client.analytics().create("missing"),
-    lambda client: client.analytics().list(),
-    lambda client: client.analytics().delete("missing"),
+    lambda client: client.analytics().create_bucket("missing"),
+    lambda client: client.analytics().list_buckets(),
+    lambda client: client.analytics().delete_bucket("missing"),
 ]
 
 
@@ -188,3 +193,15 @@ def test_analytics_catalog_without_api_key_raises_value_error() -> None:
         sync_client.analytics().catalog("warehouse", "access-key", "secret-key")
     with pytest.raises(ValueError, match="apiKey"):
         async_client.analytics().catalog("warehouse", "access-key", "secret-key")
+
+
+@use_async
+async def test_analytics_delete_bucket_returns_the_message(use_async: bool) -> None:
+    def handler(request: Request) -> Response:
+        return Response(200, json={"message": "Successfully deleted"}, request=request)
+
+    result = await call_with_client(
+        use_async, handler, lambda client: client.analytics().delete_bucket("logs")
+    )
+
+    assert result == MessageResponse(message="Successfully deleted")

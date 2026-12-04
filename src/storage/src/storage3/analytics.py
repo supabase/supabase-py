@@ -21,15 +21,13 @@ from .exceptions import _validate_adapter, _validate_model
 from .file_api import _bucket_id_segment
 from .types import (
     AnalyticsBucket,
-    AnalyticsBucketDeleteResponse,
     AnalyticsBucketsParser,
+    MessageResponse,
     SortColumn,
     SortOrder,
 )
 
 if TYPE_CHECKING:
-    import builtins
-
     from pyiceberg.catalog.rest import RestCatalog
 
 
@@ -40,7 +38,7 @@ class StorageAnalyticsClient[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
     executor: HttpIO
 
     @handle_http_io
-    def create(self, bucket_name: str) -> HttpMethod[AnalyticsBucket]:
+    def create_bucket(self, bucket_name: str) -> HttpMethod[AnalyticsBucket]:
         body = {"name": bucket_name}
         response = yield JSONRequest(
             method="POST",
@@ -50,20 +48,33 @@ class StorageAnalyticsClient[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
         return _validate_model(response, AnalyticsBucket)
 
     @handle_http_io
-    def list(
+    def list_buckets(
         self,
+        *,
         limit: int | None = None,
         offset: int | None = None,
+        search: str | None = None,
         sort_column: SortColumn | None = None,
         sort_order: SortOrder | None = None,
-        search: str | None = None,
-    ) -> HttpMethod[builtins.list[AnalyticsBucket]]:
+    ) -> HttpMethod[list[AnalyticsBucket]]:
+        """Retrieves the analytics buckets.
+
+        Args:
+            limit: The maximum number of buckets to return.
+            offset: The number of buckets to skip.
+            search: Only returns the buckets whose name contains this text.
+            sort_column: The column to sort the buckets by.
+            sort_order: The direction to sort the buckets in.
+
+        Returns:
+            The buckets.
+        """
         params = {
             "limit": limit,
             "offset": offset,
+            "search": search,
             "sortColumn": sort_column,
             "sortOrder": sort_order,
-            "search": search,
         }
         filtered_params = URLQuery.from_mapping(
             {k: v for k, v in params.items() if v is not None}
@@ -76,12 +87,12 @@ class StorageAnalyticsClient[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
         return _validate_adapter(response, AnalyticsBucketsParser)
 
     @handle_http_io
-    def delete(self, bucket_name: str) -> HttpMethod[AnalyticsBucketDeleteResponse]:
+    def delete_bucket(self, bucket_name: str) -> HttpMethod[MessageResponse]:
         response = yield EmptyRequest(
             method="DELETE",
             path=["bucket", _bucket_id_segment(bucket_name)],
         )
-        return _validate_model(response, AnalyticsBucketDeleteResponse)
+        return _validate_model(response, MessageResponse)
 
     def catalog(
         self, catalog_name: str, access_key_id: str, secret_access_key: str
