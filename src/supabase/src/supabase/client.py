@@ -881,7 +881,7 @@ class AsyncClient(SupabaseClient[AsyncHttpIO, AsyncSupportedStorage]):
         client more than once is safe.
         """
         if self._auth is not None:
-            self._auth.stop_auto_refresh()
+            self._auth._session_manager.close()
         for task in self._realtime_auth_tasks:
             task.cancel()
         try:

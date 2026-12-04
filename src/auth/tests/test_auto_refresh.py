@@ -275,3 +275,29 @@ def test_sync_stop_auto_refresh_cancels_the_scheduled_refresh() -> None:
     manager.save_session(session_expiring_in(3600))
     assert manager.refresh_token_timer is None
     assert endpoint.requests == []
+
+
+async def test_async_stop_auto_refresh_lets_a_refresh_in_flight_finish() -> None:
+    release = asyncio.Event()
+
+    async def slow_refresh(request: Request) -> Response:
+        await release.wait()
+        return refreshed(request)
+
+    client = AsyncSupabaseAuthClient(
+        url="http://auth.test",
+        http_session=AsyncHttpxSession(
+            client=AsyncClient(transport=MockTransport(slow_refresh))
+        ),
+    )
+    await client._session_manager.save_session(session_expiring_in(2))
+    pending = asyncio.create_task(client.get_session())
+    await asyncio.sleep(0.05)
+
+    client.stop_auto_refresh()
+    release.set()
+
+    session = await asyncio.wait_for(pending, timeout=5)
+    assert session is not None
+    assert session.refresh_token == "new-refresh"
+    assert client._session_manager.refresh_token_timer is None

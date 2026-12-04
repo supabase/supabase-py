@@ -741,8 +741,10 @@ class AsyncSupabaseAuthClient(
     def stop_auto_refresh(self) -> None:
         """Stops refreshing the session in the background.
 
-        Cancels the scheduled refresh and the one in flight. The session is
-        no longer refreshed before it expires, until a new client is created.
+        Cancels the scheduled refresh. A refresh in flight finishes. From then
+        on the client behaves as if it was created with
+        `auto_refresh_token=False`: `get_session()` still refreshes an
+        expiring session, but nothing refreshes it in the background.
         """
         self._session_manager.stop_auto_refresh()
 
@@ -1450,8 +1452,10 @@ class SyncSupabaseAuthClient(SupabaseAuthHttpClient[SyncHttpIO, _SyncSessionMana
     def stop_auto_refresh(self) -> None:
         """Stops refreshing the session in the background.
 
-        Cancels the scheduled refresh and the one in flight. The session is
-        no longer refreshed before it expires, until a new client is created.
+        Cancels the scheduled refresh. A refresh in flight finishes. From then
+        on the client behaves as if it was created with
+        `auto_refresh_token=False`: `get_session()` still refreshes an
+        expiring session, but nothing refreshes it in the background.
         """
         self._session_manager.stop_auto_refresh()
 

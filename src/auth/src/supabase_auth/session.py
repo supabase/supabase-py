@@ -265,13 +265,17 @@ class _AsyncSessionManager(_SessionManagerCommon[AsyncHttpIO]):
         exc: BaseException | None,
         tb: TracebackType | None,
     ) -> None:
-        self.stop_auto_refresh()
+        self.close()
 
     def stop_auto_refresh(self) -> None:
-        """Cancel the scheduled refresh and the refresh in flight, and
-        schedule no new one."""
+        """Cancel the scheduled refresh and schedule no new one. A refresh
+        in flight finishes."""
         self.auto_refresh_token = False
         self._cancel_refresh_timer()
+
+    def close(self) -> None:
+        """Stop the auto refresh and cancel the refresh in flight."""
+        self.stop_auto_refresh()
         task, self._refresh_task = self._refresh_task, None
         if task is not None:
             task.cancel()
