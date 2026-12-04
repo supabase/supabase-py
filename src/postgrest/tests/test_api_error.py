@@ -151,7 +151,7 @@ def test_api_error_without_body_reads_the_proxy_status_code(
             "https://example.com", http_session=HttpxSession(client=http)
         )
         with pytest.raises(PostgrestAPIError) as exc_info:
-            client.from_("test").select("*", head=True).execute()
+            client.from_("test").select("*").head().execute()
 
     error = exc_info.value
     assert error.code == code

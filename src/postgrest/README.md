@@ -57,6 +57,16 @@ await countries.update({"capital": "Hà Nội"}).eq("name", "Việt Nam").execut
 await countries.delete().eq("name", "Việt Nam").execute()
 ```
 
+A write returns no rows unless `select()` asks for them, and `count()` adds the
+number of rows a query matches:
+
+```python
+countries = client.from_("countries")
+inserted = await countries.insert({"name": "Lào"}).select("id").execute()
+page = await countries.select("name").range(0, 9).count().execute()
+total: int = page.count
+```
+
 An update or delete without a filter raises `ValueError` before anything is
 sent. Call `all()` to affect every row on purpose:
 

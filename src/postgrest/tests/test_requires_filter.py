@@ -6,10 +6,16 @@ from supabase_utils.http.adapters.httpx import AsyncHttpxSession, HttpxSession
 from supabase_utils.http.io import SyncHttpIO
 
 from postgrest import AsyncPostgrestClient, Mutation, SyncPostgrestClient
-from postgrest.request_builder import MutationRequestBuilder, RequestBuilder
+from postgrest.request_builder import (
+    MutationRequestBuilder,
+    RequestBuilder,
+    ReturningMutationRequestBuilder,
+)
 
-type Query = MutationRequestBuilder[SyncHttpIO]
-type Write = Callable[[RequestBuilder[SyncHttpIO]], Query]
+type Query = (
+    MutationRequestBuilder[SyncHttpIO] | ReturningMutationRequestBuilder[SyncHttpIO]
+)
+type Write = Callable[[RequestBuilder[SyncHttpIO]], MutationRequestBuilder[SyncHttpIO]]
 type Scope = Callable[[Query], Query]
 type Finish = Callable[[Query], object]
 type QueryParameters = list[tuple[str, str]]
@@ -42,10 +48,10 @@ WRITES: dict[str, tuple[Write, str]] = {
 FINISHES: dict[str, Finish] = {
     "execute": lambda query: query.execute(),
     "select": lambda query: query.select("id").execute(),
-    "single": lambda query: query.single().execute(),
-    "maybe_single": lambda query: query.maybe_single().execute(),
-    "csv": lambda query: query.csv().execute(),
-    "explain": lambda query: query.explain().execute(),
+    "single": lambda query: query.select().single().execute(),
+    "maybe_single": lambda query: query.select().maybe_single().execute(),
+    "csv": lambda query: query.select().csv().execute(),
+    "explain": lambda query: query.select().explain().execute(),
     "limit": lambda query: query.order("id").limit(1).execute(),
     "max_affected": lambda query: query.max_affected(1).execute(),
     "request_timeout": lambda query: query.request_timeout(3).execute(),
@@ -72,7 +78,7 @@ EMBEDDED_FILTERS: dict[str, Scope] = {
     "not_dotted_column": lambda query: query.not_.eq("cities.name", "Paris"),
     "dotted_json_path": lambda query: query.eq("cities.data->>a.b", "Paris"),
     "reference_table_or": lambda query: query.or_(
-        "name.eq.Paris,name.eq.Lyon", reference_table="cities"
+        "name.eq.Paris,name.eq.Lyon", referenced_table="cities"
     ),
 }
 

@@ -3,7 +3,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, override
 
-from .filter import ColumnExpression, Filter, FilterOperator, Row, Value
+from .filter import ColumnExpression, Filter, Row, Value
+from .types import FilterOperator
 
 if TYPE_CHECKING:
     from .partial_row import PartialRow

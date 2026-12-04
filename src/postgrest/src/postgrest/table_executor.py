@@ -9,9 +9,9 @@ from supabase_utils.http.io import AsyncHttpIO, SyncHttpIO
 from ._parsing import InvalidResponseBodyError, parse_json, parse_object, parse_rows
 from .relation import _check_embedded, _scope_parameters, _select_entries
 from .request_builder import (
-    APIResponse,
     PostgrestRequest,
     _affected_no_row,
+    _counted,
     _dry_run,
     _explain,
     _filters_embedded_resource,
@@ -21,6 +21,7 @@ from .request_builder import (
     _maybe_single_row,
     _preferring,
     _raise_for_failure,
+    _response_count,
     _select_returned,
     pre_delete,
     pre_insert,
@@ -31,12 +32,11 @@ from .request_builder import (
 )
 from .table_request import (
     ExplainOptions,
-    ResultShape,
     TableOperation,
     TableRequest,
     TableResult,
 )
-from .types import CountMethod, ResponseShape, ReturnMethod
+from .types import CountMethod, ResultShape
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable
@@ -214,6 +214,8 @@ def _render(request: TableRequest) -> PostgrestRequest:
         _reject_transforms(request)
     else:
         rendered = _shaped(_transformed(rendered, request), request)
+        if request.count is not None and request.operation in _WRITES:
+            rendered = _counted(rendered, request.count)
     return _with_options(rendered, request)
 
 
@@ -231,8 +233,8 @@ def _operation(request: TableRequest) -> PostgrestRequest:
             payload = _payload(request)
             args = pre_insert(
                 payload,
-                count=request.count,
-                returning=_return_method(request),
+                count=None,
+                returning=request.returning,
                 upsert=False,
                 default_to_null=not isinstance(payload, list),
             )
@@ -240,8 +242,8 @@ def _operation(request: TableRequest) -> PostgrestRequest:
             payload = _payload(request)
             args = pre_upsert(
                 payload,
-                count=request.count,
-                returning=_return_method(request),
+                count=None,
+                returning=request.returning,
                 ignore_duplicates=request.ignore_duplicates,
                 on_conflict=",".join(
                     column.name for column in request.on_conflict or ()
@@ -251,11 +253,11 @@ def _operation(request: TableRequest) -> PostgrestRequest:
         case TableOperation.UPDATE:
             args = pre_update(
                 _payload(request),
-                count=request.count,
-                returning=_return_method(request),
+                count=None,
+                returning=request.returning,
             )
         case TableOperation.DELETE:
-            args = pre_delete(count=request.count, returning=_return_method(request))
+            args = pre_delete(count=None, returning=request.returning)
         case TableOperation.RPC:
             return pre_rpc(
                 table,
@@ -280,10 +282,6 @@ def _select_list(request: TableRequest) -> tuple[str, ...]:
     replaces with `*` when there are none, with the embeds the scopes of
     `request` require a match in joined as `!inner`."""
     return _select_entries(request.columns, request.embedded_scopes)
-
-
-def _return_method(request: TableRequest) -> ReturnMethod:
-    return ReturnMethod.REPRESENTATION if request.returning else ReturnMethod.MINIMAL
 
 
 def _payload(request: TableRequest) -> JSON:
@@ -429,12 +427,8 @@ def _shaped(rendered: PostgrestRequest, request: TableRequest) -> PostgrestReque
             return _maybe_single(rendered)
         case ResultShape.ROWS | ResultShape.NONE | ResultShape.HEAD | ResultShape.VALUE:
             return rendered
-        case ResultShape.SINGLE:
-            return replace(rendered, shape=ResponseShape.SINGLE)
-        case ResultShape.CSV:
-            return replace(rendered, shape=ResponseShape.CSV)
-        case ResultShape.GEOJSON:
-            return replace(rendered, shape=ResponseShape.GEOJSON)
+        case ResultShape.SINGLE | ResultShape.CSV | ResultShape.GEOJSON:
+            return replace(rendered, shape=request.shape)
         case ResultShape.EXPLAIN:
             options = request.explain or ExplainOptions()
             return _explain(
@@ -487,7 +481,7 @@ def _decode(response: Response, request: TableRequest) -> TableResult:
     ):
         return TableResult(data=None, count=None)
     _raise_for_failure(response, dry_run=request.dry_run)
-    count = APIResponse._get_count_from_http_request_response(response)
+    count = _response_count(response)
     try:
         data = _data(response, request)
     except InvalidResponseBodyError as error:

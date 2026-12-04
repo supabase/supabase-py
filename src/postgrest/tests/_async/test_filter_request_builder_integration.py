@@ -12,9 +12,10 @@ from postgrest.exceptions import PostgrestAPIError
 async def test_multivalued_param_httpx(postgrest_client: AsyncPostgrestClient) -> None:
     res = await (
         postgrest_client.from_("countries")
-        .select("country_name, iso", count=CountMethod.EXACT)
+        .select("country_name, iso")
         .lte("numcode", 8)
         .gte("numcode", 4)
+        .count(CountMethod.EXACT)
         .execute()
     )
 
@@ -28,9 +29,10 @@ async def test_multivalued_param_httpx(postgrest_client: AsyncPostgrestClient) -
 async def test_multivalued_param(postgrest_client: AsyncPostgrestClient) -> None:
     res = await (
         postgrest_client.from_("countries")
-        .select("country_name, iso", count=CountMethod.EXACT)
+        .select("country_name, iso")
         .lte("numcode", 8)
         .gte("numcode", 4)
+        .count(CountMethod.EXACT)
         .execute()
     )
 
@@ -98,8 +100,10 @@ async def test_head_query_error(postgrest_client: AsyncPostgrestClient) -> None:
     with pytest.raises(PostgrestAPIError) as exc_info:
         await (
             postgrest_client.from_("countries")
-            .select("*", count=CountMethod.EXACT, head=True)
+            .select("*")
             .eq("ref.othercol", 123)
+            .count(CountMethod.EXACT)
+            .head()
             .execute()
         )
 
@@ -449,7 +453,7 @@ async def test_or_on_reference_table(postgrest_client: AsyncPostgrestClient) -> 
     res = await (
         postgrest_client.from_("countries")
         .select("country_name, cities!inner(name)")
-        .or_("country_id.eq.10,name.eq.Paris", reference_table="cities")
+        .or_("country_id.eq.10,name.eq.Paris", referenced_table="cities")
         .execute()
     )
 
@@ -470,7 +474,7 @@ async def test_explain_json(postgrest_client: AsyncPostgrestClient) -> None:
     res = await (
         postgrest_client.from_("countries")
         .select("country_name, cities!inner(name)")
-        .or_("country_id.eq.10,name.eq.Paris", reference_table="cities")
+        .or_("country_id.eq.10,name.eq.Paris", referenced_table="cities")
         .explain(
             format="json",
             analyze=True,
@@ -502,7 +506,7 @@ async def test_explain_text(postgrest_client: AsyncPostgrestClient) -> None:
     res = await (
         postgrest_client.from_("countries")
         .select("country_name, cities!inner(name)")
-        .or_("country_id.eq.10,name.eq.Paris", reference_table="cities")
+        .or_("country_id.eq.10,name.eq.Paris", referenced_table="cities")
         .explain(
             analyze=True,
             verbose=True,
@@ -611,7 +615,7 @@ async def test_rpc_post_with_args(postgrest_client: AsyncPostgrestClient) -> Non
 async def test_rpc_get_with_args(postgrest_client: AsyncPostgrestClient) -> None:
     res = await (
         postgrest_client.rpc(
-            "search_countries_by_name", {"search_name": "Alger"}, get=True
+            "search_countries_by_name", {"search_name": "Alger"}, read_only=True
         )
         .select("nicename, iso")
         .execute()
@@ -624,10 +628,10 @@ async def test_rpc_get_with_count(postgrest_client: AsyncPostgrestClient) -> Non
         postgrest_client.rpc(
             "search_countries_by_name",
             {"search_name": "Al"},
-            get=True,
-            count=CountMethod.EXACT,
+            read_only=True,
         )
         .select("nicename")
+        .count(CountMethod.EXACT)
         .execute()
     )
     assert res.count == 2
@@ -635,12 +639,15 @@ async def test_rpc_get_with_count(postgrest_client: AsyncPostgrestClient) -> Non
 
 
 async def test_rpc_head_count(postgrest_client: AsyncPostgrestClient) -> None:
-    res = await postgrest_client.rpc(
-        "search_countries_by_name",
-        {"search_name": "Al"},
-        head=True,
-        count=CountMethod.EXACT,
-    ).execute()
+    res = (
+        await postgrest_client.rpc(
+            "search_countries_by_name",
+            {"search_name": "Al"},
+        )
+        .count(CountMethod.EXACT)
+        .head()
+        .execute()
+    )
 
     assert res == 2
 
@@ -661,11 +668,13 @@ async def test_order(postgrest_client: AsyncPostgrestClient) -> None:
     ]
 
 
-async def test_order_on_foreign_table(postgrest_client: AsyncPostgrestClient) -> None:
+async def test_order_on_referenced_table(
+    postgrest_client: AsyncPostgrestClient,
+) -> None:
     res = await (
         postgrest_client.from_("orchestral_sections")
         .select("name, instruments(name)")
-        .order("name", desc=True, foreign_table="instruments")
+        .order("name", desc=True, referenced_table="instruments")
         .execute()
     )
 
@@ -704,7 +713,7 @@ async def test_get_retry_503(postgrest_client: AsyncPostgrestClient) -> None:
         query = (
             postgrest_client.from_("orchestral_sections")
             .select("name, instruments(name)")
-            .order("name", desc=True, foreign_table="instruments")
+            .order("name", desc=True, referenced_table="instruments")
         )
         res = await query.execute()
 
@@ -750,7 +759,7 @@ async def test_get_retry_503_does_not_retry_when_disabled(
         query = (
             postgrest_client.from_("orchestral_sections")
             .select("name, instruments(name)")
-            .order("name", desc=True, foreign_table="instruments")
+            .order("name", desc=True, referenced_table="instruments")
             .retry(False)
         )
         with pytest.raises(PostgrestAPIError):
@@ -792,7 +801,7 @@ async def test_order_retry_400_doesnt_retry(
         query = (
             postgrest_client.from_("orchestral_sections")
             .select("name, instruments(name)")
-            .order("name", desc=True, foreign_table="instruments")
+            .order("name", desc=True, referenced_table="instruments")
         )
         with pytest.raises(PostgrestAPIError):
             await query.execute()
@@ -885,7 +894,7 @@ async def test_writes_of_a_generated_row_round_trip(
     }
     files = postgrest_client.from_("files")
     try:
-        inserted = await files.insert(row).execute()
+        inserted = await files.insert(row).select().execute()
         assert inserted.data == [
             {
                 "id": str(file_id),
@@ -897,7 +906,7 @@ async def test_writes_of_a_generated_row_round_trip(
         ]
 
         changes: FilesUpdate = {"content": b"xy"}
-        updated = await files.update(changes).eq("id", str(file_id)).execute()
+        updated = await files.update(changes).eq("id", str(file_id)).select().execute()
         assert updated.data == [{**inserted.data[0], "content": "\\x7879"}]
 
         upserted = await (
@@ -955,18 +964,22 @@ async def test_geojson(postgrest_client: AsyncPostgrestClient) -> None:
 async def test_dry_run_of_an_insert(postgrest_client: AsyncPostgrestClient) -> None:
     books = postgrest_client.from_("books")
 
-    response = await books.insert({"title": "Ghost"}).single().dry_run().execute()
+    response = (
+        await books.insert({"title": "Ghost"}).select().single().dry_run().execute()
+    )
 
     assert response.data["title"] == "Ghost"
     count = (
-        await books.select("id", count=CountMethod.EXACT).eq("title", "Ghost").execute()
+        await books.select("id").eq("title", "Ghost").count(CountMethod.EXACT).execute()
     )
     assert count.count == 0
 
 
 async def test_dry_run_of_an_update(postgrest_client: AsyncPostgrestClient) -> None:
     books = postgrest_client.from_("books")
-    inserted = await books.insert({"title": "Draft", "pages": 10}).single().execute()
+    inserted = (
+        await books.insert({"title": "Draft", "pages": 10}).select().single().execute()
+    )
     book_id = inserted.data["id"]
     try:
         response = await (
@@ -991,7 +1004,7 @@ async def test_maybe_single_write_of_more_than_one_row_rolls_back(
     before = await books.select("id, pages").lte("id", 2).order("id").execute()
 
     with pytest.raises(PostgrestAPIError) as exc_info:
-        await books.update({"pages": 1}).lte("id", 2).maybe_single().execute()
+        await books.update({"pages": 1}).lte("id", 2).select().maybe_single().execute()
 
     assert exc_info.value.code == "PGRST116"
     assert exc_info.value.details == "The result contains 2 rows"
@@ -1006,6 +1019,7 @@ async def test_maybe_single_write_of_no_row(
         postgrest_client.from_("books")
         .update({"pages": 1})
         .eq("id", 999999)
+        .select()
         .maybe_single()
         .execute()
     )

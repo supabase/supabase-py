@@ -8,7 +8,7 @@ from typing import Any
 import pytest
 from pydantic import JsonValue
 
-from postgrest import Column, Filter, FilterOperator, Filters, NullableColumn, Range
+from postgrest import Column, Filter, FilterOperator, NullableColumn, Range
 from postgrest.request_builder import BaseFilterRequestBuilder
 
 
@@ -258,21 +258,21 @@ class TestJsonOperators:
 
 
 class TestOperators:
-    def test_the_enum_carries_the_tokens_of_the_string_builder(self) -> None:
-        assert FilterOperator.LIKE == Filters.LIKE
-        assert FilterOperator.ILIKE == Filters.ILIKE
-        assert FilterOperator.LIKE_ALL_OF == Filters.LIKE_ALL
-        assert FilterOperator.LIKE_ANY_OF == Filters.LIKE_ANY
-        assert FilterOperator.ILIKE_ALL_OF == Filters.ILIKE_ALL
-        assert FilterOperator.ILIKE_ANY_OF == Filters.ILIKE_ANY
-        assert FilterOperator.CONTAINS == Filters.CS
-        assert FilterOperator.CONTAINED_BY == Filters.CD
-        assert FilterOperator.OVERLAPS == Filters.OV
-        assert FilterOperator.RANGE_LT == Filters.SL
-        assert FilterOperator.RANGE_GT == Filters.SR
-        assert FilterOperator.RANGE_GTE == Filters.NXL
-        assert FilterOperator.RANGE_LTE == Filters.NXR
-        assert FilterOperator.RANGE_ADJACENT == Filters.ADJ
+    def test_the_enum_carries_the_tokens_of_postgrest(self) -> None:
+        assert FilterOperator.LIKE == "like"
+        assert FilterOperator.ILIKE == "ilike"
+        assert FilterOperator.LIKE_ALL_OF == "like(all)"
+        assert FilterOperator.LIKE_ANY_OF == "like(any)"
+        assert FilterOperator.ILIKE_ALL_OF == "ilike(all)"
+        assert FilterOperator.ILIKE_ANY_OF == "ilike(any)"
+        assert FilterOperator.CONTAINS == "cs"
+        assert FilterOperator.CONTAINED_BY == "cd"
+        assert FilterOperator.OVERLAPS == "ov"
+        assert FilterOperator.RANGE_LT == "sl"
+        assert FilterOperator.RANGE_GT == "sr"
+        assert FilterOperator.RANGE_GTE == "nxl"
+        assert FilterOperator.RANGE_LTE == "nxr"
+        assert FilterOperator.RANGE_ADJACENT == "adj"
         assert FilterOperator.MATCH_REGEX == "match"
         assert FilterOperator.IMATCH_REGEX == "imatch"
 
@@ -452,17 +452,9 @@ class TestEqualsTheStringBuilder:
     def test_range_with_other_bounds(
         self, builder: BaseFilterRequestBuilder, method: str, range_: Range[Any]
     ) -> None:
-        token = getattr(
-            Filters,
-            {
-                "range_lt": "SL",
-                "range_gt": "SR",
-                "range_gte": "NXL",
-                "range_lte": "NXR",
-                "range_adjacent": "ADJ",
-            }[method],
-        )
-        expected = builder.filter("x", token, str(range_)).request.query.get_list("x")
+        expected = builder.filter(
+            "x", FilterOperator[method.upper()], str(range_)
+        ).request.query.get_list("x")
 
         assert typed_values(getattr(Column("x"), method)(range_), "x") == expected
 

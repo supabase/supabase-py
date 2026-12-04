@@ -5,7 +5,7 @@ from supabase_utils.types import JSON
 
 from postgrest import (
     AsyncPostgrestClient,
-    CountMethod,
+    CountedResponse,
     PostgrestAPIError,
     SyncPostgrestClient,
 )
@@ -37,16 +37,14 @@ def sync_client() -> SyncPostgrestClient:
 
 def test_table_geojson_returns_the_feature_collection_with_the_count() -> None:
     client = sync_client()
-    response = (
-        client.from_("places").select("*", count=CountMethod.EXACT).geojson().execute()
-    )
-    assert response == SingleAPIResponse(data=COLLECTION, count=1)
+    response = client.from_("places").select("*").geojson().count().execute()
+    assert response == CountedResponse(COLLECTION, 1)
 
 
 def test_rpc_geojson_returns_the_feature_collection() -> None:
     client = sync_client()
     response = client.rpc("nearby_places", {}).geojson().execute()
-    assert response == SingleAPIResponse(data=COLLECTION, count=None)
+    assert response == SingleAPIResponse(data=COLLECTION)
 
 
 async def test_async_geojson_returns_the_feature_collection() -> None:
@@ -55,7 +53,7 @@ async def test_async_geojson_returns_the_feature_collection() -> None:
         "https://example.com", http_session=AsyncHttpxSession(client=http)
     )
     response = await client.from_("places").select("*").geojson().execute()
-    assert response == SingleAPIResponse(data=COLLECTION, count=None)
+    assert response == SingleAPIResponse(data=COLLECTION)
 
 
 def test_geojson_that_is_not_an_object_raises_api_error() -> None:

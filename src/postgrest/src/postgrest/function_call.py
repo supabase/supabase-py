@@ -6,7 +6,7 @@ from typing import Any, Literal, Never
 
 from supabase_utils.types import JSON
 
-from .table_request import ResultShape
+from .types import ResultShape
 
 
 @dataclass(frozen=True)

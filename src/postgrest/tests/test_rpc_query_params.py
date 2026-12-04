@@ -24,7 +24,8 @@ def test_rpc_query_params_send_lists_as_array_literals(head: bool) -> None:
             "https://example.com", http_session=HttpxSession(client=http)
         )
         params: Any = {"ids": [1, 2, 3], "name": "x"}
-        builder = client.rpc("sum_ids", params, head=head, get=not head)
+        rpc = client.rpc("sum_ids", params, read_only=True)
+        builder = rpc.head() if head else rpc
 
         assert builder.request.query.get_list("ids") == ["{1,2,3}"]
         assert builder.request.query["name"] == "x"
@@ -35,7 +36,7 @@ def test_rpc_query_params_escape_array_elements() -> None:
         client = SyncPostgrestClient(
             "https://example.com", http_session=HttpxSession(client=http)
         )
-        builder = client.rpc("fn", {"tags": ["a,b", None, 'x"y']}, get=True)
+        builder = client.rpc("fn", {"tags": ["a,b", None, 'x"y']}, read_only=True)
 
         assert builder.request.query.get_list("tags") == ['{"a,b",NULL,"x\\"y"}']
 
@@ -47,7 +48,8 @@ def test_rpc_query_params_quote_array_elements(head: bool) -> None:
             "https://example.com", http_session=HttpxSession(client=http)
         )
         params: Any = {"tags": ["a,b", "c d", "", 'say "hi"', "x}", "null", None]}
-        builder = client.rpc("tag_fn", params, head=head, get=not head)
+        rpc = client.rpc("tag_fn", params, read_only=True)
+        builder = rpc.head() if head else rpc
 
         assert builder.request.query.get_list("tags") == [
             '{"a,b","c d","","say \\"hi\\"","x}","null",NULL}'
@@ -70,11 +72,9 @@ def test_rpc_get_and_head_retry_on_503(head: bool) -> None:
         )
         with patch("supabase_utils.http.io.time.sleep"):
             if head:
-                client.rpc(
-                    "fn", {}, head=True, count=CountMethod.EXACT, get=False
-                ).execute()
+                client.rpc("fn", {}).count(CountMethod.EXACT).head().execute()
             else:
-                client.rpc("fn", {}, get=True).execute()
+                client.rpc("fn", {}, read_only=True).execute()
 
     assert attempts == [None, "1"]
 
@@ -111,7 +111,7 @@ def test_rpc_query_params_serialize_scalars_like_postgrest_expects() -> None:
             "https://example.com", http_session=HttpxSession(client=http)
         )
         builder = client.rpc(
-            "fn", {"flag": True, "off": False, "obj": {"a": 1}}, get=True
+            "fn", {"flag": True, "off": False, "obj": {"a": 1}}, read_only=True
         )
 
         assert builder.request.query["flag"] == "true"
@@ -131,7 +131,7 @@ def test_rpc_retry_can_be_disabled() -> None:
             "https://example.com", http_session=HttpxSession(client=http)
         )
         with pytest.raises(PostgrestAPIError):
-            client.rpc("fn", {}, get=True).retry(False).execute()
+            client.rpc("fn", {}, read_only=True).retry(False).execute()
 
     assert len(attempts) == 1
 
@@ -152,7 +152,7 @@ def test_retry_backoff_and_state_do_not_leak_between_executions() -> None:
             "https://example.com",
             http_session=HttpxSession(client=http),
         )
-        builder = client.rpc("fn", {}, get=True)
+        builder = client.rpc("fn", {}, read_only=True)
         with (
             patch("supabase_utils.http.io.time.sleep") as sleep,
             patch("supabase_utils.http.retry.random.uniform", upper_bound),
@@ -173,14 +173,11 @@ def test_head_select_with_empty_body_returns_count() -> None:
         client = SyncPostgrestClient(
             "https://example.com", http_session=HttpxSession(client=http)
         )
-        response = (
-            client.from_("users")
-            .select("*", count=CountMethod.EXACT, head=True)
-            .execute()
+        count = (
+            client.from_("users").select("*").count(CountMethod.EXACT).head().execute()
         )
 
-    assert response.data == []
-    assert response.count == 42
+    assert count == 42
 
 
 def test_rpc_query_params_send_datetimes_as_iso_8601() -> None:
@@ -190,7 +187,7 @@ def test_rpc_query_params_send_datetimes_as_iso_8601() -> None:
         )
         at = datetime(2024, 1, 1, 12, tzinfo=UTC)
         params: Any = {"at": at, "ats": [at]}
-        builder = client.rpc("fn", params, get=True)
+        builder = client.rpc("fn", params, read_only=True)
 
         assert builder.request.query["at"] == "2024-01-01T12:00:00+00:00"
         assert builder.request.query.get_list("ats") == ["{2024-01-01T12:00:00+00:00}"]
@@ -232,7 +229,7 @@ def test_rpc_returns_the_decoded_body_as_data(content: bytes, data: JSON) -> Non
         )
         result = client.rpc("fn", {}).execute()
 
-    assert result == RPCResponse(data=data, count=None)
+    assert result == RPCResponse(data=data)
 
 
 @RPC_RESULTS
@@ -248,7 +245,7 @@ async def test_async_rpc_returns_the_decoded_body_as_data(
         )
         result = await client.rpc("fn", {}).execute()
 
-    assert result == RPCResponse(data=data, count=None)
+    assert result == RPCResponse(data=data)
 
 
 def test_rpc_wraps_a_successful_response_that_is_not_json_in_api_error() -> None:
@@ -274,7 +271,7 @@ def test_rpc_csv_returns_the_text() -> None:
         )
         result = client.rpc("fn", {}).csv().execute()
 
-    assert result == TextAPIResponse(data="id,name\n1,a\n", count=None)
+    assert result == TextAPIResponse(data="id,name\n1,a\n")
 
 
 @pytest.mark.parametrize("params", [{"limit": 1}, {"name": None}, {"name": "eq.x"}])
@@ -283,7 +280,7 @@ def test_rpc_get_posts_params_postgrest_would_misread(params: dict[str, JSON]) -
         client = SyncPostgrestClient(
             "https://example.com", http_session=HttpxSession(client=http)
         )
-        builder = client.rpc("fn", params, get=True)
+        builder = client.rpc("fn", params, read_only=True)
 
         assert builder.request.method == "POST"
         assert builder.request.body == params
@@ -299,4 +296,4 @@ def test_rpc_head_rejects_params_postgrest_would_misread(
             "https://example.com", http_session=HttpxSession(client=http)
         )
         with pytest.raises(ValueError, match="head"):
-            client.rpc("fn", params, head=True, count=CountMethod.EXACT)
+            client.rpc("fn", params).count(CountMethod.EXACT).head()
