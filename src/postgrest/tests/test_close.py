@@ -46,3 +46,21 @@ def test_set_auth_returns_none() -> None:
     assert client.default_headers["Authorization"] == "Bearer token"
     assert client.set_auth_with_password("user", "pass") is None
     assert client.default_headers["Authorization"] == "Basic dXNlcjpwYXNz"
+
+
+def test_closing_a_schema_client_leaves_the_session_open() -> None:
+    http = Client(transport=MockTransport(_ok))
+    client = SyncPostgrestClient("https://example.com", HttpxSession(http))
+    client.schema("other").close()
+    assert not http.is_closed
+    client.close()
+    assert http.is_closed
+
+
+async def test_aclosing_a_schema_client_leaves_the_session_open() -> None:
+    http = AsyncClient(transport=MockTransport(_ok))
+    client = AsyncPostgrestClient("https://example.com", AsyncHttpxSession(http))
+    await client.schema("other").aclose()
+    assert not http.is_closed
+    await client.aclose()
+    assert http.is_closed

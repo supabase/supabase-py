@@ -8,6 +8,7 @@ from httpx import AsyncClient as AsyncHttpxClient
 from supabase_auth import AsyncMemoryStorage, AsyncSupabaseAuthClient
 from supabase_auth.types import AuthChangeEvent, AuthStateChange
 from supabase_utils.http.adapters.httpx import AsyncHttpxSession
+from supabase_utils.http.io import _SharedAsyncHttpSession
 
 from supabase import (
     AsyncClient,
@@ -51,7 +52,9 @@ async def test_function_initialization(
     create_async_client: AsyncClientCallable,
 ) -> None:
     async with create_async_client(url, key) as client:
-        assert client.functions.executor.session is client.http_session
+        session = client.functions.executor.session
+        assert isinstance(session, _SharedAsyncHttpSession)
+        assert session.session is client.http_session
 
 
 async def test_uses_key_as_authorization_header_by_default(

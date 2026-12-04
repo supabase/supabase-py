@@ -725,8 +725,11 @@ class AsyncSupabaseAuthClient(
         )
 
     async def aclose(self) -> None:
-        """Stop the auto refresh, cancel the refresh in flight and close the
-        HTTP session the client was created with."""
+        """Stop the auto refresh and close the HTTP session.
+
+        A refresh in flight is cancelled. The session is the one the client
+        was created with.
+        """
         self._session_manager.close()
         await self.executor.session.__aexit__(None, None, None)
 
@@ -1441,8 +1444,10 @@ class SyncSupabaseAuthClient(SupabaseAuthHttpClient[SyncHttpIO, _SyncSessionMana
         )
 
     def close(self) -> None:
-        """Stop the auto refresh and close the HTTP session the client was
-        created with."""
+        """Stop the auto refresh and close the HTTP session.
+
+        The session is the one the client was created with.
+        """
         self._session_manager.stop_auto_refresh()
         self.executor.session.__exit__(None, None, None)
 

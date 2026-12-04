@@ -30,7 +30,8 @@ Older releases ignore the `list_buckets()` arguments and return every bucket.
 ## Usage
 
 The client takes the storage URL, the headers to send and the HTTP session.
-Leaving the context manager, or calling `aclose()`, closes the session:
+Leaving the context manager, or calling `aclose()` (`close()` on the sync
+client), closes the session:
 
 ```python
 import asyncio

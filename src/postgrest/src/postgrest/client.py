@@ -9,6 +9,8 @@ from supabase_utils.http.io import (
     AsyncHttpSession,
     HttpSession,
     SyncHttpIO,
+    _SharedAsyncHttpSession,
+    _SharedHttpSession,
 )
 from supabase_utils.http.retry import DatabaseRetry
 from yarl import URL
@@ -598,9 +600,13 @@ class AsyncPostgrestClient(PostgrestClient[AsyncHttpIO]):
         )
 
     def schema(self, schema: str) -> AsyncPostgrestClient:
-        """Switch to another schema."""
+        """Return a client for another schema.
+
+        It shares the HTTP session of this client, and closing it leaves the
+        session open.
+        """
         return AsyncPostgrestClient(
-            http_session=self.executor.session,
+            http_session=_SharedAsyncHttpSession(self.executor.session),
             base_url=str(self.base_url),
             headers=dict(self.default_headers),
             schema=schema,
@@ -681,12 +687,16 @@ class SyncPostgrestClient(PostgrestClient[SyncHttpIO]):
         self.close()
 
     def schema(self, schema: str) -> SyncPostgrestClient:
-        """Switch to another schema."""
+        """Return a client for another schema.
+
+        It shares the HTTP session of this client, and closing it leaves the
+        session open.
+        """
         return SyncPostgrestClient(
             base_url=str(self.base_url),
             headers=dict(self.default_headers),
             schema=schema,
-            http_session=self.executor.session,
+            http_session=_SharedHttpSession(self.executor.session),
             request_timeout=self.executor.request_timeout,
             retry=self._retry,
         )

@@ -34,7 +34,7 @@ serializes it. `response.json()` decodes a JSON answer.
 
 An error status raises `FunctionsHttpError`, and a function the relay could not
 reach raises `FunctionsRelayError`. Leaving the context manager, or calling
-`aclose()`, closes the session.
+`aclose()` (`close()` on the sync client), closes the session.
 
 ```python
 from httpx import AsyncClient
