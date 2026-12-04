@@ -5,7 +5,10 @@ from types import SimpleNamespace, TracebackType
 
 import pytest
 from supabase_utils.http import io
-from supabase_utils.http.errors import RequestTimeoutError, SupabaseTransportError
+from supabase_utils.http.errors import (
+    SupabaseRequestTimeoutError,
+    SupabaseTransportError,
+)
 from supabase_utils.http.headers import Headers
 from supabase_utils.http.io import (
     AsyncHttpIO,
@@ -398,7 +401,7 @@ async def test_async_executor_returns_the_last_response_when_retries_run_out(
 
 
 def test_sync_executor_retries_a_network_error(sync_sleeps: list[float]) -> None:
-    session = FakeSession([SupabaseTransportError, RequestTimeoutError, 200])
+    session = FakeSession([SupabaseTransportError, SupabaseRequestTimeoutError, 200])
     executor = SyncHttpIO(session, retry=NO_JITTER)
     assert executor.communicate(BASE_URL, DEFAULT_HEADERS, get_items()) == 200
     assert sync_sleeps == [0.5, 1]
@@ -408,7 +411,7 @@ def test_sync_executor_retries_a_network_error(sync_sleeps: list[float]) -> None
 async def test_async_executor_retries_a_network_error(
     async_sleeps: list[float],
 ) -> None:
-    session = AsyncFakeSession([RequestTimeoutError, 200])
+    session = AsyncFakeSession([SupabaseRequestTimeoutError, 200])
     executor = AsyncHttpIO(session, retry=NO_JITTER)
     assert await executor.communicate(BASE_URL, DEFAULT_HEADERS, get_items()) == 200
     assert async_sleeps == [0.5]
@@ -417,9 +420,9 @@ async def test_async_executor_retries_a_network_error(
 def test_sync_executor_raises_the_last_network_error(
     sync_sleeps: list[float],
 ) -> None:
-    session = FakeSession([SupabaseTransportError, RequestTimeoutError])
+    session = FakeSession([SupabaseTransportError, SupabaseRequestTimeoutError])
     executor = SyncHttpIO(session, retry=RetryPolicy(max_retries=1, jitter=0))
-    with pytest.raises(RequestTimeoutError):
+    with pytest.raises(SupabaseRequestTimeoutError):
         executor.communicate(BASE_URL, DEFAULT_HEADERS, get_items())
     assert sync_sleeps == [0.5]
     assert len(session.requests) == 2

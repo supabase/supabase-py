@@ -8,9 +8,9 @@ import pytest
 
 from storage3 import (
     DEFAULT_CHUNK_SIZE,
-    ResumableUploadCancelledError,
-    ResumableUploadPausedError,
     StorageAPIError,
+    StorageResumableUploadCancelledError,
+    StorageResumableUploadPausedError,
 )
 
 if TYPE_CHECKING:
@@ -81,7 +81,7 @@ def test_continues_a_paused_upload_after_a_restart(
         first = bucket.resumable_upload(
             "restart.bin", DATA, store=store, on_progress=pause_after_the_first_chunk
         )
-        with pytest.raises(ResumableUploadPausedError):
+        with pytest.raises(StorageResumableUploadPausedError):
             first.run()
         assert first.offset == DEFAULT_CHUNK_SIZE
 
@@ -123,13 +123,13 @@ def test_cancels_an_upload(
             upload.pause()
 
     upload = bucket.resumable_upload("cancelled.bin", DATA, on_progress=pause)
-    with pytest.raises(ResumableUploadPausedError):
+    with pytest.raises(StorageResumableUploadPausedError):
         upload.run()
     url = upload.url
     assert url is not None
 
     upload.cancel()
 
-    with pytest.raises(ResumableUploadCancelledError):
+    with pytest.raises(StorageResumableUploadCancelledError):
         upload.run()
     assert not bucket.exists("cancelled.bin")

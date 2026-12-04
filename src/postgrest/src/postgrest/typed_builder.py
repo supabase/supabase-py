@@ -105,7 +105,7 @@ class TypedBuilder[Executor: (TableExecutor, AsyncTableExecutor), T]:
         return self._with_options(retry=enabled)
 
     def request_timeout(self, seconds: float) -> Self:
-        """Fail with `RequestTimeoutError` once a request of this query goes
+        """Fail with `SupabaseRequestTimeoutError` once a request of this query goes
         `seconds` without progress, overriding the timeout of the client."""
         return self._with_options(timeout=seconds)
 

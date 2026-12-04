@@ -82,7 +82,7 @@ class PostgrestAPIError(PostgrestError, SupabaseAPIError):
 
 
 def generate_default_error_message(response: Response) -> dict[str, Any]:
-    """The fields of an `PostgrestAPIError` for an error response whose body is not
+    """The fields of a `PostgrestAPIError` for an error response whose body is not
     PostgREST JSON, because there is none, as for a HEAD request, or because
     a proxy answered instead, as with an HTML error page.
 

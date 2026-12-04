@@ -79,7 +79,7 @@ The `store` keeps the upload URL, so the upload can continue after a restart:
 ```python
 import shelve
 
-from storage3 import ResumableUploadPausedError
+from storage3 import StorageResumableUploadPausedError
 
 with shelve.open("uploads") as store:
     upload = storage_client.from_("bucket").resumable_upload(
@@ -87,7 +87,7 @@ with shelve.open("uploads") as store:
     )
     try:
         response = await upload.run()
-    except ResumableUploadPausedError:
+    except StorageResumableUploadPausedError:
         print(f"Paused after {upload.offset} of {upload.size} bytes")
 ```
 

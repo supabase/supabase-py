@@ -582,7 +582,7 @@ class AsyncPostgrestClient(PostgrestClient[AsyncHttpIO]):
             headers: Headers sent with every request.
             schema: The Postgres schema to query.
             request_timeout: Seconds a request may go without progress before
-                it fails with `RequestTimeoutError`. None leaves the timeout to
+                it fails with `SupabaseRequestTimeoutError`. None leaves the timeout to
                 the HTTP client. Use `request_timeout()` on a query to override
                 it for that query.
             retry: Whether GET and HEAD requests are sent up to three more
@@ -645,7 +645,7 @@ class SyncPostgrestClient(PostgrestClient[SyncHttpIO]):
             headers: Headers sent with every request.
             schema: The Postgres schema to query.
             request_timeout: Seconds a request may go without progress before
-                it fails with `RequestTimeoutError`. None leaves the timeout to
+                it fails with `SupabaseRequestTimeoutError`. None leaves the timeout to
                 the HTTP client. Use `request_timeout()` on a query to override
                 it for that query.
             retry: Whether GET and HEAD requests are sent up to three more

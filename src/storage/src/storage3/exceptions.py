@@ -44,17 +44,17 @@ class StorageRangeIgnoredError(StorageError):
         """The HTTP status the server answered with."""
 
 
-class ResumableUploadPausedError(StorageError):
+class StorageResumableUploadPausedError(StorageError):
     """Raised by `run` of a resumable upload that `pause` stopped before it
     completed. Call `run` again to continue it."""
 
 
-class ResumableUploadCancelledError(StorageError):
+class StorageResumableUploadCancelledError(StorageError):
     """Raised by `run` of a resumable upload that `cancel` stopped. The upload
     cannot continue."""
 
 
-class VectorBucketError(StorageError):
+class StorageVectorBucketError(StorageError):
     """Raised when a vector bucket operation is given invalid input."""
 
 

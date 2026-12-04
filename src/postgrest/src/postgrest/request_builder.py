@@ -1096,7 +1096,7 @@ class BaseRequestClient[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
         return replace(self, request=_dry_run(self.request))
 
     def request_timeout(self, seconds: float) -> Self:
-        """Fail with `RequestTimeoutError` once a request of this query goes
+        """Fail with `SupabaseRequestTimeoutError` once a request of this query goes
         `seconds` without progress, overriding the timeout of the client."""
         validate_request_timeout(seconds)
         return replace(self, request=replace(self.request, timeout=seconds))

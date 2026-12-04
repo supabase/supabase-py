@@ -24,7 +24,7 @@ change.
 | `supabase_auth`      | `helpers.validate_exp(exp)`                                      | `helpers.validate_expiration(expires_at)`                                            |
 | `supabase_auth`      | `admin.get_user_by_id(uid)`                                      | `admin.get_user_by_id(user_id)`                                                      |
 | `supabase_auth`      | `admin.update_user_by_id(uid, attributes)`                       | `admin.update_user_by_id(user_id, attributes)`                                       |
-| `storage3`           | `VectorBucketException(msg)`, `.msg`                             | `VectorBucketError(message)`, `.message`                                             |
+| `storage3`           | `VectorBucketException(msg)`, `.msg`                             | `StorageVectorBucketError(message)`, `.message`                                      |
 | `supabase_functions` | `utils.is_valid_str_arg`                                         | `utils.is_valid_string_argument`                                                     |
 | `supabase_utils`     | `Headers.set(key, val)`, `Headers.override(key, val)`            | `Headers.set(key, value)`, `Headers.override(key, value)`                            |
 | `supabase_utils`     | `URLQuery.set(key, val)`                                         | `URLQuery.set(key, value)`                                                           |
@@ -51,7 +51,7 @@ which are sent on the wire, do not change.
 ## Error classes end in `Error`
 
 Every error class ends in `Error`, starts with the name of its package and
-writes acronyms in capitals. `supabase` re-exports them under the same names.
+writes acronyms in capitals. The errors `supabase` re-exports keep their names.
 
 | Package              | Before                  | After                        |
 | -------------------- | ----------------------- | ---------------------------- |
@@ -62,7 +62,7 @@ writes acronyms in capitals. `supabase` re-exports them under the same names.
 | `supabase_auth`      | `UserDoesntExist`       | `AuthUserDoesNotExistError`  |
 | `storage3`           | `StorageException`      | `StorageError`               |
 | `storage3`           | `StorageApiError`       | `StorageAPIError`            |
-| `storage3`           | `VectorBucketException` | `VectorBucketError`          |
+| `storage3`           | `VectorBucketException` | `StorageVectorBucketError`   |
 | `supabase_functions` | `FunctionsHttpError`    | `FunctionsHTTPError`         |
 | `realtime`           | `NotConnectedError`     | `RealtimeNotConnectedError`  |
 | `realtime`           | `AuthorizationError`    | `RealtimeAuthorizationError` |
@@ -614,7 +614,7 @@ async for message in channel.messages():
 `ChannelStateChange` with the state `ERRORED` and that error, then one with the
 state `JOINED` once the channel is joined again, and keeps yielding the
 channel's messages. When the server rejects the new join for good, for example
-with an `RealtimeAuthorizationError`, the channel is closed and
+with a `RealtimeAuthorizationError`, the channel is closed and
 `channel.messages()` raises that error. A rejected token is retried once with a
 fresh one first.
 
@@ -853,8 +853,8 @@ service, on `PostgrestClientOptions`, `AuthClientOptions`,
 of `functions.invoke()`. None, the default, leaves the timeout to the HTTP
 client.
 
-A timed-out request raises `supabase.RequestTimeoutError`, a subclass of the
-built-in `TimeoutError`, instead of an httpx or aiohttp exception. This also
+A timed-out request raises `supabase.SupabaseRequestTimeoutError`, a subclass of
+the built-in `TimeoutError`, instead of an httpx or aiohttp exception. This also
 applies to timeouts configured on the HTTP client. A timed-out GET or HEAD
 request is retried first, like any network error, so the error surfaces after
 its [retries](#retries), each of which waits the timeout again.
@@ -863,9 +863,9 @@ its [retries](#retries), each of which waits the timeout again.
 
 The database still retries a GET or HEAD request up to three more times on a 503
 or 520 response. It now also retries after a timeout, which raises
-`RequestTimeoutError`, waits the `Retry-After` of the response up to 30 seconds,
-and otherwise waits a random duration up to one, two and four seconds instead of
-exactly those. A write is never retried, not even with `retry(True)`.
+`SupabaseRequestTimeoutError`, waits the `Retry-After` of the response up to 30
+seconds, and otherwise waits a random duration up to one, two and four seconds
+instead of exactly those. A write is never retried, not even with `retry(True)`.
 
 | Before                                       | After                                                               |
 | -------------------------------------------- | ------------------------------------------------------------------- |
@@ -965,8 +965,9 @@ every error, as it does for the built-in exceptions, and `==` compares identity.
 A request that fails before a response can be read, because the connection
 failed, the request timed out or the HTTP client gave up on a redirect loop,
 raises `supabase.SupabaseTransportError` instead of an httpx or aiohttp
-exception, with that exception chained as `__cause__`. `RequestTimeoutError` is
-a subclass of it, and still a subclass of the built-in `TimeoutError`. Code that
-caught `httpx.ConnectError` or `aiohttp.ClientConnectorError` around a call of
-the SDK should catch `SupabaseTransportError` instead. The outcome of such a
-request is unknown, since it may have reached the service.
+exception, with that exception chained as `__cause__`.
+`SupabaseRequestTimeoutError` is a subclass of it, and still a subclass of the
+built-in `TimeoutError`. Code that caught `httpx.ConnectError` or
+`aiohttp.ClientConnectorError` around a call of the SDK should catch
+`SupabaseTransportError` instead. The outcome of such a request is unknown,
+since it may have reached the service.

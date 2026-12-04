@@ -6,7 +6,10 @@ import pytest
 from aiohttp import web
 from aiohttp.test_utils import TestServer
 from supabase_utils.http.adapters.aiohttp import AsyncAiohttpSession
-from supabase_utils.http.errors import RequestTimeoutError, SupabaseTransportError
+from supabase_utils.http.errors import (
+    SupabaseRequestTimeoutError,
+    SupabaseTransportError,
+)
 from supabase_utils.http.headers import Headers
 from supabase_utils.http.io import AsyncHttpIO, HttpMethod
 from supabase_utils.http.query import URLQuery
@@ -228,7 +231,7 @@ async def test_request_timeout_raises_request_timeout_error(
     server: TestServer,
 ) -> None:
     async with AsyncAiohttpSession(aiohttp.ClientSession()) as session:
-        with pytest.raises(RequestTimeoutError) as error:
+        with pytest.raises(SupabaseRequestTimeoutError) as error:
             await AsyncHttpIO(session).communicate(
                 base_url(server), Headers.empty(), get_slow(0.05)
             )
@@ -241,7 +244,7 @@ async def test_session_timeout_raises_request_timeout_error(
 ) -> None:
     client = aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=0.05))
     async with AsyncAiohttpSession(client) as session:
-        with pytest.raises(RequestTimeoutError):
+        with pytest.raises(SupabaseRequestTimeoutError):
             await AsyncHttpIO(session).communicate(
                 base_url(server), Headers.empty(), get_slow(None)
             )
@@ -266,7 +269,7 @@ async def test_connection_failure_raises_transport_error(server: TestServer) -> 
             await AsyncHttpIO(session).communicate(
                 unreachable, Headers.empty(), get_missing()
             )
-    assert not isinstance(error.value, RequestTimeoutError)
+    assert not isinstance(error.value, SupabaseRequestTimeoutError)
     assert isinstance(error.value.__cause__, aiohttp.ClientConnectorError)
     assert str(error.value) == f"GET {unreachable}/missing failed"
     assert error.value.request.method == "GET"

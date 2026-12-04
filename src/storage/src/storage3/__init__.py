@@ -4,14 +4,14 @@ from storage3.analytics import StorageAnalyticsClient
 from storage3.client import AsyncStorageClient, StorageClient, SyncStorageClient
 from storage3.download import AsyncStorageDownload, StorageDownload
 from storage3.exceptions import (
-    ResumableUploadCancelledError,
-    ResumableUploadPausedError,
     StorageAPIError,
     StorageAPIErrorMessage,
     StorageDownloadTooLargeError,
     StorageError,
     StorageRangeIgnoredError,
-    VectorBucketError,
+    StorageResumableUploadCancelledError,
+    StorageResumableUploadPausedError,
+    StorageVectorBucketError,
 )
 from storage3.file_api import StorageFileApiClient
 from storage3.progress import ProgressCallback
@@ -90,8 +90,6 @@ __all__ = [
     "ProgressCallback",
     "QueryVectorsResponse",
     "ResumableUpload",
-    "ResumableUploadCancelledError",
-    "ResumableUploadPausedError",
     "ResumableUploadSource",
     "SignedUploadURL",
     "SortBy",
@@ -104,6 +102,9 @@ __all__ = [
     "StorageError",
     "StorageFileApiClient",
     "StorageRangeIgnoredError",
+    "StorageResumableUploadCancelledError",
+    "StorageResumableUploadPausedError",
+    "StorageVectorBucketError",
     "StorageVectorsClient",
     "SyncStorageClient",
     "TransformOptions",
@@ -111,7 +112,6 @@ __all__ = [
     "UploadResponse",
     "VectorBucket",
     "VectorBucketEncryptionConfiguration",
-    "VectorBucketError",
     "VectorBucketScope",
     "VectorData",
     "VectorIndex",

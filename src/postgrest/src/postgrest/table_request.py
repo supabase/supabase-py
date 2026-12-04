@@ -122,7 +122,7 @@ class RequestOptions:
 
     timeout: float | None = None
     """Seconds the request may go without progress before it fails with
-    `RequestTimeoutError`, or `None` for the request timeout of the client."""
+    `SupabaseRequestTimeoutError`, or `None` for the request timeout of the client."""
 
     def __post_init__(self) -> None:
         validate_request_timeout(self.timeout)

@@ -15,7 +15,7 @@ from yarl import URL
 
 from .exceptions import (
     StorageError,
-    VectorBucketError,
+    StorageVectorBucketError,
     _validate_model,
     parse_api_error,
 )
@@ -453,7 +453,7 @@ class VectorIndexScope[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
     @handle_http_io
     def delete(self, keys: builtins.list[str]) -> HttpMethod[None]:
         if len(keys) < 1 or len(keys) > 500:
-            raise VectorBucketError("Keys batch size must be between 1 and 500.")
+            raise StorageVectorBucketError("Keys batch size must be between 1 and 500.")
         body = self._with_metadata(keys=keys)
         response = yield JSONRequest(
             method="POST",
