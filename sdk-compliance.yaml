@@ -1209,7 +1209,7 @@ features:
 
   realtime.client.connect:
     status: implemented
-    note: "RealtimeClient connects when the first channel subscribes, or when connect() is called, and reuses that connection for every channel until the last channel is removed. AsyncClient.realtime is one RealtimeClient per supabase client, closed when the supabase client exits. connect_once(url, ...) is awaitable and an async context manager that connects a RealtimeClient and closes it on exit. A dropped connection is reopened with full-jitter backoff until aclose(), and every joined channel is joined again with its options and the current token, without tracking its presence again; RealtimeChannel.messages yields a ChannelStateChange when the connection drops and when the channel is joined again. RealtimeClient and connect_once raise a ValueError for a ws or http URL unless its host is a loopback host (localhost, 127.0.0.0/8 or ::1) or allow_insecure_http is set."
+    note: "RealtimeClient connects when the first channel subscribes, or when connect() is called, and reuses that connection for every channel until the last channel is removed. AsyncClient.realtime is one RealtimeClient per supabase client, closed when the supabase client exits. connect_once(url, ...) is awaitable and an async context manager that connects a RealtimeClient and closes it on exit. A dropped connection is reopened with full-jitter backoff until aclose(), and every joined channel is joined again with its options and the current token, without tracking its presence again; RealtimeChannel.messages() yields a ChannelStateChange when the connection drops and when the channel is joined again. RealtimeClient and connect_once raise a ValueError for a ws or http URL unless its host is a loopback host (localhost, 127.0.0.0/8 or ::1) or allow_insecure_http is set."
     symbols:
       - RealtimeClient.connect
       - connect_once
@@ -1220,7 +1220,7 @@ features:
       - ChannelStateChange
   realtime.client.disconnect:
     status: implemented
-    note: "RealtimeClient.aclose() closes the connection and stops reconnecting. Joined channels move to ERRORED and stay registered, and the next connect(), or the connect of a channel subscribe, joins them again. RealtimeChannel.messages yields a ChannelStateChange for each move; readers waiting on it get a NotConnectedError when the client is closed. A subscribe() still waiting for its join reply raises a RealtimeError, and that channel is not joined again, since the awaited call cannot report a later join."
+    note: "RealtimeClient.aclose() closes the connection and stops reconnecting. Joined channels move to ERRORED and stay registered, and the next connect(), or the connect of a channel subscribe, joins them again. RealtimeChannel.messages() yields a ChannelStateChange for each move; readers waiting on it get a NotConnectedError when the client is closed. A subscribe() still waiting for its join reply raises a RealtimeError, and that channel is not joined again, since the awaited call cannot report a later join."
     symbols:
       - RealtimeClient.aclose
   realtime.client.get_channels:
@@ -1302,7 +1302,7 @@ features:
 
   realtime.subscriptions.broadcast:
     status: implemented
-    note: "Broadcast messages are yielded by the RealtimeChannel.messages async iterator."
+    note: "Broadcast messages are yielded by the RealtimeChannel.messages() async iterator."
     symbols:
       - RealtimeChannel.messages
     supporting_symbols:
@@ -1311,7 +1311,7 @@ features:
       - BroadcastMeta
   realtime.subscriptions.postgres_changes:
     status: implemented
-    note: "Register bindings with RealtimeChannelOptions.postgres_changes(); changes are yielded by RealtimeChannel.messages. A change that matched a binding given a Table subclass is a TableChangesMessage, whose record and old_record are PartialRow of the table, validated when read; RealtimeChannelOptions and RealtimeChannel are generic over these message types, so the messages of a channel are typed by its tables. Any other change is a PostgresChangesMessage with dict records."
+    note: "Register bindings with RealtimeChannelOptions.postgres_changes(); changes are yielded by RealtimeChannel.messages(). A change that matched a binding given a Table subclass is a TableChangesMessage, whose record and old_record are PartialRow of the table, validated when read; RealtimeChannelOptions and RealtimeChannel are generic over these message types, so the messages of a channel are typed by its tables. Any other change is a PostgresChangesMessage with dict records."
     symbols:
       - RealtimeChannelOptions.postgres_changes
     supporting_symbols:

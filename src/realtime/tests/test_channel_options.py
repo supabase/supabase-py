@@ -12,7 +12,7 @@ def test_builders_return_new_options_and_keep_the_original() -> None:
     configured = (
         options.broadcast(ack=True)
         .presence(key="user", enabled=True)
-        .private(True)
+        .private()
         .postgres_changes(RealtimePostgresChangesListenEvent.Insert, table="todos")
         .wait_for_postgres_changes(timeout=2.5)
     )
@@ -72,3 +72,11 @@ def test_given_sequences_are_copied() -> None:
 
     assert binding.select == ("id",)
     assert options.postgres_changes_bindings == (binding,)
+
+
+def test_private_defaults_to_true_and_can_be_turned_off() -> None:
+    private = RealtimeChannelOptions().private()
+
+    assert private.is_private
+    assert not private.private(False).is_private
+    assert not RealtimeChannelOptions().is_private

@@ -181,7 +181,7 @@ async def test_close_wakes_a_reader_waiting_for_messages(server: FakeServer) -> 
     await channel.subscribe()
 
     async def read() -> None:
-        async for _ in channel.messages:
+        async for _ in channel.messages():
             pass
 
     reader = asyncio.create_task(read())
@@ -234,7 +234,7 @@ async def test_reading_messages_without_a_connection_does_not_consume_later_ones
     channel = client.channel("room")
 
     with pytest.raises(NotConnectedError):
-        await anext(aiter(channel.messages))
+        await anext(aiter(channel.messages()))
     message = Message(topic=channel.topic, event=ChannelEvents.broadcast, payload={})
     channel.message_stream.put_nowait(message)
     await asyncio.sleep(0)
@@ -334,7 +334,7 @@ async def test_reader_receives_close_when_the_last_channel_unsubscribes(
     await channel.subscribe()
 
     async def read_until_close() -> ChannelCloseMessage:
-        async for message in channel.messages:
+        async for message in channel.messages():
             if isinstance(message, ChannelCloseMessage):
                 return message
         raise AssertionError

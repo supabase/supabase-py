@@ -88,7 +88,7 @@ async def server() -> AsyncIterator[RecordingServer]:
         yield server
 
 
-PRIVATE = RealtimeChannelOptions().private(True)
+PRIVATE = RealtimeChannelOptions().private()
 
 
 @pytest.mark.parametrize(

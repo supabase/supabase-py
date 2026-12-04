@@ -126,7 +126,7 @@ class connect_once:
             heartbeat_interval: Seconds between heartbeats, must be positive
             heartbeat_timeout: Seconds to wait for a heartbeat reply before the connection is considered lost, must be positive
             timeout: Seconds to wait for the server to reply to a join, a leave, a presence update or an acknowledged broadcast, must be positive
-            max_queued_messages: Messages each channel keeps until they are read from `RealtimeChannel.messages`, must be positive
+            max_queued_messages: Messages each channel keeps until they are read from `RealtimeChannel.messages()`, must be positive
             allow_insecure_http: Accept a `ws` or `http` URL whose host is not a loopback host
             http_session: The HTTP session that sends `RealtimeChannel.http_send()` requests
             headers: Headers sent with every `RealtimeChannel.http_send()` request, such as the ``apikey``
@@ -225,7 +225,7 @@ class RealtimeClient:
             heartbeat_timeout: Seconds to wait for a heartbeat reply before the connection is considered lost, must be positive
             timeout: Seconds to wait for the server to reply to a join, a leave, a presence update or an acknowledged broadcast,
                 and for `RealtimeChannel.http_send()` to complete, must be positive
-            max_queued_messages: Messages each channel keeps until they are read from `RealtimeChannel.messages`, must be positive.
+            max_queued_messages: Messages each channel keeps until they are read from `RealtimeChannel.messages()`, must be positive.
                 When a channel's queue is full, its oldest message is dropped and a warning is logged.
             allow_insecure_http: Accept a `ws` or `http` URL whose host is not a loopback host, such as an emulator, a LAN address or a Docker service name.
                 Without it such a URL raises a `ValueError`, since it sends the token in clear text. `wss` and `https` URLs are always accepted.
@@ -392,7 +392,7 @@ class RealtimeClient:
         Close the WebSocket connection, if one is open, and stop reconnecting.
 
         Joined channels move to `ChannelStates.ERRORED` and stay registered.
-        `RealtimeChannel.messages` queues a `ChannelStateChange` with that
+        `RealtimeChannel.messages()` queues a `ChannelStateChange` with that
         state and no error, and readers waiting for a message get a
         `NotConnectedError`. Their presence state is kept. The next
         `connect()`, or the connect of a channel subscribe, joins them again,

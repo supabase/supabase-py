@@ -78,7 +78,7 @@ _POSTGRES_CHANGES_WAIT_GRACE = 10.0
 
 Change = TypeVar("Change", covariant=True, default=Never)
 """The `TableChangesMessage` types of the bindings given a `Table` subclass,
-which `RealtimeChannel.messages` yields besides the `ChannelMessage` types."""
+which `RealtimeChannel.messages()` yields besides the `ChannelMessage` types."""
 
 
 @dataclass(frozen=True)
@@ -165,7 +165,18 @@ class RealtimeChannelOptions(Generic[Change]):
         """
         return replace(self, presence_key=key, presence_enabled=enabled)
 
-    def private(self, private: bool = False) -> Self:
+    def private(self, private: bool = True) -> Self:
+        """
+        Set whether the channel is private. Only users the realtime policies
+        of the project allow may join a private channel.
+
+        Args:
+            private: Whether the channel is private. Pass `False` to make it
+                public again.
+
+        Returns:
+            A copy of these options with the privacy setting.
+        """
         return replace(self, is_private=private)
 
     @overload
@@ -365,7 +376,7 @@ def _column_names(
 @dataclass(frozen=True)
 class ChannelStateChange:
     """
-    Yielded by `RealtimeChannel.messages` when the connection of a joined
+    Yielded by `RealtimeChannel.messages()` when the connection of a joined
     channel drops, with the state `ERRORED` and the error that dropped it, or
     when `RealtimeClient.aclose()` closes it, with the state `ERRORED` and no
     error, and when the client joined the channel again, with the state
@@ -800,7 +811,6 @@ class RealtimeChannel(Generic[Change]):
                 f"another channel is already registered for {self.topic!r}"
             )
 
-    @property
     async def messages(self) -> AsyncIterator[ChannelMessage | Change]:
         """
         The messages of the channel, in the order they arrived.

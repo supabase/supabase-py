@@ -139,7 +139,7 @@ async def test_yields_the_errored_state_when_the_connection_drops(
         client.channel("test-channel") as channel,
     ):
         await server.close()
-        message = await anext(aiter(channel.messages))
+        message = await anext(aiter(channel.messages()))
 
         assert isinstance(message, ChannelStateChange)
         assert message.state == ChannelStates.ERRORED

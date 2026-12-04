@@ -132,7 +132,7 @@ async def test_broadcast_events(socket: RealtimeClient) -> None:
         for i in range(3):
             await chan.send_broadcast("test-event", {"message": f"Event {i + 1}"})
 
-        message_stream = chan.messages
+        message_stream = chan.messages()
         msg1 = await message_stream.__anext__()
         assert isinstance(msg1, BroadcastMessage)
         msg2 = await message_stream.__anext__()
@@ -156,7 +156,7 @@ async def test_binary_broadcast_events(socket: RealtimeClient) -> None:
         assert reply is not None
         assert reply.payload.status == "ok"
 
-        message = await chan.messages.__anext__()
+        message = await chan.messages().__anext__()
         assert isinstance(message, BroadcastMessage)
         assert message.payload.event == "binary-event"
         assert message.payload.payload == data
@@ -172,7 +172,7 @@ async def test_connect_after_aclose_joins_the_channel_again(
 
     await socket.aclose()
     await socket.connect()
-    messages = channel.messages
+    messages = channel.messages()
     async with asyncio.timeout(10):
         errored = await anext(messages)
         joined = await anext(messages)
@@ -208,11 +208,11 @@ async def test_http_send_reaches_subscribers_without_subscribing(
 
         assert not channel.joined
         assert sender.connection_state == ConnectionState.CLOSED
-        message = await anext(receiver.messages)
+        message = await anext(receiver.messages())
         assert isinstance(message, BroadcastMessage)
         assert message.payload.event == "http-event"
         assert message.payload.payload == {"message": "over http"}
-        message = await anext(receiver.messages)
+        message = await anext(receiver.messages())
         assert isinstance(message, BroadcastMessage)
         assert message.payload.event == "binary-event"
         assert message.payload.payload == bytes(range(256))
@@ -225,7 +225,7 @@ async def test_persisted_broadcasts_are_replayed(socket: RealtimeClient) -> None
     topic = f"test-persist-{datetime.datetime.now(datetime.UTC).timestamp()}"
     a_minute_ago = datetime.datetime.now(datetime.UTC) - datetime.timedelta(minutes=1)
     since = int(a_minute_ago.timestamp() * 1000)
-    private = RealtimeChannelOptions().private(True)
+    private = RealtimeChannelOptions().private()
 
     async with (
         socket.channel(topic, private.broadcast(ack=True)) as sender,
@@ -265,7 +265,7 @@ async def _replayed_broadcasts(
         with contextlib.suppress(TimeoutError):
             async with asyncio.timeout(1):
                 while True:
-                    received.append(await anext(receiver.messages))
+                    received.append(await anext(receiver.messages()))
     return [
         (message.payload.event, message.payload.payload)
         if isinstance(message, BroadcastMessage)
@@ -302,7 +302,7 @@ async def test_postgrest_changes(socket: RealtimeClient) -> None:
     )
 
     async with socket.channel("test-postgres-changes", channel_options) as chan:
-        message_stream = chan.messages
+        message_stream = chan.messages()
         system_msg = await message_stream.__anext__()
         assert isinstance(system_msg, SystemMessage)
         assert system_msg.payload.status == "ok"
@@ -363,7 +363,7 @@ async def test_postgrest_changes_on_different_tables(socket: RealtimeClient) -> 
     async with socket.channel(
         "test-postgres-changes", options=channel_options
     ) as channel:
-        message_stream = channel.messages
+        message_stream = channel.messages()
         system_msg = await message_stream.__anext__()
         assert isinstance(system_msg, SystemMessage)
         assert system_msg.payload.status == "ok"
@@ -424,7 +424,7 @@ async def test_postgres_changes_with_a_typed_filter_and_columns(
     )
 
     async with socket.channel("test-typed-postgres-changes", channel_options) as chan:
-        message_stream = chan.messages
+        message_stream = chan.messages()
         system_msg = await message_stream.__anext__()
         assert isinstance(system_msg, SystemMessage)
         assert system_msg.payload.status == "ok"
@@ -469,7 +469,7 @@ async def test_postgres_changes_can_wait_for_the_server_to_stream_them(
         async with asyncio.timeout(10):
             insert = await anext(
                 message
-                async for message in channel.messages
+                async for message in channel.messages()
                 if isinstance(message, PostgresChangesMessage)
             )
 
@@ -604,7 +604,7 @@ async def test_subscribe_to_private_channel_with_broadcast_replay(
 
     channel_options = (
         RealtimeChannelOptions()
-        .private(True)
+        .private()
         .broadcast(replay_since=ten_mins_ago_ms, replay_limit=messages)
     )
 
@@ -612,7 +612,7 @@ async def test_subscribe_to_private_channel_with_broadcast_replay(
         await realtime_send(token, topic, event, {"i": str(i)})
 
     async with socket.channel(topic, options=channel_options) as chan:
-        message_stream = chan.messages
+        message_stream = chan.messages()
         for i in range(messages):
             broadcast = await message_stream.__anext__()
             assert isinstance(broadcast, BroadcastMessage)
@@ -776,7 +776,7 @@ async def test_messages_receive_close_after_unsubscribe() -> None:
     await channel.subscribe()
     await channel.unsubscribe()
 
-    message = await asyncio.wait_for(channel.messages.__anext__(), timeout=1)
+    message = await asyncio.wait_for(channel.messages().__anext__(), timeout=1)
 
     assert isinstance(message, ChannelCloseMessage)
 
@@ -786,7 +786,7 @@ async def test_channel_warns_when_options_for_existing_topic_differ() -> None:
     client.channel("room")
 
     with pytest.warns(UserWarning, match="already exists"):
-        client.channel("room", RealtimeChannelOptions().private(True))
+        client.channel("room", RealtimeChannelOptions().private())
 
 
 async def test_remove_channel_ignores_a_replaced_channel() -> None:

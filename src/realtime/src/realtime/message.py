@@ -135,7 +135,7 @@ class PostgresChangesMessage(BaseModel):
 @dataclass(frozen=True)
 class TableChangesMessage[Row]:
     """A postgres change that matched a binding given a `Table` subclass,
-    yielded by `RealtimeChannel.messages` in place of a
+    yielded by `RealtimeChannel.messages()` in place of a
     `PostgresChangesMessage`."""
 
     topic: str
