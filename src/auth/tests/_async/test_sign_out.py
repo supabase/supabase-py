@@ -118,7 +118,7 @@ async def signed_in_client(
         ),
         auto_refresh_token=False,
     )
-    manager = client.session_manager
+    manager = client._session_manager
     if session is not None:
         await manager.storage.set_item(manager.storage_key, session.model_dump_json())
     await manager.storage.set_item(client._code_verifier_storage_key, "verifier")
@@ -128,13 +128,13 @@ async def signed_in_client(
 
 
 async def stored_access_token(client: AsyncSupabaseAuthClient) -> str | None:
-    manager = client.session_manager
+    manager = client._session_manager
     raw = await manager.storage.get_item(manager.storage_key)
     return Session.model_validate_json(raw).access_token if raw else None
 
 
 async def stored_verifier(client: AsyncSupabaseAuthClient) -> str | None:
-    return await client.session_manager.storage.get_item(
+    return await client._session_manager.storage.get_item(
         client._code_verifier_storage_key
     )
 
@@ -289,12 +289,12 @@ async def test_local_signs_the_device_out_before_the_request() -> None:
     client, changes = await signed_in_client(endpoints, stored_session())
     stored_during_request: list[str | None] = []
 
-    storage = client.session_manager.storage
+    storage = client._session_manager.storage
     assert isinstance(storage, AsyncMemoryStorage)
 
     def logout(request: Request) -> Response:
         stored_during_request.append(
-            storage.storage.get(client.session_manager.storage_key)
+            storage.storage.get(client._session_manager.storage_key)
         )
         return no_content(request)
 

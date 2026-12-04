@@ -59,7 +59,7 @@ def test_get_claims_calls_get_user_if_symmetric_jwt(
     symmetric_jwt = encode(
         payload.model_dump(exclude_none=True), GOTRUE_JWT_SECRET, algorithm="HS256"
     )
-    spy = mocker.spy(auth_client.session_manager, "_get_user")
+    spy = mocker.spy(auth_client._session_manager, "_get_user")
 
     claims_response = auth_client.get_claims(symmetric_jwt)
     assert claims_response
@@ -145,7 +145,7 @@ def test_set_session_with_valid_tokens(
     refresh_token = signup_response.session.refresh_token
 
     # Clear the session
-    auth_client.session_manager.remove_session()
+    auth_client._session_manager.remove_session()
 
     # Set the session with the tokens
     response = auth_client.set_session(access_token, refresh_token)
@@ -174,7 +174,7 @@ def test_set_session_with_expired_token(
     refresh_token = signup_response.session.refresh_token
 
     # Clear the session
-    auth_client.session_manager.remove_session()
+    auth_client._session_manager.remove_session()
 
     # Create an expired token by modifying the JWT
     expired_token = access_token.split(".")
@@ -211,7 +211,7 @@ def test_set_session_without_refresh_token(
     access_token = signup_response.session.access_token
 
     # Clear the session
-    auth_client.session_manager.remove_session()
+    auth_client._session_manager.remove_session()
 
     # Create an expired token
     expired_token = access_token.split(".")
@@ -471,7 +471,7 @@ def test_initialize_from_storage_keeps_refreshed_session() -> None:
         url="http://auth.test",
         http_session=HttpxSession(client=Client(transport=MockTransport(handler))),
     )
-    manager = client.session_manager
+    manager = client._session_manager
     expired_session = Session(
         access_token="expired-access-token",
         refresh_token="old-refresh-token",
@@ -521,7 +521,7 @@ def test_save_session_schedules_refresh_in_seconds() -> None:
         url="http://auth.test",
         http_session=HttpxSession(client=Client()),
     )
-    manager = client.session_manager
+    manager = client._session_manager
 
     manager.save_session(mock_session("access-token"))
 
@@ -541,7 +541,7 @@ def test_save_session_writes_session_to_default_storage_key() -> None:
     )
     session = mock_session("access-token")
 
-    client.session_manager.save_session(session)
+    client._session_manager.save_session(session)
 
     assert list(storage.storage) == [STORAGE_KEY]
     assert client.get_session() == session
@@ -566,8 +566,8 @@ def test_storage_key_separates_clients_sharing_a_storage() -> None:
     first_session = mock_session("first-access-token")
     second_session = mock_session("second-access-token")
 
-    first.session_manager.save_session(first_session)
-    second.session_manager.save_session(second_session)
+    first._session_manager.save_session(first_session)
+    second._session_manager.save_session(second_session)
 
     assert sorted(storage.storage) == ["first", "second"]
     assert first.get_session() == first_session
@@ -587,7 +587,7 @@ def test_clients_without_storage_do_not_share_sessions() -> None:
     )
     session = mock_session("access-token")
 
-    first.session_manager.save_session(session)
+    first._session_manager.save_session(session)
 
     assert first.get_session() == session
     assert second.get_session() is None

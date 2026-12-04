@@ -312,8 +312,8 @@ def test_get_item_from_memory_storage(
         )
     )
     assert (
-        auth_client.session_manager.storage.get_item(
-            auth_client.session_manager.storage_key
+        auth_client._session_manager.storage.get_item(
+            auth_client._session_manager.storage_key
         )
         is not None
     )
@@ -321,7 +321,7 @@ def test_get_item_from_memory_storage(
 
 def test_recover_and_refresh(auth_client: SyncSupabaseAuthClient) -> None:
     credentials = mock_user_credentials()
-    auth_client.session_manager.auto_refresh_token = True
+    auth_client._session_manager.auto_refresh_token = True
     auth_client.sign_up(
         SignUpWithPassword.email(
             email=credentials.email,
@@ -335,7 +335,7 @@ def test_recover_and_refresh(auth_client: SyncSupabaseAuthClient) -> None:
             password=credentials.password,
         )
     )
-    auth_client.session_manager.recover_and_refresh()
+    auth_client._session_manager.recover_and_refresh()
     assert (auth_client.get_user_identities()).identities[0].identity_data[
         "email"
     ] == credentials.email
@@ -343,7 +343,7 @@ def test_recover_and_refresh(auth_client: SyncSupabaseAuthClient) -> None:
 
 def test_update_user(auth_client: SyncSupabaseAuthClient) -> None:
     credentials = mock_user_credentials()
-    auth_client.session_manager.auto_refresh_token = True
+    auth_client._session_manager.auto_refresh_token = True
     auth_client.sign_up(
         SignUpWithPassword.email(
             email=credentials.email,

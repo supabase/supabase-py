@@ -60,7 +60,7 @@ def test_list_factors_preserves_the_phone_number() -> None:
         http_session=HttpxSession(client=Client(transport=MockTransport(handler))),
         auto_refresh_token=False,
     )
-    client.session_manager.save_session(Session.model_validate(SESSION))
+    client._session_manager.save_session(Session.model_validate(SESSION))
 
     factors = client.mfa.list_factors()
 
@@ -88,7 +88,7 @@ def test_challenge_and_verify_sends_the_ids() -> None:
         http_session=HttpxSession(client=Client(transport=MockTransport(handler))),
         auto_refresh_token=False,
     )
-    client.session_manager.save_session(Session.model_validate(SESSION))
+    client._session_manager.save_session(Session.model_validate(SESSION))
 
     response = client.mfa.challenge_and_verify(TOTP_FACTOR_ID, "123456")
 

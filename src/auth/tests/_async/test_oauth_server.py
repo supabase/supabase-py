@@ -58,7 +58,7 @@ async def auth_client(
         auto_refresh_token=False,
     )
     if signed_in:
-        await client.session_manager.save_session(Session.model_validate(SESSION))
+        await client._session_manager.save_session(Session.model_validate(SESSION))
     return client, requests
 
 

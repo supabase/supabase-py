@@ -101,7 +101,7 @@ async def client_with_old_session(
         ),
         auto_refresh_token=False,
     )
-    await client.session_manager.save_session(Session.model_validate(OLD_SESSION))
+    await client._session_manager.save_session(Session.model_validate(OLD_SESSION))
     changes: list[AuthStateChange] = []
     client.on_auth_state_change(changes.append)
     return client, changes

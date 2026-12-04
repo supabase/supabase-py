@@ -81,7 +81,7 @@ def test_subscription_is_a_context_manager_that_unsubscribes(
 
     auth_client.sign_out()
 
-    assert subscription.id not in auth_client.session_manager.state_change_emitters
+    assert subscription.id not in auth_client._session_manager.state_change_emitters
     assert [change.event for change in changes] == [
         AuthChangeEvent.INITIAL_SESSION,
         AuthChangeEvent.SIGNED_OUT,

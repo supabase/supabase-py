@@ -342,13 +342,13 @@ def test_sync_functions_send_the_session_token_with_a_new_format_key(
     requests: list[httpx.Request] = []
     with SyncHttpxClient(transport=recording_transport(requests)) as http_client:
         client = Client(URL, key, HttpxSession(client=http_client))
-        client.auth.session_manager.notify_all_subscribers(
+        client.auth._session_manager.notify_all_subscribers(
             AuthStateChange(
                 AuthChangeEvent.SIGNED_IN, MagicMock(access_token="userjwt")
             )
         )
         client.functions.invoke("hello")
-        client.auth.session_manager.notify_all_subscribers(
+        client.auth._session_manager.notify_all_subscribers(
             AuthStateChange(AuthChangeEvent.SIGNED_OUT)
         )
         client.functions.invoke("hello")
@@ -368,13 +368,13 @@ async def test_async_functions_send_the_session_token_with_a_new_format_key(
     requests: list[httpx.Request] = []
     async with AsyncHttpxClient(transport=recording_transport(requests)) as http_client:
         client = AsyncClient(URL, key, AsyncHttpxSession(client=http_client))
-        client.auth.session_manager.notify_all_subscribers(
+        client.auth._session_manager.notify_all_subscribers(
             AuthStateChange(
                 AuthChangeEvent.SIGNED_IN, MagicMock(access_token="userjwt")
             )
         )
         await client.functions.invoke("hello")
-        client.auth.session_manager.notify_all_subscribers(
+        client.auth._session_manager.notify_all_subscribers(
             AuthStateChange(AuthChangeEvent.SIGNED_OUT)
         )
         await client.functions.invoke("hello")
@@ -552,9 +552,9 @@ def test_sync_client_passes_service_options_to_sub_clients() -> None:
             ),
         )
         assert client.postgrest.default_headers.get("Accept-Profile") == "private"
-        assert client.auth.session_manager.storage is session_storage
-        assert client.auth.session_manager.storage_key == "custom-key"
-        assert client.auth.session_manager.auto_refresh_token is False
+        assert client.auth._session_manager.storage is session_storage
+        assert client.auth._session_manager.storage_key == "custom-key"
+        assert client.auth._session_manager.auto_refresh_token is False
         assert client.auth.flow_type == "implicit"
         assert client.auth.append_flow_id_to_redirects is True
 
@@ -576,9 +576,9 @@ async def test_async_client_passes_service_options_to_sub_clients() -> None:
             ),
         )
         assert client.postgrest.default_headers.get("Accept-Profile") == "private"
-        assert client.auth.session_manager.storage is session_storage
-        assert client.auth.session_manager.storage_key == "custom-key"
-        assert client.auth.session_manager.auto_refresh_token is False
+        assert client.auth._session_manager.storage is session_storage
+        assert client.auth._session_manager.storage_key == "custom-key"
+        assert client.auth._session_manager.auto_refresh_token is False
         assert client.auth.flow_type == "implicit"
         assert client.auth.append_flow_id_to_redirects is True
 
@@ -587,9 +587,9 @@ def test_sync_client_uses_service_defaults() -> None:
     with SyncHttpxClient() as http_client:
         client = Client(URL, KEY, HttpxSession(client=http_client))
         assert client.postgrest.default_headers.get("Accept-Profile") == "public"
-        assert isinstance(client.auth.session_manager.storage, SyncMemoryStorage)
-        assert client.auth.session_manager.storage_key == STORAGE_KEY
-        assert client.auth.session_manager.auto_refresh_token is True
+        assert isinstance(client.auth._session_manager.storage, SyncMemoryStorage)
+        assert client.auth._session_manager.storage_key == STORAGE_KEY
+        assert client.auth._session_manager.auto_refresh_token is True
         assert client.auth.flow_type == "pkce"
 
 
@@ -634,7 +634,7 @@ def test_client_headers_follow_the_session() -> None:
         client = Client(URL, KEY, HttpxSession(client=http_client))
         headers = client.headers
 
-        client.auth.session_manager.notify_all_subscribers(
+        client.auth._session_manager.notify_all_subscribers(
             AuthStateChange(
                 AuthChangeEvent.SIGNED_IN, MagicMock(access_token="userjwt")
             )
@@ -644,7 +644,7 @@ def test_client_headers_follow_the_session() -> None:
 
 
 def sign_in(client: Client | AsyncClient) -> None:
-    client.auth.session_manager.notify_all_subscribers(
+    client.auth._session_manager.notify_all_subscribers(
         AuthStateChange(AuthChangeEvent.SIGNED_IN, MagicMock(access_token="userjwt"))
     )
 

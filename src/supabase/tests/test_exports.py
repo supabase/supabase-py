@@ -13,10 +13,12 @@ from supabase_utils.http.errors import (
     SupabaseAPIError,
     SupabaseTransportError,
 )
+from supabase_utils.http.io import AsyncHttpSession, HttpSession
 
 import supabase
 import supabase.client
 import supabase.httpx
+from supabase.client import SupabaseClient
 
 PACKAGES = [
     "postgrest",
@@ -141,3 +143,139 @@ def test_every_exported_error_is_a_supabase_error() -> None:
 def test_typed_api_is_exported_from_supabase(name: str) -> None:
     assert name in supabase.__all__
     assert getattr(supabase, name) is getattr(postgrest, name)
+
+
+@pytest.mark.parametrize(
+    ("package", "names"),
+    [
+        (
+            postgrest,
+            [
+                "ExplainRequestBuilder",
+                "MaybeSingleRequestBuilder",
+                "MutationRequestBuilder",
+                "PostgrestClient",
+                "QueryRequestBuilder",
+                "RPCCountRequestBuilder",
+                "RPCFilterRequestBuilder",
+                "RPCMaybeSingleRequestBuilder",
+                "RequestBody",
+                "RequestBuilder",
+                "SelectRequestBuilder",
+                "SingleAPIResponse",
+                "SingleRequestBuilder",
+                "TextRequestBuilder",
+            ],
+        ),
+        (
+            storage3,
+            [
+                "Bucket",
+                "FileObject",
+                "FileVersion",
+                "LifecycleRule",
+                "ListResult",
+                "SortBy",
+                "StorageAnalyticsClient",
+                "StorageClient",
+                "StorageVectorsClient",
+                "TransformOptions",
+                "UploadResponse",
+                "VectorBucketScope",
+                "VectorIndexScope",
+                "VectorObject",
+            ],
+        ),
+        (
+            supabase_auth,
+            [
+                "AsyncSupabaseAuthMFAClient",
+                "AsyncSupabaseAuthOAuthServerClient",
+                "SupabaseAuthAdminCustomProviders",
+                "SupabaseAuthAdminMFA",
+                "SupabaseAuthAdminOAuth",
+                "SupabaseAuthAdminSSO",
+                "SupabaseAuthHttpClient",
+                "SyncSupabaseAuthMFAClient",
+                "SyncSupabaseAuthOAuthServerClient",
+            ],
+        ),
+        (supabase_functions, ["FunctionsClient"]),
+    ],
+)
+def test_types_of_public_signatures_are_exported(
+    package: ModuleType, names: list[str]
+) -> None:
+    for name in names:
+        assert name in package.__all__, name
+
+
+@pytest.mark.parametrize(
+    ("package", "names"),
+    [
+        (
+            postgrest,
+            [
+                "AsyncPostgrestClient",
+                "CountMethod",
+                "PostgrestClient",
+                "RPCCountRequestBuilder",
+                "RPCFilterRequestBuilder",
+                "RequestBuilder",
+                "SyncPostgrestClient",
+                "TypedBuilder",
+                "TypedFilterBuilder",
+                "TypedInsertBuilder",
+                "TypedMutationBuilder",
+                "TypedUpdateBuilder",
+            ],
+        ),
+        (
+            storage3,
+            ["AsyncStorageClient", "StorageClient", "SyncStorageClient"],
+        ),
+        (
+            supabase_auth,
+            [
+                "AsyncSupabaseAuthClient",
+                "AsyncSupportedStorage",
+                "AuthFlowType",
+                "SupabaseAuthHttpClient",
+                "SyncSupabaseAuthClient",
+                "SyncSupportedStorage",
+            ],
+        ),
+        (
+            supabase_functions,
+            [
+                "AsyncFunctionResponseStream",
+                "AsyncFunctionsClient",
+                "FunctionRegion",
+                "FunctionResponseStream",
+                "FunctionsClient",
+                "InvokeBody",
+                "SyncFunctionsClient",
+            ],
+        ),
+        (realtime, ["RealtimeClient", "WebSocketTransport"]),
+    ],
+)
+def test_types_of_client_signatures_are_exported_from_supabase(
+    package: ModuleType, names: list[str]
+) -> None:
+    for name in names:
+        assert name in supabase.__all__, name
+        assert getattr(supabase, name) is getattr(package, name)
+
+
+@pytest.mark.parametrize(
+    ("name", "symbol"),
+    [
+        ("AsyncHttpSession", AsyncHttpSession),
+        ("HttpSession", HttpSession),
+        ("SupabaseClient", SupabaseClient),
+    ],
+)
+def test_client_types_are_exported_from_supabase(name: str, symbol: object) -> None:
+    assert name in supabase.__all__
+    assert getattr(supabase, name) is symbol

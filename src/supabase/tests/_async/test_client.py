@@ -97,7 +97,7 @@ async def test_auth_events_with_a_session_use_its_access_token(
         functions = client.functions
         session = MagicMock(access_token="secretuserjwt")
 
-        client.auth.session_manager.notify_all_subscribers(
+        client.auth._session_manager.notify_all_subscribers(
             AuthStateChange(event, session)
         )
 
@@ -118,13 +118,13 @@ async def test_auth_events_without_a_session_use_the_key(
     create_async_client: AsyncClientCallable,
 ) -> None:
     async with create_async_client(url, key) as client:
-        client.auth.session_manager.notify_all_subscribers(
+        client.auth._session_manager.notify_all_subscribers(
             AuthStateChange(
                 AuthChangeEvent.SIGNED_IN, MagicMock(access_token="secretuserjwt")
             )
         )
 
-        client.auth.session_manager.notify_all_subscribers(
+        client.auth._session_manager.notify_all_subscribers(
             AuthStateChange(AuthChangeEvent.SIGNED_OUT)
         )
 
@@ -154,7 +154,7 @@ async def test_auth_events_send_the_token_to_realtime_right_away(
     async with create_async_client(url, key) as client:
         realtime = client.realtime
         with patch.object(realtime, "set_auth", AsyncMock()) as set_auth:
-            client.auth.session_manager.notify_all_subscribers(change)
+            client.auth._session_manager.notify_all_subscribers(change)
             await asyncio.sleep(0)
 
         set_auth.assert_awaited_once_with()
@@ -165,7 +165,7 @@ async def test_auth_events_do_not_create_realtime(
     create_async_client: AsyncClientCallable,
 ) -> None:
     async with create_async_client(url, key) as client:
-        client.auth.session_manager.notify_all_subscribers(
+        client.auth._session_manager.notify_all_subscribers(
             AuthStateChange(AuthChangeEvent.SIGNED_IN, MagicMock(access_token="jwt"))
         )
 
@@ -182,7 +182,7 @@ async def test_a_failed_realtime_token_update_is_logged(
             caplog.at_level(logging.WARNING, logger="supabase.client"),
             patch.object(realtime, "set_auth", failure),
         ):
-            client.auth.session_manager.notify_all_subscribers(
+            client.auth._session_manager.notify_all_subscribers(
                 AuthStateChange(
                     AuthChangeEvent.SIGNED_IN, MagicMock(access_token="jwt")
                 )
@@ -209,7 +209,7 @@ async def test_aclose_cancels_pending_realtime_token_updates(
         await asyncio.Event().wait()
 
     with patch.object(client.realtime, "set_auth", wait_forever):
-        client.auth.session_manager.notify_all_subscribers(
+        client.auth._session_manager.notify_all_subscribers(
             AuthStateChange(AuthChangeEvent.SIGNED_IN, MagicMock(access_token="jwt"))
         )
         await started.wait()

@@ -62,7 +62,7 @@ async def test_list_factors_preserves_the_phone_number() -> None:
         ),
         auto_refresh_token=False,
     )
-    await client.session_manager.save_session(Session.model_validate(SESSION))
+    await client._session_manager.save_session(Session.model_validate(SESSION))
 
     factors = await client.mfa.list_factors()
 
@@ -92,7 +92,7 @@ async def test_challenge_and_verify_sends_the_ids() -> None:
         ),
         auto_refresh_token=False,
     )
-    await client.session_manager.save_session(Session.model_validate(SESSION))
+    await client._session_manager.save_session(Session.model_validate(SESSION))
 
     response = await client.mfa.challenge_and_verify(TOTP_FACTOR_ID, "123456")
 

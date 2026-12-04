@@ -58,17 +58,17 @@ def test_close_stops_the_auto_refresh() -> None:
     client = supabase.httpx.create_client(URL, KEY)
     timer = _SyncTimer(60, never_called)
     timer.start()
-    client.auth.session_manager.refresh_token_timer = timer
+    client.auth._session_manager.refresh_token_timer = timer
 
     client.close()
 
     assert not timer.is_alive()
-    assert client.auth.session_manager.refresh_token_timer is None
+    assert client.auth._session_manager.refresh_token_timer is None
 
 
 def test_close_schedules_no_new_refresh() -> None:
     client = supabase.httpx.create_client(URL, KEY)
-    session_manager = client.auth.session_manager
+    session_manager = client.auth._session_manager
 
     client.close()
     session_manager._schedule_refresh(60, None)
@@ -134,7 +134,7 @@ async def test_aclose_leaves_a_passed_in_http_session_open() -> None:
 
 async def test_aclose_stops_the_auto_refresh() -> None:
     client = supabase.httpx.create_async_client(URL, KEY)
-    session_manager = client.auth.session_manager
+    session_manager = client.auth._session_manager
     timer = _AsyncTimer(60, never_awaited)
     timer.start()
     session_manager.refresh_token_timer = timer
@@ -152,7 +152,7 @@ async def test_aclose_stops_the_auto_refresh() -> None:
 
 async def test_aclose_schedules_no_new_refresh() -> None:
     client = supabase.httpx.create_async_client(URL, KEY)
-    session_manager = client.auth.session_manager
+    session_manager = client.auth._session_manager
 
     await client.aclose()
     session_manager._schedule_refresh(60, None)

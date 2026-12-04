@@ -99,7 +99,7 @@ def client_with_old_session(
         http_session=HttpxSession(client=Client(transport=MockTransport(handler))),
         auto_refresh_token=False,
     )
-    client.session_manager.save_session(Session.model_validate(OLD_SESSION))
+    client._session_manager.save_session(Session.model_validate(OLD_SESSION))
     changes: list[AuthStateChange] = []
     client.on_auth_state_change(changes.append)
     return client, changes

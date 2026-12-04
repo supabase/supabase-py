@@ -79,7 +79,7 @@ class AsyncRefreshGate:
 async def test_concurrent_get_session_calls_share_one_refresh() -> None:
     endpoint = AsyncRefreshGate()
     client = endpoint.client()
-    await client.session_manager.save_session(expired_session())
+    await client._session_manager.save_session(expired_session())
     changes: list[AuthStateChange] = []
     client.on_auth_state_change(changes.append)
 
@@ -99,7 +99,7 @@ async def test_concurrent_get_session_calls_share_one_refresh() -> None:
 async def test_cancelling_one_waiter_keeps_the_refresh_for_the_others() -> None:
     endpoint = AsyncRefreshGate()
     client = endpoint.client()
-    await client.session_manager.save_session(expired_session())
+    await client._session_manager.save_session(expired_session())
 
     first = asyncio.create_task(client.get_session())
     second = asyncio.create_task(client.get_session())
@@ -118,7 +118,7 @@ async def test_cancelling_one_waiter_keeps_the_refresh_for_the_others() -> None:
 async def test_a_refresh_started_by_a_cancelled_caller_is_still_saved() -> None:
     endpoint = AsyncRefreshGate()
     client = endpoint.client()
-    manager = client.session_manager
+    manager = client._session_manager
     await manager.save_session(expired_session())
 
     only = asyncio.create_task(client.get_session())
@@ -150,7 +150,7 @@ def test_concurrent_sync_get_session_calls_share_one_refresh() -> None:
         http_session=HttpxSession(client=Client(transport=MockTransport(handler))),
         auto_refresh_token=False,
     )
-    client.session_manager.save_session(expired_session())
+    client._session_manager.save_session(expired_session())
 
     def get_session(_worker: int) -> Session | None:
         return client.get_session()
@@ -188,7 +188,7 @@ def test_concurrent_sync_refresh_session_calls_never_reuse_a_rotated_token() -> 
         http_session=HttpxSession(client=Client(transport=MockTransport(handler))),
         auto_refresh_token=False,
     )
-    client.session_manager.save_session(expired_session())
+    client._session_manager.save_session(expired_session())
 
     def refresh_session(_worker: int) -> Session | None:
         return client.refresh_session().session
@@ -208,7 +208,7 @@ def test_concurrent_sync_refresh_session_calls_never_reuse_a_rotated_token() -> 
 async def test_get_session_after_closing_the_client_starts_a_new_refresh() -> None:
     endpoint = AsyncRefreshGate()
     client = endpoint.client()
-    manager = client.session_manager
+    manager = client._session_manager
     await manager.save_session(expired_session())
 
     waiter = asyncio.create_task(client.get_session())
@@ -227,7 +227,7 @@ async def test_get_session_after_closing_the_client_starts_a_new_refresh() -> No
 async def test_a_refresh_in_flight_does_not_undo_a_sign_out() -> None:
     endpoint = AsyncRefreshGate()
     client = endpoint.client()
-    manager = client.session_manager
+    manager = client._session_manager
     await manager.save_session(expired_session())
 
     refresh = asyncio.create_task(client.get_session())
@@ -247,7 +247,7 @@ async def test_a_refresh_in_flight_does_not_undo_a_sign_out() -> None:
 async def test_a_refresh_started_during_a_sign_out_finds_no_session() -> None:
     endpoint = AsyncRefreshGate()
     client = endpoint.client()
-    manager = client.session_manager
+    manager = client._session_manager
     session = expired_session()
     session.expires_at = round(time.time()) + 3600
     await manager.save_session(session)
@@ -283,7 +283,7 @@ def test_a_sync_refresh_in_flight_does_not_undo_a_sign_out() -> None:
         http_session=HttpxSession(client=Client(transport=MockTransport(handler))),
         auto_refresh_token=False,
     )
-    manager = client.session_manager
+    manager = client._session_manager
     manager.save_session(expired_session())
 
     with ThreadPoolExecutor(max_workers=2) as pool:
@@ -338,7 +338,7 @@ class AsyncUpdateUserGate:
 async def test_update_user_keeps_a_refresh_that_completed_during_the_request() -> None:
     endpoint = AsyncUpdateUserGate()
     client = endpoint.client()
-    manager = client.session_manager
+    manager = client._session_manager
     await manager.save_session(valid_session())
     changes: list[AuthStateChange] = []
     client.on_auth_state_change(changes.append)
@@ -366,7 +366,7 @@ async def test_update_user_does_not_restore_a_session_removed_during_the_request
 ):
     endpoint = AsyncUpdateUserGate()
     client = endpoint.client()
-    manager = client.session_manager
+    manager = client._session_manager
     await manager.save_session(valid_session())
     changes: list[AuthStateChange] = []
     client.on_auth_state_change(changes.append)
@@ -400,7 +400,7 @@ def test_sync_update_user_keeps_a_refresh_that_completed_during_the_request() ->
         http_session=HttpxSession(client=Client(transport=MockTransport(handler))),
         auto_refresh_token=False,
     )
-    manager = client.session_manager
+    manager = client._session_manager
     manager.save_session(valid_session())
     changes: list[AuthStateChange] = []
     client.on_auth_state_change(changes.append)
@@ -442,7 +442,7 @@ def test_sync_update_user_does_not_restore_a_session_removed_during_the_request(
         http_session=HttpxSession(client=Client(transport=MockTransport(handler))),
         auto_refresh_token=False,
     )
-    manager = client.session_manager
+    manager = client._session_manager
     manager.save_session(valid_session())
     changes: list[AuthStateChange] = []
     client.on_auth_state_change(changes.append)
@@ -473,7 +473,7 @@ def other_user_session() -> Session:
 async def test_update_user_does_not_store_the_user_in_another_users_session() -> None:
     endpoint = AsyncUpdateUserGate()
     client = endpoint.client()
-    manager = client.session_manager
+    manager = client._session_manager
     await manager.save_session(valid_session())
     changes: list[AuthStateChange] = []
     client.on_auth_state_change(changes.append)
@@ -506,7 +506,7 @@ def test_sync_update_user_does_not_store_the_user_in_another_users_session() -> 
         http_session=HttpxSession(client=Client(transport=MockTransport(handler))),
         auto_refresh_token=False,
     )
-    manager = client.session_manager
+    manager = client._session_manager
     manager.save_session(valid_session())
     changes: list[AuthStateChange] = []
     client.on_auth_state_change(changes.append)

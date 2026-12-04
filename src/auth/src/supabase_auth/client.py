@@ -147,7 +147,7 @@ class SupabaseAuthHttpClient[
     executor: HttpIO
     base_url: URL
     default_headers: Headers
-    session_manager: SessionManager
+    _session_manager: SessionManager
     _jwks: JWKSet
     flow_type: AuthFlowType = "implicit"
     append_flow_id_to_redirects: bool = False
@@ -166,7 +166,7 @@ class SupabaseAuthHttpClient[
     @property
     def _code_verifier_storage_key(self) -> str:
         """Where versions without flow ids stored the verifier."""
-        return f"{self.session_manager.storage_key}-code-verifier"
+        return f"{self._session_manager.storage_key}-code-verifier"
 
     def _redirect_with_flow_id(
         self, redirect_to: str | None, pkce_flow: _PKCEFlow | None
@@ -177,10 +177,10 @@ class SupabaseAuthHttpClient[
 
     @property
     def _flow_index_storage_key(self) -> str:
-        return f"{self.session_manager.storage_key}-flows-code-verifier"
+        return f"{self._session_manager.storage_key}-flows-code-verifier"
 
     def _flow_storage_key(self, flow_id: str) -> str:
-        return f"{self.session_manager.storage_key}-flow-{flow_id}-code-verifier"
+        return f"{self._session_manager.storage_key}-flow-{flow_id}-code-verifier"
 
     @handle_http_io
     def _sign_in_anonymously(
@@ -476,11 +476,11 @@ class SupabaseAuthHttpClient[
         if has_expired:
             if not refresh_token:
                 raise AuthSessionMissingError
-            session = yield from self.session_manager._refresh_access_token(
+            session = yield from self._session_manager._refresh_access_token(
                 refresh_token
             )
         else:
-            user_response = yield from self.session_manager._get_user(access_token)
+            user_response = yield from self._session_manager._get_user(access_token)
             if user_response is None:
                 raise UserDoesNotExistError
             session = Session(
@@ -504,7 +504,7 @@ class SupabaseAuthHttpClient[
         client knows of, before this method returns. Call `initialize()` first
         to have a persisted session recovered by then.
         """
-        return self.session_manager.subscribe(callback)
+        return self._session_manager.subscribe(callback)
 
     @handle_http_io
     def _reset_password_for_email(
@@ -555,7 +555,7 @@ class SupabaseAuthHttpClient[
         token_type = params.get("token_type")
         if not token_type:
             raise AuthImplicitGrantRedirectError("No token_type detected.")
-        user = yield from self.session_manager._get_user(access_token)
+        user = yield from self._session_manager._get_user(access_token)
         if user is None:
             raise UserDoesNotExistError
         session = Session(
@@ -664,7 +664,7 @@ class SupabaseAuthHttpClient[
                         raise AuthInvalidJwtError("Invalid JWT signature")
                     return claims
 
-        yield from self.session_manager._get_user(jwt)
+        yield from self._session_manager._get_user(jwt)
         return claims
 
 
@@ -692,7 +692,7 @@ class AsyncSupabaseAuthClient(
         executor = AsyncHttpIO(
             session=http_session, request_timeout=request_timeout, retry=retry
         )
-        self.session_manager = _AsyncSessionManager(
+        self._session_manager = _AsyncSessionManager(
             base_url=self.base_url,
             executor=executor,
             default_headers=default_headers,
@@ -705,7 +705,7 @@ class AsyncSupabaseAuthClient(
             base_url=self.base_url,
             executor=executor,
             default_headers=default_headers,
-            session_manager=self.session_manager,
+            _session_manager=self._session_manager,
             _jwks=JWKSet(keys=[]),
             flow_type=flow_type,
             append_flow_id_to_redirects=append_flow_id_to_redirects,
@@ -715,18 +715,18 @@ class AsyncSupabaseAuthClient(
             base_url=self.base_url,
             executor=executor,
             default_headers=default_headers,
-            session_manager=self.session_manager,
+            _session_manager=self._session_manager,
         )
         self.oauth = AsyncSupabaseAuthOAuthServerClient(
             base_url=self.base_url,
             executor=executor,
             default_headers=default_headers,
-            session_manager=self.session_manager,
+            _session_manager=self._session_manager,
         )
 
     async def __aenter__(self) -> Self:
         await self.executor.session.__aenter__()
-        await self.session_manager.__aenter__()
+        await self._session_manager.__aenter__()
         return self
 
     async def __aexit__(
@@ -736,7 +736,17 @@ class AsyncSupabaseAuthClient(
         tb: TracebackType | None,
     ) -> None:
         await self.executor.session.__aexit__(exc_type, exc, tb)
-        await self.session_manager.__aexit__(exc_type, exc, tb)
+        await self._session_manager.__aexit__(exc_type, exc, tb)
+
+    def stop_auto_refresh(self) -> None:
+        """Stops refreshing the session in the background.
+
+        Cancels the scheduled refresh. A refresh in flight finishes. From then
+        on the client behaves as if it was created with
+        `auto_refresh_token=False`: `get_session()` still refreshes an
+        expiring session, but nothing refreshes it in the background.
+        """
+        self._session_manager.stop_auto_refresh()
 
     # Initializations
 
@@ -760,7 +770,7 @@ class AsyncSupabaseAuthClient(
             await self.initialize_from_storage()
 
     async def initialize_from_storage(self) -> None:
-        return await self.session_manager.recover_and_refresh()
+        return await self._session_manager.recover_and_refresh()
 
     async def initialize_from_url(self, url: str) -> None:
         """
@@ -809,12 +819,12 @@ class AsyncSupabaseAuthClient(
             return
         if "access_token" in parameters:
             session, redirect_type = await self._get_session_from_url(parameters)
-            await self.session_manager.save_session(session)
-            self.session_manager.notify_all_subscribers(
+            await self._session_manager.save_session(session)
+            self._session_manager.notify_all_subscribers(
                 AuthStateChange(AuthChangeEvent.SIGNED_IN, session)
             )
             if redirect_type == "recovery":
-                self.session_manager.notify_all_subscribers(
+                self._session_manager.notify_all_subscribers(
                     AuthStateChange(AuthChangeEvent.PASSWORD_RECOVERY, session)
                 )
 
@@ -824,15 +834,15 @@ class AsyncSupabaseAuthClient(
         event: AuthChangeEvent = AuthChangeEvent.SIGNED_IN,
     ) -> None:
         if auth_response.session:
-            await self.session_manager.save_session(auth_response.session)
-            self.session_manager.notify_all_subscribers(
+            await self._session_manager.save_session(auth_response.session)
+            self._session_manager.notify_all_subscribers(
                 AuthStateChange(event, auth_response.session)
             )
 
     async def _store_pkce_flow(
         self, pkce_flow: _PKCEFlow, *, password_recovery: bool = False
     ) -> None:
-        storage = self.session_manager.storage
+        storage = self._session_manager.storage
         async with self._pkce_lock:
             await storage.set_item(
                 self._flow_storage_key(pkce_flow.flow_id),
@@ -870,7 +880,7 @@ class AsyncSupabaseAuthClient(
     async def _pending_code_verifier(
         self, flow_id: str | None
     ) -> tuple[str | None, str]:
-        storage = self.session_manager.storage
+        storage = self._session_manager.storage
         if flow_id is not None:
             verifier = (
                 await storage.get_item(self._flow_storage_key(flow_id))
@@ -891,7 +901,7 @@ class AsyncSupabaseAuthClient(
         return None, verifier
 
     async def _remove_pkce_flow(self, flow_id: str | None) -> None:
-        storage = self.session_manager.storage
+        storage = self._session_manager.storage
         if flow_id is None:
             await storage.remove_item(self._code_verifier_storage_key)
             return
@@ -911,7 +921,7 @@ class AsyncSupabaseAuthClient(
                 await storage.remove_item(self._flow_index_storage_key)
 
     async def _remove_all_pkce_flows(self) -> None:
-        storage = self.session_manager.storage
+        storage = self._session_manager.storage
         async with self._pkce_lock:
             index = _parse_flow_index(
                 await storage.get_item(self._flow_index_storage_key)
@@ -1054,7 +1064,7 @@ class AsyncSupabaseAuthClient(
         scopes: str | None = None,
         query_params: dict[str, str] | None = None,
     ) -> OAuthResponse:
-        session = await self.session_manager.get_session_or_raise()
+        session = await self._session_manager.get_session_or_raise()
         oauth_response, pkce_flow = await self._link_identity(
             session, provider, redirect_to, scopes, query_params
         )
@@ -1069,7 +1079,7 @@ class AsyncSupabaseAuthClient(
         return IdentitiesResponse(identities=response.user.identities or [])
 
     async def unlink_identity(self, identity: UserIdentity) -> Response:
-        session = await self.session_manager.get_session_or_raise()
+        session = await self._session_manager.get_session_or_raise()
         return await self._unlink_identity(session, identity)
 
     async def sign_in_with_otp(
@@ -1146,7 +1156,7 @@ class AsyncSupabaseAuthClient(
         return auth_response
 
     async def reauthenticate(self) -> AuthResponse:
-        session = await self.session_manager.get_session_or_raise()
+        session = await self._session_manager.get_session_or_raise()
         return await self._reauthenticate(session)
 
     async def get_session(self) -> Session | None:
@@ -1156,7 +1166,7 @@ class AsyncSupabaseAuthClient(
         The session returned can be null if the session is not detected which
         can happen in the event a user is not signed-in or has logged out.
         """
-        return await self.session_manager.get_session()
+        return await self._session_manager.get_session()
 
     async def get_user(self, jwt: str | None = None) -> UserResponse | None:
         """
@@ -1170,7 +1180,7 @@ class AsyncSupabaseAuthClient(
             if not session:
                 return None
             jwt = session.access_token
-        return await self.session_manager.get_user(jwt)
+        return await self._session_manager.get_user(jwt)
 
     async def update_user(
         self, attributes: UserAttributes, email_redirect_to: str | None = None
@@ -1194,7 +1204,7 @@ class AsyncSupabaseAuthClient(
         Raises:
             AuthSessionMissingError: There is no session.
         """
-        session = await self.session_manager.get_session_or_raise()
+        session = await self._session_manager.get_session_or_raise()
         pkce_flow = (
             await self._start_pkce_flow() if attributes.email is not None else None
         )
@@ -1202,7 +1212,7 @@ class AsyncSupabaseAuthClient(
             user_response = await self._update_user(
                 session, attributes, email_redirect_to, pkce_flow
             )
-        manager = self.session_manager
+        manager = self._session_manager
         async with manager.exclusive():
             current = await manager.load_session()
             if current is None or current.user.id != user_response.user.id:
@@ -1233,13 +1243,13 @@ class AsyncSupabaseAuthClient(
         """
         auth_response = await self._set_session(access_token, refresh_token)
         if auth_response.session:
-            await self.session_manager.save_session(auth_response.session)
+            await self._session_manager.save_session(auth_response.session)
             event = (
                 AuthChangeEvent.SIGNED_IN
                 if auth_response.session.access_token == access_token
                 else AuthChangeEvent.TOKEN_REFRESHED
             )
-            self.session_manager.notify_all_subscribers(
+            self._session_manager.notify_all_subscribers(
                 AuthStateChange(event, auth_response.session)
             )
         return auth_response
@@ -1253,9 +1263,9 @@ class AsyncSupabaseAuthClient(
         refresh token is invalid, an error will be thrown.
         """
         session = (
-            await self.session_manager.call_refresh_token(refresh_token)
+            await self._session_manager.call_refresh_token(refresh_token)
             if refresh_token
-            else await self.session_manager.refresh_session()
+            else await self._session_manager.refresh_session()
         )
         return AuthResponse(session=session, user=session.user)
 
@@ -1281,7 +1291,7 @@ class AsyncSupabaseAuthClient(
         tokens can be revoked.
         """
         _check_sign_out_scope(scope)
-        manager = self.session_manager
+        manager = self._session_manager
         async with manager.exclusive():
             session = await manager.load_session()
             if scope == "others":
@@ -1299,7 +1309,7 @@ class AsyncSupabaseAuthClient(
                 await self._sign_out_globally(session)
 
     async def _sign_out_globally(self, session: Session) -> None:
-        manager = self.session_manager
+        manager = self._session_manager
         if manager._is_expiring(session):
             if not session.refresh_token:
                 await self._remove_local_session()
@@ -1316,9 +1326,9 @@ class AsyncSupabaseAuthClient(
     async def _revoke_removed_session(self, session: Session) -> None:
         """Revoke a session that is no longer stored, refreshing an expired
         access token in memory only."""
-        if self.session_manager._is_expiring(session) and session.refresh_token:
+        if self._session_manager._is_expiring(session) and session.refresh_token:
             try:
-                session = await self.session_manager.refresh_access_token(
+                session = await self._session_manager.refresh_access_token(
                     session.refresh_token
                 )
             except Exception as error:
@@ -1329,7 +1339,7 @@ class AsyncSupabaseAuthClient(
 
     async def _remove_local_session(self) -> None:
         await self._remove_all_pkce_flows()
-        await self.session_manager._sign_out_locally(SignOutReason.USER_INITIATED)
+        await self._session_manager._sign_out_locally(SignOutReason.USER_INITIATED)
 
     @override
     def on_auth_state_change(
@@ -1343,7 +1353,7 @@ class AsyncSupabaseAuthClient(
         client knows of, before this method returns. Call `initialize()` first
         to have a persisted session recovered by then.
         """
-        return self.session_manager.subscribe(callback)
+        return self._session_manager.subscribe(callback)
 
     async def get_claims(
         self,
@@ -1393,7 +1403,7 @@ class SyncSupabaseAuthClient(SupabaseAuthHttpClient[SyncHttpIO, _SyncSessionMana
         executor = SyncHttpIO(
             session=http_session, request_timeout=request_timeout, retry=retry
         )
-        self.session_manager = _SyncSessionManager(
+        self._session_manager = _SyncSessionManager(
             base_url=self.base_url,
             executor=executor,
             default_headers=default_headers,
@@ -1406,7 +1416,7 @@ class SyncSupabaseAuthClient(SupabaseAuthHttpClient[SyncHttpIO, _SyncSessionMana
             base_url=self.base_url,
             executor=executor,
             default_headers=default_headers,
-            session_manager=self.session_manager,
+            _session_manager=self._session_manager,
             _jwks=JWKSet(keys=[]),
             flow_type=flow_type,
             append_flow_id_to_redirects=append_flow_id_to_redirects,
@@ -1416,18 +1426,18 @@ class SyncSupabaseAuthClient(SupabaseAuthHttpClient[SyncHttpIO, _SyncSessionMana
             base_url=self.base_url,
             executor=executor,
             default_headers=default_headers,
-            session_manager=self.session_manager,
+            _session_manager=self._session_manager,
         )
         self.oauth = SyncSupabaseAuthOAuthServerClient(
             base_url=self.base_url,
             executor=executor,
             default_headers=default_headers,
-            session_manager=self.session_manager,
+            _session_manager=self._session_manager,
         )
 
     def __enter__(self) -> Self:
         self.executor.session.__enter__()
-        self.session_manager.__enter__()
+        self._session_manager.__enter__()
         return self
 
     def __exit__(
@@ -1437,7 +1447,17 @@ class SyncSupabaseAuthClient(SupabaseAuthHttpClient[SyncHttpIO, _SyncSessionMana
         tb: TracebackType | None,
     ) -> None:
         self.executor.session.__exit__(exc_type, exc, tb)
-        self.session_manager.__exit__(exc_type, exc, tb)
+        self._session_manager.__exit__(exc_type, exc, tb)
+
+    def stop_auto_refresh(self) -> None:
+        """Stops refreshing the session in the background.
+
+        Cancels the scheduled refresh. A refresh in flight finishes. From then
+        on the client behaves as if it was created with
+        `auto_refresh_token=False`: `get_session()` still refreshes an
+        expiring session, but nothing refreshes it in the background.
+        """
+        self._session_manager.stop_auto_refresh()
 
     # Initializations
 
@@ -1461,7 +1481,7 @@ class SyncSupabaseAuthClient(SupabaseAuthHttpClient[SyncHttpIO, _SyncSessionMana
             self.initialize_from_storage()
 
     def initialize_from_storage(self) -> None:
-        return self.session_manager.recover_and_refresh()
+        return self._session_manager.recover_and_refresh()
 
     def initialize_from_url(self, url: str) -> None:
         """
@@ -1510,12 +1530,12 @@ class SyncSupabaseAuthClient(SupabaseAuthHttpClient[SyncHttpIO, _SyncSessionMana
             return
         if "access_token" in parameters:
             session, redirect_type = self._get_session_from_url(parameters)
-            self.session_manager.save_session(session)
-            self.session_manager.notify_all_subscribers(
+            self._session_manager.save_session(session)
+            self._session_manager.notify_all_subscribers(
                 AuthStateChange(AuthChangeEvent.SIGNED_IN, session)
             )
             if redirect_type == "recovery":
-                self.session_manager.notify_all_subscribers(
+                self._session_manager.notify_all_subscribers(
                     AuthStateChange(AuthChangeEvent.PASSWORD_RECOVERY, session)
                 )
 
@@ -1525,15 +1545,15 @@ class SyncSupabaseAuthClient(SupabaseAuthHttpClient[SyncHttpIO, _SyncSessionMana
         event: AuthChangeEvent = AuthChangeEvent.SIGNED_IN,
     ) -> None:
         if auth_response.session:
-            self.session_manager.save_session(auth_response.session)
-            self.session_manager.notify_all_subscribers(
+            self._session_manager.save_session(auth_response.session)
+            self._session_manager.notify_all_subscribers(
                 AuthStateChange(event, auth_response.session)
             )
 
     def _store_pkce_flow(
         self, pkce_flow: _PKCEFlow, *, password_recovery: bool = False
     ) -> None:
-        storage = self.session_manager.storage
+        storage = self._session_manager.storage
         with self._pkce_lock:
             storage.set_item(
                 self._flow_storage_key(pkce_flow.flow_id),
@@ -1565,7 +1585,7 @@ class SyncSupabaseAuthClient(SupabaseAuthHttpClient[SyncHttpIO, _SyncSessionMana
         return pkce_flow
 
     def _pending_code_verifier(self, flow_id: str | None) -> tuple[str | None, str]:
-        storage = self.session_manager.storage
+        storage = self._session_manager.storage
         if flow_id is not None:
             verifier = (
                 storage.get_item(self._flow_storage_key(flow_id))
@@ -1586,7 +1606,7 @@ class SyncSupabaseAuthClient(SupabaseAuthHttpClient[SyncHttpIO, _SyncSessionMana
         return None, verifier
 
     def _remove_pkce_flow(self, flow_id: str | None) -> None:
-        storage = self.session_manager.storage
+        storage = self._session_manager.storage
         if flow_id is None:
             storage.remove_item(self._code_verifier_storage_key)
             return
@@ -1602,7 +1622,7 @@ class SyncSupabaseAuthClient(SupabaseAuthHttpClient[SyncHttpIO, _SyncSessionMana
                 storage.remove_item(self._flow_index_storage_key)
 
     def _remove_all_pkce_flows(self) -> None:
-        storage = self.session_manager.storage
+        storage = self._session_manager.storage
         with self._pkce_lock:
             index = _parse_flow_index(storage.get_item(self._flow_index_storage_key))
             for flow_id in index:
@@ -1743,7 +1763,7 @@ class SyncSupabaseAuthClient(SupabaseAuthHttpClient[SyncHttpIO, _SyncSessionMana
         scopes: str | None = None,
         query_params: dict[str, str] | None = None,
     ) -> OAuthResponse:
-        session = self.session_manager.get_session_or_raise()
+        session = self._session_manager.get_session_or_raise()
         oauth_response, pkce_flow = self._link_identity(
             session, provider, redirect_to, scopes, query_params
         )
@@ -1758,7 +1778,7 @@ class SyncSupabaseAuthClient(SupabaseAuthHttpClient[SyncHttpIO, _SyncSessionMana
         return IdentitiesResponse(identities=response.user.identities or [])
 
     def unlink_identity(self, identity: UserIdentity) -> Response:
-        session = self.session_manager.get_session_or_raise()
+        session = self._session_manager.get_session_or_raise()
         return self._unlink_identity(session, identity)
 
     def sign_in_with_otp(
@@ -1831,7 +1851,7 @@ class SyncSupabaseAuthClient(SupabaseAuthHttpClient[SyncHttpIO, _SyncSessionMana
         return auth_response
 
     def reauthenticate(self) -> AuthResponse:
-        session = self.session_manager.get_session_or_raise()
+        session = self._session_manager.get_session_or_raise()
         return self._reauthenticate(session)
 
     def get_session(self) -> Session | None:
@@ -1841,7 +1861,7 @@ class SyncSupabaseAuthClient(SupabaseAuthHttpClient[SyncHttpIO, _SyncSessionMana
         The session returned can be null if the session is not detected which
         can happen in the event a user is not signed-in or has logged out.
         """
-        return self.session_manager.get_session()
+        return self._session_manager.get_session()
 
     def get_user(self, jwt: str | None = None) -> UserResponse | None:
         """
@@ -1855,7 +1875,7 @@ class SyncSupabaseAuthClient(SupabaseAuthHttpClient[SyncHttpIO, _SyncSessionMana
             if not session:
                 return None
             jwt = session.access_token
-        return self.session_manager.get_user(jwt)
+        return self._session_manager.get_user(jwt)
 
     def update_user(
         self, attributes: UserAttributes, email_redirect_to: str | None = None
@@ -1879,13 +1899,13 @@ class SyncSupabaseAuthClient(SupabaseAuthHttpClient[SyncHttpIO, _SyncSessionMana
         Raises:
             AuthSessionMissingError: There is no session.
         """
-        session = self.session_manager.get_session_or_raise()
+        session = self._session_manager.get_session_or_raise()
         pkce_flow = self._start_pkce_flow() if attributes.email is not None else None
         with self._removing_rejected_flow(pkce_flow):
             user_response = self._update_user(
                 session, attributes, email_redirect_to, pkce_flow
             )
-        manager = self.session_manager
+        manager = self._session_manager
         with manager.exclusive():
             current = manager.load_session()
             if current is None or current.user.id != user_response.user.id:
@@ -1916,13 +1936,13 @@ class SyncSupabaseAuthClient(SupabaseAuthHttpClient[SyncHttpIO, _SyncSessionMana
         """
         auth_response = self._set_session(access_token, refresh_token)
         if auth_response.session:
-            self.session_manager.save_session(auth_response.session)
+            self._session_manager.save_session(auth_response.session)
             event = (
                 AuthChangeEvent.SIGNED_IN
                 if auth_response.session.access_token == access_token
                 else AuthChangeEvent.TOKEN_REFRESHED
             )
-            self.session_manager.notify_all_subscribers(
+            self._session_manager.notify_all_subscribers(
                 AuthStateChange(event, auth_response.session)
             )
         return auth_response
@@ -1936,9 +1956,9 @@ class SyncSupabaseAuthClient(SupabaseAuthHttpClient[SyncHttpIO, _SyncSessionMana
         refresh token is invalid, an error will be thrown.
         """
         session = (
-            self.session_manager.call_refresh_token(refresh_token)
+            self._session_manager.call_refresh_token(refresh_token)
             if refresh_token
-            else self.session_manager.refresh_session()
+            else self._session_manager.refresh_session()
         )
         return AuthResponse(session=session, user=session.user)
 
@@ -1964,7 +1984,7 @@ class SyncSupabaseAuthClient(SupabaseAuthHttpClient[SyncHttpIO, _SyncSessionMana
         tokens can be revoked.
         """
         _check_sign_out_scope(scope)
-        manager = self.session_manager
+        manager = self._session_manager
         with manager.exclusive():
             session = manager.load_session()
             if scope == "others":
@@ -1982,7 +2002,7 @@ class SyncSupabaseAuthClient(SupabaseAuthHttpClient[SyncHttpIO, _SyncSessionMana
                 self._sign_out_globally(session)
 
     def _sign_out_globally(self, session: Session) -> None:
-        manager = self.session_manager
+        manager = self._session_manager
         if manager._is_expiring(session):
             if not session.refresh_token:
                 self._remove_local_session()
@@ -1999,9 +2019,9 @@ class SyncSupabaseAuthClient(SupabaseAuthHttpClient[SyncHttpIO, _SyncSessionMana
     def _revoke_removed_session(self, session: Session) -> None:
         """Revoke a session that is no longer stored, refreshing an expired
         access token in memory only."""
-        if self.session_manager._is_expiring(session) and session.refresh_token:
+        if self._session_manager._is_expiring(session) and session.refresh_token:
             try:
-                session = self.session_manager.refresh_access_token(
+                session = self._session_manager.refresh_access_token(
                     session.refresh_token
                 )
             except Exception as error:
@@ -2012,7 +2032,7 @@ class SyncSupabaseAuthClient(SupabaseAuthHttpClient[SyncHttpIO, _SyncSessionMana
 
     def _remove_local_session(self) -> None:
         self._remove_all_pkce_flows()
-        self.session_manager._sign_out_locally(SignOutReason.USER_INITIATED)
+        self._session_manager._sign_out_locally(SignOutReason.USER_INITIATED)
 
     @override
     def on_auth_state_change(
@@ -2026,7 +2046,7 @@ class SyncSupabaseAuthClient(SupabaseAuthHttpClient[SyncHttpIO, _SyncSessionMana
         client knows of, before this method returns. Call `initialize()` first
         to have a persisted session recovered by then.
         """
-        return self.session_manager.subscribe(callback)
+        return self._session_manager.subscribe(callback)
 
     def get_claims(
         self,

@@ -129,7 +129,7 @@ class AsyncSupabaseAuthOAuthServerClient(
     Only relevant when the OAuth 2.1 server is enabled in Supabase Auth.
     """
 
-    session_manager: _AsyncSessionManager
+    _session_manager: _AsyncSessionManager
 
     async def get_authorization_details(
         self, authorization_id: str
@@ -150,7 +150,7 @@ class AsyncSupabaseAuthOAuthServerClient(
             AuthSessionMissingError: There is no session.
             ValueError: `authorization_id` is not a single path segment.
         """
-        session = await self.session_manager.get_session_or_raise()
+        session = await self._session_manager.get_session_or_raise()
         return await self._get_authorization_details(session, authorization_id)
 
     async def approve_authorization(self, authorization_id: str) -> OAuthRedirect:
@@ -168,7 +168,7 @@ class AsyncSupabaseAuthOAuthServerClient(
             AuthSessionMissingError: There is no session.
             ValueError: `authorization_id` is not a single path segment.
         """
-        session = await self.session_manager.get_session_or_raise()
+        session = await self._session_manager.get_session_or_raise()
         return await self._consent(session, authorization_id, "approve")
 
     async def deny_authorization(self, authorization_id: str) -> OAuthRedirect:
@@ -186,7 +186,7 @@ class AsyncSupabaseAuthOAuthServerClient(
             AuthSessionMissingError: There is no session.
             ValueError: `authorization_id` is not a single path segment.
         """
-        session = await self.session_manager.get_session_or_raise()
+        session = await self._session_manager.get_session_or_raise()
         return await self._consent(session, authorization_id, "deny")
 
     async def list_grants(self) -> list[OAuthGrant]:
@@ -199,7 +199,7 @@ class AsyncSupabaseAuthOAuthServerClient(
         Raises:
             AuthSessionMissingError: There is no session.
         """
-        session = await self.session_manager.get_session_or_raise()
+        session = await self._session_manager.get_session_or_raise()
         return await self._list_grants(session)
 
     async def revoke_grant(self, client_id: UUID | str) -> None:
@@ -213,7 +213,7 @@ class AsyncSupabaseAuthOAuthServerClient(
         Raises:
             AuthSessionMissingError: There is no session.
         """
-        session = await self.session_manager.get_session_or_raise()
+        session = await self._session_manager.get_session_or_raise()
         await self._revoke_grant(session, client_id)
 
 
@@ -232,7 +232,7 @@ class SyncSupabaseAuthOAuthServerClient(SupabaseAuthOAuthServerHttpClient[SyncHt
     Only relevant when the OAuth 2.1 server is enabled in Supabase Auth.
     """
 
-    session_manager: _SyncSessionManager
+    _session_manager: _SyncSessionManager
 
     def get_authorization_details(
         self, authorization_id: str
@@ -253,7 +253,7 @@ class SyncSupabaseAuthOAuthServerClient(SupabaseAuthOAuthServerHttpClient[SyncHt
             AuthSessionMissingError: There is no session.
             ValueError: `authorization_id` is not a single path segment.
         """
-        session = self.session_manager.get_session_or_raise()
+        session = self._session_manager.get_session_or_raise()
         return self._get_authorization_details(session, authorization_id)
 
     def approve_authorization(self, authorization_id: str) -> OAuthRedirect:
@@ -271,7 +271,7 @@ class SyncSupabaseAuthOAuthServerClient(SupabaseAuthOAuthServerHttpClient[SyncHt
             AuthSessionMissingError: There is no session.
             ValueError: `authorization_id` is not a single path segment.
         """
-        session = self.session_manager.get_session_or_raise()
+        session = self._session_manager.get_session_or_raise()
         return self._consent(session, authorization_id, "approve")
 
     def deny_authorization(self, authorization_id: str) -> OAuthRedirect:
@@ -289,7 +289,7 @@ class SyncSupabaseAuthOAuthServerClient(SupabaseAuthOAuthServerHttpClient[SyncHt
             AuthSessionMissingError: There is no session.
             ValueError: `authorization_id` is not a single path segment.
         """
-        session = self.session_manager.get_session_or_raise()
+        session = self._session_manager.get_session_or_raise()
         return self._consent(session, authorization_id, "deny")
 
     def list_grants(self) -> list[OAuthGrant]:
@@ -302,7 +302,7 @@ class SyncSupabaseAuthOAuthServerClient(SupabaseAuthOAuthServerHttpClient[SyncHt
         Raises:
             AuthSessionMissingError: There is no session.
         """
-        session = self.session_manager.get_session_or_raise()
+        session = self._session_manager.get_session_or_raise()
         return self._list_grants(session)
 
     def revoke_grant(self, client_id: UUID | str) -> None:
@@ -316,5 +316,5 @@ class SyncSupabaseAuthOAuthServerClient(SupabaseAuthOAuthServerHttpClient[SyncHt
         Raises:
             AuthSessionMissingError: There is no session.
         """
-        session = self.session_manager.get_session_or_raise()
+        session = self._session_manager.get_session_or_raise()
         self._revoke_grant(session, client_id)
