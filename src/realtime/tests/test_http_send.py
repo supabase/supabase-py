@@ -207,15 +207,7 @@ async def test_raises_on_a_status_other_than_202(content: bytes, message: str) -
     assert error.value.response is not None
 
 
-async def test_raises_a_timeout_error_after_the_timeout() -> None:
-    session = FakeSession(delay=1)
-    client = RealtimeClient(REALTIME_URL, get_token, http_session=session)
-
-    with pytest.raises(RealtimeTimeoutError):
-        await client.channel("room").http_send("event", {}, request_timeout=0.01)
-
-
-async def test_uses_the_timeout_of_the_client_by_default() -> None:
+async def test_raises_a_timeout_error_after_the_timeout_of_the_client() -> None:
     session = FakeSession(delay=1)
     client = RealtimeClient(REALTIME_URL, get_token, timeout=0.01, http_session=session)
 
@@ -225,11 +217,15 @@ async def test_uses_the_timeout_of_the_client_by_default() -> None:
     assert error.value.timeout == 0.01
 
 
-async def test_rejects_a_non_positive_timeout() -> None:
-    client = RealtimeClient(REALTIME_URL, get_token, http_session=FakeSession())
+async def test_a_shorter_timeout_of_the_caller_is_not_a_realtime_timeout() -> None:
+    session = FakeSession(delay=1)
+    client = RealtimeClient(REALTIME_URL, get_token, http_session=session)
 
-    with pytest.raises(ValueError, match="positive"):
-        await client.channel("room").http_send("event", {}, request_timeout=0)
+    with pytest.raises(TimeoutError) as error:
+        async with asyncio.timeout(0.01):
+            await client.channel("room").http_send("event", {})
+
+    assert not isinstance(error.value, RealtimeTimeoutError)
 
 
 async def test_does_not_retry_a_transport_error() -> None:

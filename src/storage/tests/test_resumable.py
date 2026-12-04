@@ -334,7 +334,7 @@ async def test_retries_apart_from_the_retry_policy_of_the_client(
 ) -> None:
     server.fail[1] = Response(503, text="Service Unavailable")
     client = server.async_client() if use_async else server.sync_client()
-    client.executor.retry_policy = StorageRetry(max_attempts=1)
+    client.executor.retry_policy = StorageRetry(max_retries=0)
 
     upload = client.from_("videos").resumable_upload(
         "clip.bin", DATA, chunk_size=4, retry=replace(UPLOAD_NO_WAIT, max_retries=1)

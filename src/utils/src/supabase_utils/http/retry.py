@@ -128,10 +128,7 @@ class RetryPolicy:
     are retried. A retried timeout waits the `request_timeout` again."""
 
     def __post_init__(self) -> None:
-        if not (isinstance(self.max_retries, int) and self.max_retries >= 0):
-            raise ValueError(
-                f"max_retries must be a non-negative integer, not {self.max_retries!r}"
-            )
+        validate_max_retries(self.max_retries)
         if not (math.isfinite(self.base_delay) and self.base_delay >= 0):
             raise ValueError(
                 "base_delay must be a non-negative number of seconds, "
@@ -295,14 +292,14 @@ def validate_retry_switch(enabled: bool) -> None:
         raise TypeError(f"retry must be True or False, not {enabled!r}")
 
 
-def validate_max_attempts(max_attempts: int) -> None:
+def validate_max_retries(max_retries: int) -> None:
     if not (
-        isinstance(max_attempts, int)
-        and not isinstance(max_attempts, bool)
-        and max_attempts >= 1
+        isinstance(max_retries, int)
+        and not isinstance(max_retries, bool)
+        and max_retries >= 0
     ):
         raise ValueError(
-            f"max_attempts must be a positive integer, not {max_attempts!r}"
+            f"max_retries must be a non-negative integer, not {max_retries!r}"
         )
 
 
@@ -403,9 +400,9 @@ class StorageRetry(_FixedRetry):
     No other request is sent twice, since it could take effect twice.
     """
 
-    max_attempts: int = 3
-    """How many times a request is sent at most, its first attempt included.
-    1 sends every request once."""
+    max_retries: int = 2
+    """How many times a request is sent again after its first attempt. 0 sends
+    every request exactly once."""
 
     _BASE_DELAY: ClassVar[float] = 0.5
     _MAX_DELAY: ClassVar[float] = 20.0
@@ -415,11 +412,7 @@ class StorageRetry(_FixedRetry):
     _STATUSES_NEEDING_RETRY_AFTER: ClassVar[frozenset[int]] = frozenset({429})
 
     def __post_init__(self) -> None:
-        validate_max_attempts(self.max_attempts)
-
-    @property
-    def max_retries(self) -> int:
-        return self.max_attempts - 1
+        validate_max_retries(self.max_retries)
 
     def for_request(self, request: Request) -> StorageRetry | None:
         if request.retry is True or (

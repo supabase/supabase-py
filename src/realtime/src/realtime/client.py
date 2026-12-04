@@ -125,7 +125,8 @@ class connect_once:
             token_callback: Returns the access token, awaited on connect and on every heartbeat
             heartbeat_interval: Seconds between heartbeats, must be positive
             heartbeat_timeout: Seconds to wait for a heartbeat reply before the connection is considered lost, must be positive
-            timeout: Seconds to wait for the server to reply to a join, a leave, a presence update or an acknowledged broadcast, must be positive
+            timeout: Seconds to wait for the server to reply to a join, a leave, a presence update or an acknowledged broadcast,
+                and for `RealtimeChannel.http_send()` to complete, must be positive
             max_queued_messages: Messages each channel keeps until they are read from `RealtimeChannel.messages()`, must be positive
             allow_insecure_http: Accept a `ws` or `http` URL whose host is not a loopback host
             http_session: The HTTP session that sends `RealtimeChannel.http_send()` requests

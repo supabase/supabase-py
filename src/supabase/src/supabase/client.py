@@ -147,7 +147,7 @@ class SupabaseClient[
                 `retry` of their options overrides it for that service. The
                 database and storage retry by fixed rules of their own, which
                 `PostgrestClientOptions.retry` and
-                `StorageClientOptions.max_attempts` tune.
+                `StorageClientOptions.max_retries` tune.
             postgrest: Options for the database client.
             auth: Options for the auth client.
             storage: Options for the storage client.
@@ -948,7 +948,7 @@ class AsyncClient(SupabaseClient[AsyncHttpIO, AsyncSupportedStorage]):
             headers=self._headers,
             http_session=self.http_session,
             request_timeout=self._timeout_for(self._storage_options),
-            max_attempts=self._storage_options.max_attempts,
+            max_retries=self._storage_options.max_retries,
         )
 
     @cached_property
@@ -1197,7 +1197,7 @@ class Client(SupabaseClient[SyncHttpIO, SyncSupportedStorage]):
             headers=self._headers,
             http_session=self.http_session,
             request_timeout=self._timeout_for(self._storage_options),
-            max_attempts=self._storage_options.max_attempts,
+            max_retries=self._storage_options.max_retries,
         )
 
     @cached_property
