@@ -67,7 +67,7 @@ no effect.
 The options of `upload()`, `update()` and `upload_to_signed_url()` replace
 `file_options` and are keyword-only, as in `resumable_upload()`. So are the
 options of the vector `list_buckets()`, `list_indexes()` and `list()`, and of
-`query()` after `topK`. `list_buckets()` and `list_indexes()` took them in
+`query()` after `top_k`. `list_buckets()` and `list_indexes()` took them in
 different orders.
 
 | Before                                                             | After                                                         |
