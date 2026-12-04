@@ -18,7 +18,7 @@ from typing import TYPE_CHECKING
 from realtime import RealtimePostgresChangesListenEvent
 from supabase import (
     AsyncClient,
-    AuthApiError,
+    AuthAPIError,
     create_async_client,
     create_client,
 )
@@ -44,7 +44,7 @@ async def sign_in(client: AsyncClient, username: str) -> uuid.UUID:
         response = await client.auth.sign_in_with_password(
             SignInWithPassword.email(email, DEMO_PASSWORD)
         )
-    except AuthApiError:
+    except AuthAPIError:
         response = await client.auth.sign_up(
             SignUpWithPassword.email(
                 email,

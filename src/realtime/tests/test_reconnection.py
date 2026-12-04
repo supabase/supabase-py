@@ -6,7 +6,7 @@ from pydantic import TypeAdapter
 from websockets.asyncio.server import Server, ServerConnection, serve
 from websockets.exceptions import ConnectionClosed, ConnectionClosedOK
 
-from realtime import ChannelNotJoinedError, ChannelStateChange, ChannelStates
+from realtime import ChannelStateChange, ChannelStates, RealtimeChannelNotJoinedError
 from realtime._serializer import decode, encode
 from realtime.client import connect_once
 from realtime.message import (
@@ -117,7 +117,7 @@ async def test_raises_on_send_broadcast(server: RealtimeServer) -> None:
         client.channel("test-channel") as channel,
     ):
         await server.close()
-        with pytest.raises((ConnectionClosedOK, ChannelNotJoinedError)):
+        with pytest.raises((ConnectionClosedOK, RealtimeChannelNotJoinedError)):
             await channel.send_broadcast("test", {})
 
 
@@ -127,7 +127,7 @@ async def test_raises_on_send_presence(server: RealtimeServer) -> None:
         client.channel("test-channel") as channel,
     ):
         await server.close()
-        with pytest.raises((ConnectionClosedOK, ChannelNotJoinedError)):
+        with pytest.raises((ConnectionClosedOK, RealtimeChannelNotJoinedError)):
             await channel.send_presence("track", {})
 
 

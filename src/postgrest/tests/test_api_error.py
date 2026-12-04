@@ -7,7 +7,7 @@ from supabase_utils.errors import SupabaseError
 from supabase_utils.http.adapters.httpx import HttpxSession
 from supabase_utils.http.errors import SupabaseAPIError
 
-from postgrest import APIError, SyncPostgrestClient
+from postgrest import PostgrestAPIError, SyncPostgrestClient
 
 
 @pytest.mark.parametrize(
@@ -31,7 +31,7 @@ def test_response_error_json_missing_or_non_string_fields(
         client = SyncPostgrestClient(
             "https://example.com", http_session=HttpxSession(client=http)
         )
-        with pytest.raises(APIError) as exc_info:
+        with pytest.raises(PostgrestAPIError) as exc_info:
             client.from_("test").select("a").execute()
 
     assert exc_info.value.message == message
@@ -39,8 +39,8 @@ def test_response_error_json_missing_or_non_string_fields(
 
 
 def test_api_error_is_a_supabase_api_error() -> None:
-    assert issubclass(APIError, SupabaseAPIError)
-    assert issubclass(APIError, SupabaseError)
+    assert issubclass(PostgrestAPIError, SupabaseAPIError)
+    assert issubclass(PostgrestAPIError, SupabaseError)
 
 
 def test_api_error_carries_status_code_and_response() -> None:
@@ -53,7 +53,7 @@ def test_api_error_carries_status_code_and_response() -> None:
         client = SyncPostgrestClient(
             "https://example.com", http_session=HttpxSession(client=http)
         )
-        with pytest.raises(APIError) as exc_info:
+        with pytest.raises(PostgrestAPIError) as exc_info:
             client.from_("test").select("a").execute()
 
     error = exc_info.value
@@ -81,7 +81,7 @@ def test_api_error_without_json_body_keeps_the_status() -> None:
         client = SyncPostgrestClient(
             "https://example.com", http_session=HttpxSession(client=http)
         )
-        with pytest.raises(APIError) as exc_info:
+        with pytest.raises(PostgrestAPIError) as exc_info:
             client.from_("test").select("a").execute()
 
     error = exc_info.value
@@ -144,7 +144,7 @@ def test_api_error_without_body_reads_the_proxy_status_code(
         client = SyncPostgrestClient(
             "https://example.com", http_session=HttpxSession(client=http)
         )
-        with pytest.raises(APIError) as exc_info:
+        with pytest.raises(PostgrestAPIError) as exc_info:
             client.from_("test").select("*", head=True).execute()
 
     error = exc_info.value
@@ -179,7 +179,7 @@ def test_api_error_with_non_json_body_keeps_the_decoded_body(
         client = SyncPostgrestClient(
             "https://example.com", http_session=HttpxSession(client=http)
         )
-        with pytest.raises(APIError) as exc_info:
+        with pytest.raises(PostgrestAPIError) as exc_info:
             client.from_("test").select("a").execute()
 
     error = exc_info.value
@@ -210,7 +210,7 @@ def test_api_error_decodes_the_body_in_its_charset(
         client = SyncPostgrestClient(
             "https://example.com", http_session=HttpxSession(client=http)
         )
-        with pytest.raises(APIError) as exc_info:
+        with pytest.raises(PostgrestAPIError) as exc_info:
             client.from_("test").select("a").execute()
 
     assert exc_info.value.message == "Internal Server Error"
@@ -231,7 +231,7 @@ def test_api_error_with_json_that_is_not_a_postgrest_error(body: bytes) -> None:
         client = SyncPostgrestClient(
             "https://example.com", http_session=HttpxSession(client=http)
         )
-        with pytest.raises(APIError) as exc_info:
+        with pytest.raises(PostgrestAPIError) as exc_info:
             client.from_("test").select("a").execute()
 
     error = exc_info.value
@@ -249,7 +249,7 @@ def test_api_error_with_an_unknown_status_describes_it() -> None:
         client = SyncPostgrestClient(
             "https://example.com", http_session=HttpxSession(client=http)
         )
-        with pytest.raises(APIError) as exc_info:
+        with pytest.raises(PostgrestAPIError) as exc_info:
             client.from_("test").select("a").execute()
 
     error = exc_info.value
@@ -260,9 +260,11 @@ def test_api_error_with_an_unknown_status_describes_it() -> None:
 
 
 def test_api_error_can_be_pickled() -> None:
-    error = APIError({"message": "m", "code": "c", "hint": "h"}, status_code=400)
+    error = PostgrestAPIError(
+        {"message": "m", "code": "c", "hint": "h"}, status_code=400
+    )
     clone = pickle.loads(pickle.dumps(error))
-    assert isinstance(clone, APIError)
+    assert isinstance(clone, PostgrestAPIError)
     assert str(clone) == "m"
     assert clone.code == "c"
     assert clone.hint == "h"
@@ -278,7 +280,7 @@ def test_single_with_invalid_body_raises_api_error() -> None:
         client = SyncPostgrestClient(
             "https://example.com", http_session=HttpxSession(client=http)
         )
-        with pytest.raises(APIError) as exc_info:
+        with pytest.raises(PostgrestAPIError) as exc_info:
             client.from_("test").select("a").single().execute()
 
     error = exc_info.value

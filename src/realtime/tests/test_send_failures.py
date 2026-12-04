@@ -8,7 +8,7 @@ from supabase_utils.types import JSON
 from websockets.asyncio.server import Server, ServerConnection, serve
 from websockets.exceptions import ConnectionClosed
 
-from realtime import ChannelNotJoinedError, PushRejectedError
+from realtime import RealtimeChannelNotJoinedError, RealtimePushRejectedError
 from realtime._serializer import decode, encode
 from realtime.channel import RealtimeChannel, RealtimeChannelOptions
 from realtime.client import RealtimeClient, connect_once
@@ -84,9 +84,9 @@ SENDS: dict[str, Callable[[RealtimeChannel], Awaitable[object]]] = {
 
 
 CLOSED_CONNECTION_ERRORS: dict[str, type[Exception]] = {
-    "send_broadcast": ChannelNotJoinedError,
-    "track": ChannelNotJoinedError,
-    "untrack": ChannelNotJoinedError,
+    "send_broadcast": RealtimeChannelNotJoinedError,
+    "track": RealtimeChannelNotJoinedError,
+    "untrack": RealtimeChannelNotJoinedError,
 }
 
 
@@ -139,7 +139,7 @@ async def test_acknowledged_broadcast_raises_when_the_connection_is_closed(
         with pytest.raises(ConnectionClosed):
             await asyncio.wait_for(connection_failure(client), timeout=1)
 
-        with pytest.raises(ChannelNotJoinedError):
+        with pytest.raises(RealtimeChannelNotJoinedError):
             await channel.send_broadcast("event", {"a": 1})
 
 
@@ -160,7 +160,7 @@ async def test_acknowledged_broadcast_raises_when_the_server_rejects_it() -> Non
         channel = client.channel("room", RealtimeChannelOptions().broadcast(ack=True))
         await channel.subscribe()
 
-        with pytest.raises(PushRejectedError, match="rate limited") as error:
+        with pytest.raises(RealtimePushRejectedError, match="rate limited") as error:
             await channel.send_broadcast("event", {"a": 1})
 
         assert error.value.reason == "rate limited"

@@ -12,9 +12,9 @@ from supabase_utils.http.errors import SupabaseTransportError
 
 from storage3 import (
     AsyncStorageClient,
-    StorageApiError,
+    StorageAPIError,
     StorageDownloadTooLargeError,
-    StorageException,
+    StorageError,
     StorageRangeIgnoredError,
     SyncStorageClient,
 )
@@ -205,7 +205,7 @@ def test_download_stream_returns_a_partial_response(storage: Storage) -> None:
 def test_download_stream_raises_the_storage_error(storage: Storage) -> None:
     bucket = storage.sync_client().from_("bucket")
     with (
-        pytest.raises(StorageApiError) as caught,
+        pytest.raises(StorageAPIError) as caught,
         bucket.download_stream("missing.txt"),
     ):
         pytest.fail("the download must not be returned")
@@ -216,7 +216,7 @@ async def test_async_download_stream_raises_the_storage_error(
     storage: Storage,
 ) -> None:
     bucket = storage.async_client().from_("bucket")
-    with pytest.raises(StorageApiError) as caught:
+    with pytest.raises(StorageAPIError) as caught:
         async with bucket.download_stream("missing.txt"):
             pytest.fail("the download must not be returned")
     assert caught.value.code == "NoSuchKey"
@@ -363,7 +363,7 @@ def test_download_raises_when_the_range_is_ignored(storage: Storage) -> None:
     assert caught.value.status == 200
     assert "bytes=2-4" in str(caught.value)
     assert "200" in str(caught.value)
-    assert not isinstance(caught.value, StorageApiError)
+    assert not isinstance(caught.value, StorageAPIError)
     assert len(storage.requests) == 1
 
 
@@ -377,7 +377,7 @@ async def test_async_download_raises_when_the_range_is_ignored(
 
 def test_ranged_download_raises_the_storage_error(storage: Storage) -> None:
     bucket = storage.sync_client().from_("bucket")
-    with pytest.raises(StorageApiError) as caught:
+    with pytest.raises(StorageAPIError) as caught:
         bucket.download("missing.txt", offset=2)
     assert caught.value.code == "NoSuchKey"
 
@@ -462,7 +462,7 @@ def test_write_to_resume_rejects_a_range_that_does_not_continue_the_file(
     bucket = storage.sync_client().from_("bucket")
     with (
         bucket.download_stream("ranged.txt", offset=4) as download,
-        pytest.raises(StorageException, match="starts at byte 4"),
+        pytest.raises(StorageError, match="starts at byte 4"),
     ):
         download.write_to(destination, resume=True)
     assert destination.read_bytes() == BODY[:3]
@@ -512,7 +512,7 @@ def test_write_to_resume_rejects_an_invalid_content_range(
     destination.write_bytes(BODY[:4])
     with (
         client.from_("bucket").download_stream("a.txt", offset=4) as download,
-        pytest.raises(StorageException, match="invalid Content-Range"),
+        pytest.raises(StorageError, match="invalid Content-Range"),
     ):
         download.write_to(destination, resume=True)
     assert destination.read_bytes() == BODY[:4]
@@ -564,7 +564,7 @@ def test_write_to_resume_rejects_an_encoded_partial_body(tmp_path: Path) -> None
     destination.write_bytes(BODY[:4])
     with (
         client.from_("bucket").download_stream("a.txt", offset=4) as download,
-        pytest.raises(StorageException, match="encoded with deflate"),
+        pytest.raises(StorageError, match="encoded with deflate"),
     ):
         download.write_to(destination, resume=True)
     assert destination.read_bytes() == BODY[:4]
@@ -572,7 +572,7 @@ def test_write_to_resume_rejects_an_encoded_partial_body(tmp_path: Path) -> None
 
 def test_download_rejects_a_partial_body_from_another_offset() -> None:
     client = partial_client({"Content-Range": "bytes 0-5/10"})
-    with pytest.raises(StorageException, match="starts at byte 0"):
+    with pytest.raises(StorageError, match="starts at byte 0"):
         client.from_("bucket").download("a.txt", offset=4)
 
 

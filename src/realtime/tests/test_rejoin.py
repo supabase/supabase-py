@@ -10,10 +10,10 @@ from websockets.exceptions import ConnectionClosed
 from websockets.http11 import Request, Response
 
 from realtime import (
-    AuthorizationError,
     ChannelStateChange,
     ChannelStates,
     ConnectionState,
+    RealtimeAuthorizationError,
     RealtimeChannelOptions,
     RealtimeClient,
     RealtimePostgresChangesListenEvent,
@@ -330,7 +330,7 @@ async def test_a_fatal_join_error_ends_the_channel(server: FakeServer) -> None:
     server.join_errors = ["Unauthorized: denied", "Unauthorized: denied"]
     await server.drop_connections()
     await next_message(channel)
-    with pytest.raises(AuthorizationError) as error:
+    with pytest.raises(RealtimeAuthorizationError) as error:
         await next_message(channel)
     await asyncio.sleep(0.05)
     joins = len(server.sent(ChannelEvents.JOIN))
@@ -349,7 +349,7 @@ async def test_a_refused_reconnect_ends_the_channels(server: FakeServer) -> None
     server.refuse_upgrades = 2
     await server.drop_connections()
     await next_message(channel)
-    with pytest.raises(AuthorizationError, match="HTTP 401"):
+    with pytest.raises(RealtimeAuthorizationError, match="HTTP 401"):
         await next_message(channel)
     await client.aclose()
 

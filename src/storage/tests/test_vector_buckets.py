@@ -5,7 +5,7 @@ from typing import Any
 import pytest
 from httpx import Request, Response
 
-from storage3 import StorageApiError, StorageException
+from storage3 import StorageAPIError, StorageError
 
 from .utils import call_with_client, use_async
 
@@ -47,7 +47,7 @@ async def test_get_returns_none_when_not_found(
 async def test_get_raises_for_other_errors(
     use_async: bool, action: VectorAction, status: int, code: str
 ) -> None:
-    with pytest.raises(StorageApiError) as exc_info:
+    with pytest.raises(StorageAPIError) as exc_info:
         await call_with_client(use_async, _error(status, code), action)
 
     assert exc_info.value.code == code
@@ -148,7 +148,7 @@ async def test_pages_raise_when_the_token_does_not_advance(use_async: bool) -> N
     def handler(request: Request) -> Response:
         return Response(200, json={"vectorBuckets": [], "nextToken": "same"})
 
-    with pytest.raises(StorageException, match="did not advance"):
+    with pytest.raises(StorageError, match="did not advance"):
         await call_with_client(
             use_async,
             handler,

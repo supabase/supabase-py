@@ -6,6 +6,7 @@ from http import HTTPStatus
 from typing import TYPE_CHECKING, Any, override
 
 from pydantic import BaseModel
+from supabase_utils.errors import SupabaseError
 from supabase_utils.http.errors import SupabaseAPIError
 
 if TYPE_CHECKING:
@@ -28,7 +29,11 @@ class APIErrorFromJSON(BaseModel):
     """The error details."""
 
 
-class APIError(SupabaseAPIError):
+class PostgrestError(SupabaseError):
+    """Base class of the errors the postgrest client raises."""
+
+
+class PostgrestAPIError(PostgrestError, SupabaseAPIError):
     """Raised when PostgREST answered a request with an error.
 
     `message`, `code`, `hint` and `details` are the fields of the error body,
@@ -77,7 +82,7 @@ class APIError(SupabaseAPIError):
 
 
 def generate_default_error_message(response: Response) -> dict[str, Any]:
-    """The fields of an `APIError` for an error response whose body is not
+    """The fields of an `PostgrestAPIError` for an error response whose body is not
     PostgREST JSON, because there is none, as for a HEAD request, or because
     a proxy answered instead, as with an HTML error page.
 

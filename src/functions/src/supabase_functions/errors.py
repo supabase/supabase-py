@@ -19,7 +19,7 @@ class FunctionsError(SupabaseError):
     """Raised when invoking an edge function fails."""
 
 
-class FunctionsHttpError(FunctionsError, SupabaseAPIError):
+class FunctionsHTTPError(FunctionsError, SupabaseAPIError):
     """Raised when the edge function answered with an error status."""
 
 
@@ -48,14 +48,14 @@ def _error_message_from(response: Response) -> str | None:
     return response.content.decode("utf-8", errors="replace") or None
 
 
-def _on_error_response(response: Response) -> FunctionsHttpError | FunctionsRelayError:
+def _on_error_response(response: Response) -> FunctionsHTTPError | FunctionsRelayError:
     if _is_relay_error(response):
         return FunctionsRelayError(
             response.content.decode("utf-8", errors="replace"),
             status_code=response.status,
             response=response,
         )
-    return FunctionsHttpError(
+    return FunctionsHTTPError(
         _error_message_from(response)
         or "An error occurred while requesting your edge function at "
         f"{str(response.request.url)!r}.",

@@ -50,11 +50,11 @@ from .constants import STORAGE_KEY
 from .errors import (
     AuthImplicitGrantRedirectError,
     AuthImplicitGrantRejectedError,
-    AuthInvalidJwtError,
+    AuthInvalidJWTError,
     AuthPKCECodeVerifierMissingError,
     AuthRetryableError,
     AuthSessionMissingError,
-    UserDoesNotExistError,
+    AuthUserDoesNotExistError,
 )
 from .helpers import (
     _JWKS_REFETCH_MAX_WAIT,
@@ -482,7 +482,7 @@ class SupabaseAuthHttpClient[
         else:
             user_response = yield from self._session_manager._get_user(access_token)
             if user_response is None:
-                raise UserDoesNotExistError
+                raise AuthUserDoesNotExistError
             session = Session(
                 access_token=access_token,
                 refresh_token=refresh_token,
@@ -557,7 +557,7 @@ class SupabaseAuthHttpClient[
             raise AuthImplicitGrantRedirectError("No token_type detected.")
         user = yield from self._session_manager._get_user(access_token)
         if user is None:
-            raise UserDoesNotExistError
+            raise AuthUserDoesNotExistError
         session = Session(
             provider_token=provider_token,
             provider_refresh_token=provider_refresh_token,
@@ -657,11 +657,11 @@ class SupabaseAuthHttpClient[
             jwk = yield from self._find_jwk(header.kid, jwks)
             if jwk and (bound := _bind_algorithm(jwk)):
                 if not _header_names_algorithm(header.alg, bound):
-                    raise AuthInvalidJwtError("Invalid JWT signature")
+                    raise AuthInvalidJWTError("Invalid JWT signature")
                 verified = _verify_signature(decoded_jwt, jwk, bound)
                 if verified is not None:
                     if not verified:
-                        raise AuthInvalidJwtError("Invalid JWT signature")
+                        raise AuthInvalidJWTError("Invalid JWT signature")
                     return claims
 
         yield from self._session_manager._get_user(jwt)
@@ -1236,7 +1236,7 @@ class AsyncSupabaseAuthClient(
         If the current session does not contain at `expires_at` field,
         `set_session` will use the exp claim defined in the access token.
         An access token that is not a well-formed JWT raises
-        `AuthInvalidJwtError`.
+        `AuthInvalidJWTError`.
 
         The current session that minimally contains an access token,
         refresh token and a user.
@@ -1929,7 +1929,7 @@ class SyncSupabaseAuthClient(SupabaseAuthHttpClient[SyncHttpIO, _SyncSessionMana
         If the current session does not contain at `expires_at` field,
         `set_session` will use the exp claim defined in the access token.
         An access token that is not a well-formed JWT raises
-        `AuthInvalidJwtError`.
+        `AuthInvalidJWTError`.
 
         The current session that minimally contains an access token,
         refresh token and a user.

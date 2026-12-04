@@ -6,7 +6,7 @@ import json
 import platform
 from typing import TYPE_CHECKING
 
-from .errors import SupabaseException
+from .errors import SupabaseClientError
 from .version import __version__
 
 if TYPE_CHECKING:
@@ -25,9 +25,11 @@ _DEFAULT_HEADERS = {
 
 def _validate_string_argument(name: str, value: object) -> None:
     if value is not None and not isinstance(value, str):
-        raise SupabaseException(f"{name} must be a string, not {type(value).__name__}")
+        raise SupabaseClientError(
+            f"{name} must be a string, not {type(value).__name__}"
+        )
     if not value:
-        raise SupabaseException(f"{name} is required")
+        raise SupabaseClientError(f"{name} is required")
 
 
 def _find_authorization(headers: Mapping[str, str]) -> str | None:

@@ -9,7 +9,7 @@ from supabase_utils.types import JSON
 
 from supabase_auth import AsyncMemoryStorage, AsyncSupabaseAuthClient
 from supabase_auth.errors import (
-    AuthApiError,
+    AuthAPIError,
     AuthRetryableError,
     AuthSessionMissingError,
 )
@@ -240,9 +240,9 @@ async def test_already_signed_out_is_a_success(
 @pytest.mark.parametrize(
     ("logout", "error"),
     [
-        (api_error(403, "session_not_found"), AuthApiError),
-        (api_error(403, "bad_jwt"), AuthApiError),
-        (api_error(401, "no_authorization"), AuthApiError),
+        (api_error(403, "session_not_found"), AuthAPIError),
+        (api_error(403, "bad_jwt"), AuthAPIError),
+        (api_error(401, "no_authorization"), AuthAPIError),
         (server_error, AuthRetryableError),
         (connection_refused, SupabaseTransportError),
     ],
@@ -265,7 +265,7 @@ async def test_a_failed_sign_out_keeps_the_session(
 @pytest.mark.parametrize(
     ("logout", "error"),
     [
-        (api_error(403, "bad_jwt"), AuthApiError),
+        (api_error(403, "bad_jwt"), AuthAPIError),
         (server_error, AuthRetryableError),
         (connection_refused, SupabaseTransportError),
     ],
@@ -335,7 +335,7 @@ async def test_local_with_a_session_that_is_gone_is_a_success(error_code: str) -
 @pytest.mark.parametrize(
     ("token", "error"),
     [
-        (api_error(400, "refresh_token_already_used"), AuthApiError),
+        (api_error(400, "refresh_token_already_used"), AuthAPIError),
         (server_error, AuthRetryableError),
         (connection_refused, SupabaseTransportError),
     ],
@@ -378,7 +378,7 @@ async def test_global_with_a_rejected_refresh_signs_the_device_out(
     endpoints = Endpoints(token=api_error(400, error_code))
     client, changes = await signed_in_client(endpoints, stored_session(expired=True))
 
-    with pytest.raises(AuthApiError):
+    with pytest.raises(AuthAPIError):
         await client.sign_out("global")
 
     assert endpoints.paths == ["/token"]
@@ -413,7 +413,7 @@ async def test_others_with_a_rejected_refresh_reports_an_expired_session() -> No
     endpoints = Endpoints(token=api_error(400, "refresh_token_not_found"))
     client, changes = await signed_in_client(endpoints, stored_session(expired=True))
 
-    with pytest.raises(AuthApiError):
+    with pytest.raises(AuthAPIError):
         await client.sign_out("others")
 
     assert endpoints.paths == ["/token"]

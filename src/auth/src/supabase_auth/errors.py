@@ -110,7 +110,7 @@ class WeakPasswordReasons(BaseModel):
     reasons: list[str]
 
 
-class RawApiError(BaseModel):
+class RawAPIError(BaseModel):
     msg: str | None = None
     message: str | None = None
     error: str | None = None
@@ -141,13 +141,13 @@ class AuthError(SupabaseError):
     """Raised when an auth operation fails.
 
     A plain `AuthError` is a failure the client raised on its own, such as a
-    missing session. A failure the auth service reported is an `AuthApiError`.
+    missing session. A failure the auth service reported is an `AuthAPIError`.
     `code` is an `ErrorCode` when the service named the failure with a code
     this version of the SDK knows, and the plain string it sent otherwise.
     """
 
 
-class AuthApiError(AuthError, SupabaseAPIError):
+class AuthAPIError(AuthError, SupabaseAPIError):
     """Raised when the auth service answered a request with an error."""
 
     def __init__(
@@ -176,7 +176,7 @@ class AuthUnknownError(AuthError, SupabaseAPIError):
         super().__init__(message, status_code=status_code, code=code, response=response)
 
 
-class UserDoesNotExistError(AuthError):
+class AuthUserDoesNotExistError(AuthError):
     def __init__(self) -> None:
         super().__init__(
             "User does not exist for the provided access token",
@@ -230,7 +230,7 @@ class AuthImplicitGrantRedirectError(AuthError):
         self.detail_code = code
 
 
-class AuthRetryableError(AuthApiError):
+class AuthRetryableError(AuthAPIError):
     """Raised when the auth service answered with a status that is worth
     retrying: a rate limit (429) or a server or gateway error (5xx).
 
@@ -248,7 +248,7 @@ class AuthRetryableError(AuthApiError):
         super().__init__(message, status_code=status_code, code=code, response=response)
 
 
-class AuthWeakPasswordError(AuthApiError):
+class AuthWeakPasswordError(AuthAPIError):
     """Raised when the auth service rejected a password. `reasons` lists what
     it lacked."""
 
@@ -269,6 +269,6 @@ class AuthWeakPasswordError(AuthApiError):
         self.reasons = reasons
 
 
-class AuthInvalidJwtError(AuthError):
+class AuthInvalidJWTError(AuthError):
     def __init__(self, message: str) -> None:
         super().__init__(message, code=ErrorCode.INVALID_JWT)

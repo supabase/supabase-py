@@ -12,7 +12,7 @@ from supabase_auth import (
     OAuthRedirect,
     SyncSupabaseAuthClient,
 )
-from supabase_auth.errors import AuthApiError, AuthSessionMissingError
+from supabase_auth.errors import AuthAPIError, AuthSessionMissingError
 from supabase_auth.types import Session
 
 AUTHORIZATION_ID = "auth-id_123"
@@ -174,7 +174,7 @@ def test_revoke_grant_raises_the_api_error() -> None:
         )
     )
 
-    with pytest.raises(AuthApiError) as error:
+    with pytest.raises(AuthAPIError) as error:
         client.oauth.revoke_grant(CLIENT_ID)
 
     assert error.value.status_code == 404

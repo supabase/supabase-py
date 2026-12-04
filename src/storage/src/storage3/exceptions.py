@@ -10,15 +10,15 @@ if TYPE_CHECKING:
     from supabase_utils.http.request import Response
 
 
-class StorageException(SupabaseError):
+class StorageError(SupabaseError):
     """Raised when a storage operation fails.
 
-    A plain `StorageException` is a failure the client raised on its own. A
-    failure the storage service reported is a `StorageApiError`.
+    A plain `StorageError` is a failure the client raised on its own. A
+    failure the storage service reported is a `StorageAPIError`.
     """
 
 
-class StorageDownloadTooLargeError(StorageException):
+class StorageDownloadTooLargeError(StorageError):
     """Raised when a download is read into memory and its body is larger than
     the `max_bytes` the caller allowed."""
 
@@ -28,7 +28,7 @@ class StorageDownloadTooLargeError(StorageException):
         """The cap the body exceeded."""
 
 
-class StorageRangeIgnoredError(StorageException):
+class StorageRangeIgnoredError(StorageError):
     """Raised when `download` asked for a byte range and the server answered
     with the whole object instead, as a cache that ignores the `Range` header
     does. Use `download_stream` to accept the whole object in that case."""
@@ -44,21 +44,21 @@ class StorageRangeIgnoredError(StorageException):
         """The HTTP status the server answered with."""
 
 
-class ResumableUploadPausedError(StorageException):
+class ResumableUploadPausedError(StorageError):
     """Raised by `run` of a resumable upload that `pause` stopped before it
     completed. Call `run` again to continue it."""
 
 
-class ResumableUploadCancelledError(StorageException):
+class ResumableUploadCancelledError(StorageError):
     """Raised by `run` of a resumable upload that `cancel` stopped. The upload
     cannot continue."""
 
 
-class VectorBucketException(StorageException):
+class VectorBucketError(StorageError):
     """Raised when a vector bucket operation is given invalid input."""
 
 
-class StorageApiErrorMessage(BaseModel, validate_by_name=True):
+class StorageAPIErrorMessage(BaseModel, validate_by_name=True):
     """Wire format of a storage API error body."""
 
     status_code: str | int = Field(alias="statusCode")
@@ -68,21 +68,21 @@ class StorageApiErrorMessage(BaseModel, validate_by_name=True):
 
 
 # Kept as an alias: the vector endpoints return the same error body.
-VectorBucketErrorMessage = StorageApiErrorMessage
+VectorBucketErrorMessage = StorageAPIErrorMessage
 
 
-class _AnalyticsApiErrorDetail(BaseModel):
+class _AnalyticsAPIErrorDetail(BaseModel):
     message: str
     type: str | None = None
 
 
-class _AnalyticsApiErrorMessage(BaseModel):
+class _AnalyticsAPIErrorMessage(BaseModel):
     """Wire format of an analytics bucket error body."""
 
-    error: _AnalyticsApiErrorDetail
+    error: _AnalyticsAPIErrorDetail
 
 
-class StorageApiError(StorageException, SupabaseAPIError):
+class StorageAPIError(StorageError, SupabaseAPIError):
     """Raised when the storage service answered a request with an error.
     `code` is the error code of the service, such as `NoSuchKey`."""
 
@@ -97,30 +97,30 @@ class StorageApiError(StorageException, SupabaseAPIError):
         super().__init__(message, status_code=status_code, code=code, response=response)
 
 
-StorageApiErrorParser = TypeAdapter[StorageApiErrorMessage | _AnalyticsApiErrorMessage](
-    StorageApiErrorMessage | _AnalyticsApiErrorMessage
+StorageAPIErrorParser = TypeAdapter[StorageAPIErrorMessage | _AnalyticsAPIErrorMessage](
+    StorageAPIErrorMessage | _AnalyticsAPIErrorMessage
 )
 
 
-def parse_api_error(response: Response) -> StorageApiError:
+def parse_api_error(response: Response) -> StorageAPIError:
     try:
-        parsed = StorageApiErrorParser.validate_json(response.content)
+        parsed = StorageAPIErrorParser.validate_json(response.content)
     except ValidationError:
         body = response.content.decode("utf-8", errors="replace")
         message = f"Unable to parse error message: {body}"
-        return StorageApiError(
+        return StorageAPIError(
             message,
             status_code=response.status,
             code="InternalError",
             response=response,
         )
     match parsed:
-        case StorageApiErrorMessage():
+        case StorageAPIErrorMessage():
             message, code = parsed.message, parsed.code or parsed.error
-        case _AnalyticsApiErrorMessage():
+        case _AnalyticsAPIErrorMessage():
             message = parsed.error.message
             code = parsed.error.type or "InternalError"
-    return StorageApiError(
+    return StorageAPIError(
         message,
         status_code=response.status,
         code=code,

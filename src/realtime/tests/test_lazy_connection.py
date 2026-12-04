@@ -6,12 +6,12 @@ from websockets.asyncio.server import Server, ServerConnection, serve
 from websockets.exceptions import ConnectionClosed
 
 from realtime import (
-    ChannelNotJoinedError,
     ChannelStates,
     ConnectionState,
-    NotConnectedError,
+    RealtimeChannelNotJoinedError,
     RealtimeClient,
     RealtimeError,
+    RealtimeNotConnectedError,
 )
 from realtime._serializer import decode, encode
 from realtime.message import ChannelCloseMessage, Message
@@ -171,7 +171,7 @@ async def test_close_without_a_connection_does_nothing() -> None:
 async def test_sending_on_an_unjoined_channel_raises_not_joined() -> None:
     client = RealtimeClient("http://localhost")
 
-    with pytest.raises(ChannelNotJoinedError):
+    with pytest.raises(RealtimeChannelNotJoinedError):
         await client.channel("room").send_broadcast("event", {"a": 1})
 
 
@@ -188,7 +188,7 @@ async def test_close_wakes_a_reader_waiting_for_messages(server: FakeServer) -> 
     await asyncio.sleep(0.05)
     await client.aclose()
 
-    with pytest.raises(NotConnectedError):
+    with pytest.raises(RealtimeNotConnectedError):
         await asyncio.wait_for(reader, timeout=1)
 
 
@@ -233,7 +233,7 @@ async def test_reading_messages_without_a_connection_does_not_consume_later_ones
     client = RealtimeClient("http://localhost")
     channel = client.channel("room")
 
-    with pytest.raises(NotConnectedError):
+    with pytest.raises(RealtimeNotConnectedError):
         await anext(aiter(channel.messages()))
     message = Message(topic=channel.topic, event=ChannelEvents.BROADCAST, payload={})
     channel.message_stream.put_nowait(message)

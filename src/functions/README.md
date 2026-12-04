@@ -32,14 +32,14 @@ A `str` body is sent as text and `bytes` as binary data. A dict or a list of
 JSON values is sent as JSON, and a pydantic model as `model_dump_json()`
 serializes it. `response.json()` decodes a JSON answer.
 
-An error status raises `FunctionsHttpError`, and a function the relay could not
+An error status raises `FunctionsHTTPError`, and a function the relay could not
 reach raises `FunctionsRelayError`.
 
 ```python
 from httpx import AsyncClient
 from supabase_functions import (
     AsyncFunctionsClient,
-    FunctionsHttpError,
+    FunctionsHTTPError,
     FunctionsRelayError,
 )
 from supabase_utils.http.adapters.httpx import AsyncHttpxSession
@@ -55,7 +55,7 @@ async with AsyncHttpxSession(AsyncClient()) as session:
             "payment-sheet", body={"amount": 1000, "currency": "usd"}
         )
         print(response.json())
-    except (FunctionsHttpError, FunctionsRelayError) as error:
+    except (FunctionsHTTPError, FunctionsRelayError) as error:
         print(error.status_code, error.message)
 ```
 

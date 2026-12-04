@@ -8,7 +8,7 @@ from supabase_utils.http.adapters.httpx import AsyncHttpxSession, HttpxSession
 from supabase_utils.http.errors import SupabaseTransportError
 from supabase_utils.http.retry import DatabaseRetry, RetryPolicy
 
-from postgrest import APIError, AsyncPostgrestClient, SyncPostgrestClient
+from postgrest import AsyncPostgrestClient, PostgrestAPIError, SyncPostgrestClient
 
 
 def flaky_transport(
@@ -52,7 +52,7 @@ def retry_counts(seen: list[Request]) -> list[str | None]:
 
 def test_select_is_retried_up_to_three_times(sleeps: list[float]) -> None:
     seen: list[Request] = []
-    with pytest.raises(APIError):
+    with pytest.raises(PostgrestAPIError):
         sync_client(flaky_transport(seen, 5)).from_("users").select("*").execute()
     assert retry_counts(seen) == [None, "1", "2", "3"]
     assert sleeps == [1, 2, 4]
@@ -71,7 +71,7 @@ def test_other_statuses_are_the_answer_of_the_database(
     sleeps: list[float], status: int
 ) -> None:
     seen: list[Request] = []
-    with pytest.raises(APIError):
+    with pytest.raises(PostgrestAPIError):
         sync_client(flaky_transport(seen, 1, status=status)).from_("users").select(
             "*"
         ).execute()
@@ -95,7 +95,7 @@ def test_select_is_retried_on_a_network_error(sleeps: list[float]) -> None:
 
 def test_insert_is_not_retried(sleeps: list[float]) -> None:
     seen: list[Request] = []
-    with pytest.raises(APIError):
+    with pytest.raises(PostgrestAPIError):
         sync_client(flaky_transport(seen, 1)).from_("users").insert(
             {"name": "x"}
         ).execute()
@@ -107,7 +107,7 @@ def test_insert_with_retry_switched_on_is_still_sent_once(
     sleeps: list[float],
 ) -> None:
     seen: list[Request] = []
-    with pytest.raises(APIError):
+    with pytest.raises(PostgrestAPIError):
         sync_client(flaky_transport(seen, 1)).from_("users").insert(
             {"name": "x"}
         ).retry(True).execute()
@@ -130,7 +130,7 @@ def test_rpc_post_is_not_retried_on_a_network_error() -> None:
 def test_a_query_can_switch_retries_off(sleeps: list[float]) -> None:
     seen: list[Request] = []
     client = sync_client(flaky_transport(seen, 1))
-    with pytest.raises(APIError):
+    with pytest.raises(PostgrestAPIError):
         client.from_("users").select("*").retry(False).execute()
     assert len(seen) == 1
     assert sleeps == []
@@ -141,7 +141,7 @@ def test_a_query_can_switch_retries_on_for_a_client_without_them(
 ) -> None:
     seen: list[Request] = []
     client = sync_client(flaky_transport(seen, 2), retry=False)
-    with pytest.raises(APIError):
+    with pytest.raises(PostgrestAPIError):
         client.from_("users").select("*").execute()
     client.from_("users").select("*").retry(True).execute()
     assert retry_counts(seen) == [None, None, "1"]

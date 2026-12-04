@@ -6,7 +6,7 @@ from supabase_utils.http.adapters.httpx import HttpxSession
 from supabase_utils.types import JSON
 
 from supabase_auth import SyncSupabaseAuthClient
-from supabase_auth.errors import AuthInvalidJwtError
+from supabase_auth.errors import AuthInvalidJWTError
 from supabase_auth.types import AuthChangeEvent, AuthStateChange
 
 from .conftest import base64url_segment
@@ -122,7 +122,7 @@ def test_set_session_raises_auth_error_for_malformed_jwt(
     requests: list[Request] = []
     client = mock_client(requests)
 
-    with pytest.raises(AuthInvalidJwtError, match=r"Invalid JWT structure"):
+    with pytest.raises(AuthInvalidJWTError, match=r"Invalid JWT structure"):
         client.set_session(access_token, "refresh-token")
 
     assert requests == []

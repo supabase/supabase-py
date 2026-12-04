@@ -7,16 +7,16 @@ from supabase_utils.http.request import Request, Response
 from yarl import URL
 
 from supabase_auth.errors import (
-    AuthApiError,
+    AuthAPIError,
     AuthError,
     AuthImplicitGrantRedirectError,
     AuthInvalidCredentialsError,
-    AuthInvalidJwtError,
+    AuthInvalidJWTError,
     AuthRetryableError,
     AuthSessionMissingError,
     AuthUnknownError,
+    AuthUserDoesNotExistError,
     AuthWeakPasswordError,
-    UserDoesNotExistError,
 )
 
 
@@ -36,7 +36,7 @@ def make_response(status: int, content: bytes = b"{}") -> Response:
 
 
 def test_user_does_not_exist_error_never_carries_the_token() -> None:
-    error = UserDoesNotExistError()
+    error = AuthUserDoesNotExistError()
     assert isinstance(error, AuthError)
     assert error.message == "User does not exist for the provided access token"
     assert str(error) == error.message
@@ -54,8 +54,8 @@ def test_client_side_errors_are_not_api_errors() -> None:
         AuthSessionMissingError(),
         AuthInvalidCredentialsError("bad"),
         AuthImplicitGrantRedirectError("bad url", error="e", code="c"),
-        AuthInvalidJwtError("bad jwt"),
-        UserDoesNotExistError(),
+        AuthInvalidJWTError("bad jwt"),
+        AuthUserDoesNotExistError(),
     ):
         assert isinstance(error, AuthError)
         assert not isinstance(error, SupabaseAPIError)
@@ -64,7 +64,7 @@ def test_client_side_errors_are_not_api_errors() -> None:
 
 def test_api_error_carries_the_response() -> None:
     response = make_response(400, b'{"msg": "Invalid login"}')
-    error = AuthApiError(
+    error = AuthAPIError(
         "Invalid login",
         status_code=400,
         code="invalid_credentials",
@@ -80,9 +80,9 @@ def test_api_error_carries_the_response() -> None:
 def test_retryable_and_weak_password_errors_are_api_errors() -> None:
     retryable = AuthRetryableError("down", status_code=503)
     weak = AuthWeakPasswordError("weak", status_code=422, reasons=["length"])
-    assert isinstance(retryable, AuthApiError)
+    assert isinstance(retryable, AuthAPIError)
     assert retryable.code is None
-    assert isinstance(weak, AuthApiError)
+    assert isinstance(weak, AuthAPIError)
     assert weak.code == "weak_password"
     assert weak.reasons == ["length"]
 

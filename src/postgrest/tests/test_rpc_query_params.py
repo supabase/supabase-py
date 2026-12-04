@@ -8,8 +8,8 @@ from supabase_utils.http.adapters.httpx import AsyncHttpxSession, HttpxSession
 from supabase_utils.types import JSON
 
 from postgrest import (
-    APIError,
     AsyncPostgrestClient,
+    PostgrestAPIError,
     RPCResponse,
     SyncPostgrestClient,
     TextAPIResponse,
@@ -87,7 +87,7 @@ def test_rpc_maybe_single_wraps_invalid_json_in_api_error() -> None:
         client = SyncPostgrestClient(
             "https://example.com", http_session=HttpxSession(client=http)
         )
-        with pytest.raises(APIError):
+        with pytest.raises(PostgrestAPIError):
             client.rpc("fn", {}).maybe_single().execute()
 
 
@@ -130,7 +130,7 @@ def test_rpc_retry_can_be_disabled() -> None:
         client = SyncPostgrestClient(
             "https://example.com", http_session=HttpxSession(client=http)
         )
-        with pytest.raises(APIError):
+        with pytest.raises(PostgrestAPIError):
             client.rpc("fn", {}, get=True).retry(False).execute()
 
     assert len(attempts) == 1
@@ -158,7 +158,7 @@ def test_retry_backoff_and_state_do_not_leak_between_executions() -> None:
             patch("supabase_utils.http.retry.random.uniform", upper_bound),
         ):
             for _ in range(2):
-                with pytest.raises(APIError):
+                with pytest.raises(PostgrestAPIError):
                     builder.execute()
 
     assert retry_counts == [None, "1", "2", "3"] * 2
@@ -259,7 +259,7 @@ def test_rpc_wraps_a_successful_response_that_is_not_json_in_api_error() -> None
         client = SyncPostgrestClient(
             "https://example.com", http_session=HttpxSession(client=http)
         )
-        with pytest.raises(APIError):
+        with pytest.raises(PostgrestAPIError):
             client.rpc("fn", {}).execute()
 
 

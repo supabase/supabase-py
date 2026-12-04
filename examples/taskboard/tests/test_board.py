@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING, cast
 import pytest
 from pydantic import ValidationError
 from realtime import RealtimePostgresChangesListenEvent
-from supabase import PostgrestAPIError, StorageApiError
+from supabase import PostgrestAPIError, StorageAPIError
 
 from taskboard.board import NewTask
 from taskboard.live import TaskChange, task_changes
@@ -185,11 +185,11 @@ async def test_files_are_private_to_members(
     task = await alice.board.add_task(project.id, NewTask("Private file"))
     attachment = await alice.board.attach(task.id, "a.txt", b"secret", "text/plain")
 
-    with pytest.raises(StorageApiError):
+    with pytest.raises(StorageAPIError):
         await carol.client.storage.from_("task-attachments").download(
             attachment.object_path
         )
-    with pytest.raises(StorageApiError):
+    with pytest.raises(StorageAPIError):
         await carol.client.storage.from_("task-attachments").upload(
             f"{project.id}/{task.id}/intruder.txt", b"x"
         )
@@ -203,7 +203,7 @@ async def test_deleting_a_task_removes_its_files(
 
     await alice.board.delete_task(task.id)
 
-    with pytest.raises(StorageApiError):
+    with pytest.raises(StorageAPIError):
         await alice.client.storage.from_("task-attachments").download(
             attachment.object_path
         )

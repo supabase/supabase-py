@@ -14,7 +14,7 @@ from supabase_auth import (
     SyncSupabaseAuthClient,
     UpdateCustomProviderParams,
 )
-from supabase_auth.errors import AuthApiError
+from supabase_auth.errors import AuthAPIError
 
 AUTH_URL = "https://example.supabase.co/auth/v1"
 
@@ -163,7 +163,7 @@ def test_delete_provider_raises_on_error() -> None:
         ),
     )
 
-    with pytest.raises(AuthApiError):
+    with pytest.raises(AuthAPIError):
         client.custom_providers.delete_provider("custom:missing")
 
 
