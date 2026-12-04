@@ -258,7 +258,7 @@ client = create_client(
 
 | Before                                                         | After                                                              |
 | -------------------------------------------------------------- | ------------------------------------------------------------------ |
-| `create_client(url, key, http_client)`                         | `create_client(url, key, http_client=http_client)`                 |
+| `ClientOptions(httpx_client=my_client)`                        | `http_session=my_client`                                           |
 | `ClientOptions(headers={"x-app": "1"})`                        | `headers={"x-app": "1"}`                                           |
 | `ClientOptions(request_timeout=30)`                            | `request_timeout=30`                                               |
 | `ClientOptions(schema="private")`                              | `postgrest=PostgrestClientOptions(schema="private")`               |

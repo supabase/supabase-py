@@ -142,7 +142,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
         config = settings or Settings.from_env()
-        async with create_async_client(
+        async with await create_async_client(
             config.supabase_url, config.publishable_key
         ) as client:
             app.state.supabase = client

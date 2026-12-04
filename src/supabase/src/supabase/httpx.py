@@ -23,7 +23,7 @@ def create_client(
     supabase_url: str,
     supabase_key: str,
     *,
-    http_client: SyncHttpxClient | None = None,
+    http_session: SyncHttpxClient | None = None,
     headers: Mapping[str, str] | None = None,
     request_timeout: float | None = None,
     retry: RetryPolicy | None = None,
@@ -35,14 +35,15 @@ def create_client(
 ) -> Client:
     """Create a sync client that sends its requests with httpx.
 
-    `http_client` defaults to a new httpx client with a 60 second timeout,
-    which is closed with the client. An `http_client` passed in keeps its own
-    timeout and is left open. See `Client` for the other arguments.
+    `http_session` defaults to a new httpx client with a 60 second timeout,
+    which is closed with the client. An httpx client passed in keeps its own
+    timeout and is left open. Like `Client.create`, it uses the session in
+    the session storage, if any. See `Client` for the other arguments.
     """
     _parse_supabase_url(supabase_url, allow_insecure_http=allow_insecure_http)
     _validate_string_argument("supabase_key", supabase_key)
     validate_request_timeout(request_timeout)
-    httpx_client = http_client or SyncHttpxClient(
+    httpx_client = http_session or SyncHttpxClient(
         http2=True,
         verify=True,
         follow_redirects=True,
@@ -51,7 +52,7 @@ def create_client(
     client = Client(
         supabase_url,
         supabase_key,
-        HttpxSession(client=httpx_client, owns_client=http_client is None),
+        HttpxSession(client=httpx_client, owns_client=http_session is None),
         headers=headers,
         request_timeout=request_timeout,
         retry=retry,
@@ -61,15 +62,20 @@ def create_client(
         functions=functions,
         allow_insecure_http=allow_insecure_http,
     )
-    client._owns_http_session = http_client is None
+    client._owns_http_session = http_session is None
+    try:
+        client._restore_session(headers)
+    except BaseException:
+        client.close()
+        raise
     return client
 
 
-def create_async_client(
+async def create_async_client(
     supabase_url: str,
     supabase_key: str,
     *,
-    http_client: AsyncHttpxClient | None = None,
+    http_session: AsyncHttpxClient | None = None,
     headers: Mapping[str, str] | None = None,
     request_timeout: float | None = None,
     retry: RetryPolicy | None = None,
@@ -82,14 +88,15 @@ def create_async_client(
 ) -> AsyncClient:
     """Create an async client that sends its requests with httpx.
 
-    `http_client` defaults to a new httpx client with a 60 second timeout,
-    which is closed with the client. An `http_client` passed in keeps its own
-    timeout and is left open. See `AsyncClient` for the other arguments.
+    `http_session` defaults to a new httpx client with a 60 second timeout,
+    which is closed with the client. An httpx client passed in keeps its own
+    timeout and is left open. Like `AsyncClient.create`, it uses the session in
+    the session storage, if any. See `AsyncClient` for the other arguments.
     """
     _parse_supabase_url(supabase_url, allow_insecure_http=allow_insecure_http)
     _validate_string_argument("supabase_key", supabase_key)
     validate_request_timeout(request_timeout)
-    httpx_client = http_client or AsyncHttpxClient(
+    httpx_client = http_session or AsyncHttpxClient(
         http2=True,
         verify=True,
         follow_redirects=True,
@@ -98,7 +105,7 @@ def create_async_client(
     client = AsyncClient(
         supabase_url,
         supabase_key,
-        AsyncHttpxSession(client=httpx_client, owns_client=http_client is None),
+        AsyncHttpxSession(client=httpx_client, owns_client=http_session is None),
         headers=headers,
         request_timeout=request_timeout,
         retry=retry,
@@ -109,5 +116,10 @@ def create_async_client(
         realtime=realtime,
         allow_insecure_http=allow_insecure_http,
     )
-    client._owns_http_session = http_client is None
+    client._owns_http_session = http_session is None
+    try:
+        await client._restore_session(headers)
+    except BaseException:
+        await client.aclose()
+        raise
     return client

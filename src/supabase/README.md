@@ -57,7 +57,7 @@ import os
 
 from supabase import create_async_client
 
-async with create_async_client(
+async with await create_async_client(
     os.environ["SUPABASE_URL"], os.environ["SUPABASE_KEY"]
 ) as client:
     response = await client.table("countries").select("*").execute()
@@ -115,7 +115,7 @@ import os
 
 from supabase import create_async_client
 
-shared = create_async_client(
+shared = await create_async_client(
     os.environ["SUPABASE_URL"], os.environ["SUPABASE_KEY"]
 )
 
@@ -261,7 +261,7 @@ import os
 
 from supabase import BroadcastMessage, create_async_client
 
-async with create_async_client(
+async with await create_async_client(
     os.environ["SUPABASE_URL"], os.environ["SUPABASE_KEY"]
 ) as client:
     async with client.realtime.channel("room") as channel:
@@ -311,7 +311,7 @@ raise its level if you log at `INFO` or below.
 ## Closing the client
 
 Close the client to stop the session refresh and close its connections. An
-`http_client` you passed in stays yours to close.
+HTTP client you passed in as `http_session` stays yours to close.
 
 ```python
 import os

@@ -77,7 +77,7 @@ def transport(
 def test_sync_select_queries_a_typed_table() -> None:
     requests: list[httpx.Request] = []
     with SyncHttpxClient(transport=transport(requests)) as http_client:
-        client = create_client(URL, KEY, http_client=http_client)
+        client = create_client(URL, KEY, http_session=http_client)
         builder = client.select(Books)
         assert_type(
             builder, TypedFilterBuilder[TableExecutor, BooksRow, list[BooksRow]]
@@ -96,7 +96,7 @@ async def test_async_select_queries_a_typed_table() -> None:
     requests: list[httpx.Request] = []
     async with (
         AsyncHttpxClient(transport=transport(requests)) as http_client,
-        create_async_client(URL, KEY, http_client=http_client) as client,
+        await create_async_client(URL, KEY, http_session=http_client) as client,
     ):
         builder = client.select(Books)
         assert_type(
@@ -113,7 +113,7 @@ async def test_async_select_queries_a_typed_table() -> None:
 def test_select_of_columns_reads_tuples() -> None:
     requests: list[httpx.Request] = []
     with SyncHttpxClient(transport=transport(requests)) as http_client:
-        client = create_client(URL, KEY, http_client=http_client)
+        client = create_client(URL, KEY, http_session=http_client)
         rows = client.select(Books.id, Books.title).execute()
     assert_type(rows, list[tuple[int, str]])
     assert rows == [(1, "Dune")]
@@ -125,7 +125,7 @@ async def test_select_of_a_projection_decodes_into_it() -> None:
     requests: list[httpx.Request] = []
     async with (
         AsyncHttpxClient(transport=transport(requests)) as http_client,
-        create_async_client(URL, KEY, http_client=http_client) as client,
+        await create_async_client(URL, KEY, http_session=http_client) as client,
     ):
         titles = await client.select(BookTitle).execute()
     assert_type(titles, list[BookTitle])
@@ -137,7 +137,7 @@ async def test_select_of_a_projection_decodes_into_it() -> None:
 def test_sync_writes_take_the_types_of_the_table() -> None:
     requests: list[httpx.Request] = []
     with SyncHttpxClient(transport=transport(requests)) as http_client:
-        client = create_client(URL, KEY, http_client=http_client)
+        client = create_client(URL, KEY, http_session=http_client)
         insert = client.insert(Books)
         assert_type(insert, TypedInsertBuilder[TableExecutor, BooksRow, BooksInsert])
         update = client.update(Books)
@@ -161,7 +161,7 @@ async def test_async_writes_take_the_types_of_the_table() -> None:
     requests: list[httpx.Request] = []
     async with (
         AsyncHttpxClient(transport=transport(requests)) as http_client,
-        create_async_client(URL, KEY, http_client=http_client) as client,
+        await create_async_client(URL, KEY, http_session=http_client) as client,
     ):
         insert = client.insert(Books)
         assert_type(
@@ -183,7 +183,7 @@ async def test_async_writes_take_the_types_of_the_table() -> None:
 def test_select_of_a_table_with_a_schema_queries_that_schema() -> None:
     requests: list[httpx.Request] = []
     with SyncHttpxClient(transport=transport(requests)) as http_client:
-        client = create_client(URL, KEY, http_client=http_client)
+        client = create_client(URL, KEY, http_session=http_client)
         client.select(LibraryBooks).execute()
     (request,) = requests
     assert request.headers["Accept-Profile"] == "library"
@@ -195,7 +195,7 @@ def test_select_of_a_table_with_a_schema_overrides_the_schema_of_the_client() ->
         client = create_client(
             URL,
             KEY,
-            http_client=http_client,
+            http_session=http_client,
             postgrest=PostgrestClientOptions(schema="private"),
         )
         client.select(Books).execute()
@@ -211,7 +211,7 @@ def test_select_of_a_table_with_a_schema_overrides_the_schema_of_the_client() ->
 def test_table_of_a_name_returns_the_string_builder() -> None:
     requests: list[httpx.Request] = []
     with SyncHttpxClient(transport=transport(requests)) as http_client:
-        client = create_client(URL, KEY, http_client=http_client)
+        client = create_client(URL, KEY, http_session=http_client)
         response = client.table("books").select("*").execute()
     assert response.data == [DUNE]
 
@@ -219,7 +219,7 @@ def test_table_of_a_name_returns_the_string_builder() -> None:
 def test_sync_rpc_calls_a_typed_function() -> None:
     requests: list[httpx.Request] = []
     with SyncHttpxClient(transport=transport(requests)) as http_client:
-        client = create_client(URL, KEY, http_client=http_client)
+        client = create_client(URL, KEY, http_session=http_client)
         builder = client.rpc(SEARCH_BOOKS)
         assert_type(
             builder, TypedFilterBuilder[TableExecutor, BooksRow, list[BooksRow]]
@@ -238,7 +238,7 @@ async def test_async_rpc_calls_a_typed_function() -> None:
     requests: list[httpx.Request] = []
     async with (
         AsyncHttpxClient(transport=transport(requests, 3)) as http_client,
-        create_async_client(URL, KEY, http_client=http_client) as client,
+        await create_async_client(URL, KEY, http_session=http_client) as client,
     ):
         builder = client.rpc(COUNT_BOOKS)
         assert_type(builder, TypedBuilder[AsyncTableExecutor, int | None])
@@ -252,7 +252,7 @@ async def test_async_rpc_calls_a_typed_function() -> None:
 def test_sync_rpc_calls_a_function_with_a_value() -> None:
     requests: list[httpx.Request] = []
     with SyncHttpxClient(transport=transport(requests, 3)) as http_client:
-        client = create_client(URL, KEY, http_client=http_client)
+        client = create_client(URL, KEY, http_session=http_client)
         builder = client.rpc(COUNT_BOOKS)
         assert_type(builder, TypedBuilder[TableExecutor, int | None])
         count = builder.execute()
@@ -264,7 +264,7 @@ async def test_async_rpc_calls_a_function_with_rows() -> None:
     requests: list[httpx.Request] = []
     async with (
         AsyncHttpxClient(transport=transport(requests)) as http_client,
-        create_async_client(URL, KEY, http_client=http_client) as client,
+        await create_async_client(URL, KEY, http_session=http_client) as client,
     ):
         builder = client.rpc(SEARCH_BOOKS)
         assert_type(

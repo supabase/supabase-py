@@ -40,7 +40,7 @@ def test_close_closes_the_http_client_it_created() -> None:
 
 def test_close_leaves_a_passed_in_http_client_open() -> None:
     with SyncHttpxClient() as http_client:
-        with supabase.httpx.create_client(URL, KEY, http_client=http_client):
+        with supabase.httpx.create_client(URL, KEY, http_session=http_client):
             pass
 
         assert not http_client.is_closed
@@ -87,7 +87,7 @@ def test_close_can_be_called_twice() -> None:
 
 
 async def test_aclose_closes_the_httpx_client_it_created() -> None:
-    client = supabase.httpx.create_async_client(URL, KEY)
+    client = await supabase.httpx.create_async_client(URL, KEY)
     assert isinstance(client.http_session, AsyncHttpxSession)
 
     await client.aclose()
@@ -96,7 +96,7 @@ async def test_aclose_closes_the_httpx_client_it_created() -> None:
 
 
 async def test_aclose_closes_the_aiohttp_session_it_created() -> None:
-    client = supabase.aiohttp.create_async_client(URL, KEY)
+    client = await supabase.aiohttp.create_async_client(URL, KEY)
     assert isinstance(client.http_session, AsyncAiohttpSession)
 
     await client.aclose()
@@ -106,8 +106,8 @@ async def test_aclose_closes_the_aiohttp_session_it_created() -> None:
 
 async def test_aclose_leaves_a_passed_in_httpx_client_open() -> None:
     async with AsyncHttpxClient() as http_client:
-        async with supabase.httpx.create_async_client(
-            URL, KEY, http_client=http_client
+        async with await supabase.httpx.create_async_client(
+            URL, KEY, http_session=http_client
         ):
             pass
 
@@ -116,8 +116,8 @@ async def test_aclose_leaves_a_passed_in_httpx_client_open() -> None:
 
 async def test_aclose_leaves_a_passed_in_aiohttp_session_open() -> None:
     async with ClientSession() as http_client:
-        async with supabase.aiohttp.create_async_client(
-            URL, KEY, http_client=http_client
+        async with await supabase.aiohttp.create_async_client(
+            URL, KEY, http_session=http_client
         ):
             pass
 
@@ -133,7 +133,7 @@ async def test_aclose_leaves_a_passed_in_http_session_open() -> None:
 
 
 async def test_aclose_stops_the_auto_refresh() -> None:
-    client = supabase.httpx.create_async_client(URL, KEY)
+    client = await supabase.httpx.create_async_client(URL, KEY)
     session_manager = client.auth._session_manager
     timer = _AsyncTimer(60, never_awaited)
     timer.start()
@@ -151,7 +151,7 @@ async def test_aclose_stops_the_auto_refresh() -> None:
 
 
 async def test_aclose_schedules_no_new_refresh() -> None:
-    client = supabase.httpx.create_async_client(URL, KEY)
+    client = await supabase.httpx.create_async_client(URL, KEY)
     session_manager = client.auth._session_manager
 
     await client.aclose()
@@ -161,7 +161,7 @@ async def test_aclose_schedules_no_new_refresh() -> None:
 
 
 async def test_aclose_can_be_called_twice() -> None:
-    client = supabase.httpx.create_async_client(URL, KEY)
+    client = await supabase.httpx.create_async_client(URL, KEY)
 
     await client.aclose()
     await client.aclose()

@@ -1,12 +1,14 @@
 import base64
 import json
 import re
+from collections.abc import Awaitable, Callable
 from concurrent.futures import ThreadPoolExecutor
 from typing import override
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import httpx
 import pytest
+from aiohttp import ClientSession
 from httpx import AsyncClient as AsyncHttpxClient
 from httpx import Client as SyncHttpxClient
 from realtime import RealtimeClient
@@ -38,6 +40,8 @@ from supabase import RetryPolicy as ExportedRetryPolicy
 
 URL = "https://example.supabase.co"
 KEY = "publishable-key"
+
+type AsyncFactory = Callable[..., Awaitable[AsyncClient]]
 NEW_KEYS = ["sb_publishable_abc123", "sb_secret_abc123", "sb_futuretype_abc123"]
 LEGACY_KEY = "header.payload.signature"
 SESSION_KEYS = ["sb_publishable_abc123", "sb_futuretype_abc123"]
@@ -122,28 +126,48 @@ async def test_async_client_rejects_an_invalid_url_or_key(
 @pytest.mark.parametrize(
     ("url", "key", "error", "message"), MISSING_OR_NON_STRING_URL_AND_KEY
 )
-def test_factories_reject_an_invalid_url_or_key_before_creating_a_session(
+def test_sync_factory_rejects_an_invalid_url_or_key_before_creating_a_session(
     url: object, key: object, error: type[Exception], message: str
 ) -> None:
-    factories = [
-        supabase.httpx.create_client,
-        supabase.httpx.create_async_client,
-        supabase.aiohttp.create_async_client,
-    ]
-    for factory in factories:
-        with (
-            patch("supabase.aiohttp.ClientSession") as aiohttp_session,
-            patch("supabase.httpx.SyncHttpxClient") as sync_httpx_client,
-            patch("supabase.httpx.AsyncHttpxClient") as async_httpx_client,
-            pytest.raises(error, match=re.escape(message)),
-        ):
-            factory(
-                url,  # pyrefly: ignore[bad-argument-type]
-                key,  # pyrefly: ignore[bad-argument-type]
-            )
-        aiohttp_session.assert_not_called()
-        sync_httpx_client.assert_not_called()
-        async_httpx_client.assert_not_called()
+    with (
+        patch("supabase.aiohttp.ClientSession") as aiohttp_session,
+        patch("supabase.httpx.SyncHttpxClient") as sync_httpx_client,
+        patch("supabase.httpx.AsyncHttpxClient") as async_httpx_client,
+        pytest.raises(error, match=re.escape(message)),
+    ):
+        supabase.httpx.create_client(
+            url,  # pyrefly: ignore[bad-argument-type]
+            key,  # pyrefly: ignore[bad-argument-type]
+        )
+    aiohttp_session.assert_not_called()
+    sync_httpx_client.assert_not_called()
+    async_httpx_client.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    ("url", "key", "error", "message"), MISSING_OR_NON_STRING_URL_AND_KEY
+)
+@pytest.mark.parametrize(
+    "factory",
+    [supabase.httpx.create_async_client, supabase.aiohttp.create_async_client],
+)
+async def test_async_factories_reject_an_invalid_url_or_key_before_creating_a_session(
+    url: object,
+    key: object,
+    error: type[Exception],
+    message: str,
+    factory: AsyncFactory,
+) -> None:
+    with (
+        patch("supabase.aiohttp.ClientSession") as aiohttp_session,
+        patch("supabase.httpx.SyncHttpxClient") as sync_httpx_client,
+        patch("supabase.httpx.AsyncHttpxClient") as async_httpx_client,
+        pytest.raises(error, match=re.escape(message)),
+    ):
+        await factory(url, key)
+    aiohttp_session.assert_not_called()
+    sync_httpx_client.assert_not_called()
+    async_httpx_client.assert_not_called()
 
 
 def test_sync_client_keeps_a_lowercase_authorization_header() -> None:
@@ -239,7 +263,7 @@ async def test_async_client_does_not_create_realtime_on_exit() -> None:
 
 
 async def test_async_client_closes_the_http_session_when_realtime_close_fails() -> None:
-    client = supabase.httpx.create_async_client(URL, KEY)
+    client = await supabase.httpx.create_async_client(URL, KEY)
     assert isinstance(client.http_session, AsyncHttpxSession)
     client.realtime.channel("room")
 
@@ -500,10 +524,14 @@ def test_create_client_passes_the_retry_policy() -> None:
 
 async def test_create_async_clients_pass_the_retry_policy() -> None:
     policy = RetryPolicy(max_retries=2)
-    async with supabase.httpx.create_async_client(URL, KEY, retry=policy) as client:
+    async with await supabase.httpx.create_async_client(
+        URL, KEY, retry=policy
+    ) as client:
         assert client.auth.executor.retry_policy is policy
         assert client.storage.executor.retry_policy == StorageRetry()
-    async with supabase.aiohttp.create_async_client(URL, KEY, retry=policy) as client:
+    async with await supabase.aiohttp.create_async_client(
+        URL, KEY, retry=policy
+    ) as client:
         assert client.functions.executor.retry_policy is policy
 
 
@@ -762,25 +790,39 @@ async def test_async_create_keeps_a_secret_key_with_a_stored_session(key: str) -
 
 
 @pytest.mark.parametrize("request_timeout", [0, -1, float("nan"), float("inf")])
-def test_factories_reject_an_invalid_request_timeout_before_creating_a_session(
+def test_sync_factory_rejects_an_invalid_request_timeout_before_creating_a_session(
     request_timeout: float,
 ) -> None:
-    factories = [
-        supabase.httpx.create_client,
-        supabase.httpx.create_async_client,
-        supabase.aiohttp.create_async_client,
-    ]
-    for factory in factories:
-        with (
-            patch("supabase.aiohttp.ClientSession") as aiohttp_session,
-            patch("supabase.httpx.SyncHttpxClient") as sync_httpx_client,
-            patch("supabase.httpx.AsyncHttpxClient") as async_httpx_client,
-            pytest.raises(ValueError, match="positive number of seconds"),
-        ):
-            factory(URL, KEY, request_timeout=request_timeout)
-        aiohttp_session.assert_not_called()
-        sync_httpx_client.assert_not_called()
-        async_httpx_client.assert_not_called()
+    with (
+        patch("supabase.aiohttp.ClientSession") as aiohttp_session,
+        patch("supabase.httpx.SyncHttpxClient") as sync_httpx_client,
+        patch("supabase.httpx.AsyncHttpxClient") as async_httpx_client,
+        pytest.raises(ValueError, match="positive number of seconds"),
+    ):
+        supabase.httpx.create_client(URL, KEY, request_timeout=request_timeout)
+    aiohttp_session.assert_not_called()
+    sync_httpx_client.assert_not_called()
+    async_httpx_client.assert_not_called()
+
+
+@pytest.mark.parametrize("request_timeout", [0, -1, float("nan"), float("inf")])
+@pytest.mark.parametrize(
+    "factory",
+    [supabase.httpx.create_async_client, supabase.aiohttp.create_async_client],
+)
+async def test_async_factories_reject_an_invalid_request_timeout_before_creating_a_session(
+    request_timeout: float, factory: AsyncFactory
+) -> None:
+    with (
+        patch("supabase.aiohttp.ClientSession") as aiohttp_session,
+        patch("supabase.httpx.SyncHttpxClient") as sync_httpx_client,
+        patch("supabase.httpx.AsyncHttpxClient") as async_httpx_client,
+        pytest.raises(ValueError, match="positive number of seconds"),
+    ):
+        await factory(URL, KEY, request_timeout=request_timeout)
+    aiohttp_session.assert_not_called()
+    sync_httpx_client.assert_not_called()
+    async_httpx_client.assert_not_called()
 
 
 def test_sync_client_shares_one_auth_client_between_threads() -> None:
@@ -793,14 +835,14 @@ def test_sync_client_shares_one_auth_client_between_threads() -> None:
     assert all(auth is auth_clients[0] for auth in auth_clients)
 
 
-def expired_session_json() -> str:
+def session_json(*, expires_at: int) -> str:
     return json.dumps(
         {
             "access_token": "storedjwt",
             "refresh_token": "storedrefresh",
             "token_type": "bearer",
             "expires_in": 3600,
-            "expires_at": 1,
+            "expires_at": expires_at,
             "user": {
                 "id": "11111111-1111-1111-1111-111111111111",
                 "aud": "authenticated",
@@ -841,7 +883,7 @@ NO_RETRY = RetryPolicy(max_retries=0)
 
 def test_sync_create_starts_without_a_session_when_its_refresh_is_rejected() -> None:
     storage = SyncMemoryStorage()
-    storage.set_item(STORAGE_KEY, expired_session_json())
+    storage.set_item(STORAGE_KEY, session_json(expires_at=1))
     with SyncHttpxClient(transport=token_endpoint(400)) as http_client:
         client = Client.create(
             URL,
@@ -858,7 +900,7 @@ async def test_async_create_starts_without_a_session_when_its_refresh_is_rejecte
     None
 ):
     storage = AsyncMemoryStorage()
-    await storage.set_item(STORAGE_KEY, expired_session_json())
+    await storage.set_item(STORAGE_KEY, session_json(expires_at=1))
     async with AsyncHttpxClient(transport=token_endpoint(400)) as http_client:
         client = await AsyncClient.create(
             URL,
@@ -874,7 +916,7 @@ async def test_async_create_starts_without_a_session_when_its_refresh_is_rejecte
 
 def test_sync_create_raises_a_refresh_failure_worth_retrying() -> None:
     storage = SyncMemoryStorage()
-    storage.set_item(STORAGE_KEY, expired_session_json())
+    storage.set_item(STORAGE_KEY, session_json(expires_at=1))
     with (
         SyncHttpxClient(transport=token_endpoint(503)) as http_client,
         pytest.raises(AuthRetryableError),
@@ -892,7 +934,7 @@ def test_sync_create_raises_a_refresh_failure_worth_retrying() -> None:
 
 async def test_async_create_raises_a_refresh_failure_worth_retrying() -> None:
     storage = AsyncMemoryStorage()
-    await storage.set_item(STORAGE_KEY, expired_session_json())
+    await storage.set_item(STORAGE_KEY, session_json(expires_at=1))
     async with AsyncHttpxClient(transport=token_endpoint(503)) as http_client:
         with pytest.raises(AuthRetryableError):
             await AsyncClient.create(
@@ -932,7 +974,7 @@ async def test_async_create_raises_a_session_storage_failure() -> None:
 
 def test_sync_create_raises_a_refresh_failure_it_cannot_parse() -> None:
     storage = SyncMemoryStorage()
-    storage.set_item(STORAGE_KEY, expired_session_json())
+    storage.set_item(STORAGE_KEY, session_json(expires_at=1))
     with (
         SyncHttpxClient(transport=token_endpoint(403, html=True)) as http_client,
         pytest.raises(AuthUnknownError),
@@ -949,7 +991,7 @@ def test_sync_create_raises_a_refresh_failure_it_cannot_parse() -> None:
 
 async def test_async_create_raises_a_refresh_failure_it_cannot_parse() -> None:
     storage = AsyncMemoryStorage()
-    await storage.set_item(STORAGE_KEY, expired_session_json())
+    await storage.set_item(STORAGE_KEY, session_json(expires_at=1))
     async with AsyncHttpxClient(
         transport=token_endpoint(403, html=True)
     ) as http_client:
@@ -962,3 +1004,77 @@ async def test_async_create_raises_a_refresh_failure_it_cannot_parse() -> None:
             )
 
     assert STORAGE_KEY in storage.storage
+
+
+VALID_SESSION_EXPIRES_AT = 4_102_444_800
+
+
+def test_create_client_uses_the_stored_session() -> None:
+    storage = SyncMemoryStorage()
+    storage.set_item(STORAGE_KEY, session_json(expires_at=VALID_SESSION_EXPIRES_AT))
+
+    with supabase.httpx.create_client(
+        URL, KEY, auth=AuthClientOptions(session_storage=storage)
+    ) as client:
+        assert authorization_headers(client) == ["Bearer storedjwt"] * 4
+
+
+@pytest.mark.parametrize(
+    "factory",
+    [supabase.httpx.create_async_client, supabase.aiohttp.create_async_client],
+)
+async def test_create_async_client_uses_the_stored_session(
+    factory: AsyncFactory,
+) -> None:
+    storage = AsyncMemoryStorage()
+    await storage.set_item(
+        STORAGE_KEY, session_json(expires_at=VALID_SESSION_EXPIRES_AT)
+    )
+
+    async with await factory(
+        URL, KEY, auth=AuthClientOptions(session_storage=storage)
+    ) as client:
+        assert authorization_headers(client) == ["Bearer storedjwt"] * 4
+
+
+def test_create_client_closes_the_http_client_it_created_when_restoring_fails() -> None:
+    http_client = SyncHttpxClient()
+    with (
+        patch("supabase.httpx.SyncHttpxClient", return_value=http_client),
+        pytest.raises(OSError, match="storage is unreachable"),
+    ):
+        supabase.httpx.create_client(
+            URL, KEY, auth=AuthClientOptions(session_storage=FailingSyncStorage())
+        )
+
+    assert http_client.is_closed
+
+
+async def test_httpx_create_async_client_closes_the_http_client_it_created_when_restoring_fails() -> (
+    None
+):
+    http_client = AsyncHttpxClient()
+    with (
+        patch("supabase.httpx.AsyncHttpxClient", return_value=http_client),
+        pytest.raises(OSError, match="storage is unreachable"),
+    ):
+        await supabase.httpx.create_async_client(
+            URL, KEY, auth=AuthClientOptions(session_storage=FailingAsyncStorage())
+        )
+
+    assert http_client.is_closed
+
+
+async def test_aiohttp_create_async_client_closes_the_http_client_it_created_when_restoring_fails() -> (
+    None
+):
+    http_client = ClientSession()
+    with (
+        patch("supabase.aiohttp.ClientSession", return_value=http_client),
+        pytest.raises(OSError, match="storage is unreachable"),
+    ):
+        await supabase.aiohttp.create_async_client(
+            URL, KEY, auth=AuthClientOptions(session_storage=FailingAsyncStorage())
+        )
+
+    assert http_client.closed

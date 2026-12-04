@@ -218,7 +218,7 @@ def test_sync_leaving_a_with_token_client_keeps_the_session_open() -> None:
 
 
 async def test_async_leaving_a_with_token_client_keeps_the_session_open() -> None:
-    async with supabase.httpx.create_async_client(URL, KEY) as client:
+    async with await supabase.httpx.create_async_client(URL, KEY) as client:
         assert isinstance(client.http_session, AsyncHttpxSession)
         async with client.with_token(TOKEN):
             pass
@@ -238,7 +238,7 @@ def test_sync_leaving_a_service_of_a_with_token_client_keeps_the_session_open() 
 async def test_async_leaving_a_service_of_a_with_token_client_keeps_the_session_open() -> (
     None
 ):
-    async with supabase.httpx.create_async_client(URL, KEY) as client:
+    async with await supabase.httpx.create_async_client(URL, KEY) as client:
         assert isinstance(client.http_session, AsyncHttpxSession)
         scoped = client.with_token(TOKEN)
         async with scoped.postgrest, scoped.storage:
@@ -249,7 +249,7 @@ async def test_async_leaving_a_service_of_a_with_token_client_keeps_the_session_
 def test_sync_factory_keeps_a_given_http_client_open() -> None:
     with SyncHttpxClient() as http_client:
         with (
-            supabase.httpx.create_client(URL, KEY, http_client=http_client) as client,
+            supabase.httpx.create_client(URL, KEY, http_session=http_client) as client,
             client.postgrest,
         ):
             pass
@@ -258,8 +258,8 @@ def test_sync_factory_keeps_a_given_http_client_open() -> None:
 
 async def test_async_httpx_factory_keeps_a_given_http_client_open() -> None:
     async with AsyncHttpxClient() as http_client:
-        async with supabase.httpx.create_async_client(
-            URL, KEY, http_client=http_client
+        async with await supabase.httpx.create_async_client(
+            URL, KEY, http_session=http_client
         ):
             pass
         assert not http_client.is_closed
@@ -267,15 +267,15 @@ async def test_async_httpx_factory_keeps_a_given_http_client_open() -> None:
 
 async def test_aiohttp_factory_keeps_a_given_http_client_open() -> None:
     async with ClientSession() as http_client:
-        async with supabase.aiohttp.create_async_client(
-            URL, KEY, http_client=http_client
+        async with await supabase.aiohttp.create_async_client(
+            URL, KEY, http_session=http_client
         ):
             pass
         assert not http_client.closed
 
 
 async def test_aiohttp_factory_closes_the_http_client_it_creates() -> None:
-    async with supabase.aiohttp.create_async_client(URL, KEY) as client:
+    async with await supabase.aiohttp.create_async_client(URL, KEY) as client:
         assert isinstance(client.http_session, AsyncAiohttpSession)
     assert client.http_session.client.closed
 
@@ -288,7 +288,7 @@ def test_sync_closing_a_with_token_client_keeps_the_session_open() -> None:
 
 
 async def test_async_closing_a_with_token_client_keeps_the_session_open() -> None:
-    async with supabase.httpx.create_async_client(URL, KEY) as client:
+    async with await supabase.httpx.create_async_client(URL, KEY) as client:
         assert isinstance(client.http_session, AsyncHttpxSession)
         await client.with_token(TOKEN).aclose()
         assert not client.http_session.client.is_closed
