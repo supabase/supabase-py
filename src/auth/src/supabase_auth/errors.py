@@ -161,19 +161,9 @@ class AuthApiError(AuthError, SupabaseAPIError):
         super().__init__(message, status_code=status_code, code=code, response=response)
 
 
-class AuthUnknownError(AuthError, SupabaseAPIError):
+class AuthUnknownError(AuthApiError):
     """Raised when the auth service answered with an error that could not be
     parsed. The body is `response.content`."""
-
-    def __init__(
-        self,
-        message: str,
-        *,
-        status_code: int,
-        code: ErrorCode | str | None = None,
-        response: Response | None = None,
-    ) -> None:
-        super().__init__(message, status_code=status_code, code=code, response=response)
 
 
 class UserDoesNotExistError(AuthError):
@@ -219,15 +209,23 @@ class AuthImplicitGrantRejectedError(AuthError):
 
 
 class AuthImplicitGrantRedirectError(AuthError):
+    """Raised when a redirect URL carries an error instead of a session, or
+    lacks a token of an implicit grant.
+
+    `code` is the `error_code` of the URL, an `ErrorCode` when this version
+    of the SDK knows it, and `error` its OAuth `error`, such as
+    `access_denied`. Both are None when the URL does not carry them.
+    """
+
     def __init__(
         self,
         message: str,
+        *,
         error: str | None = None,
-        code: str | None = None,
+        code: ErrorCode | str | None = None,
     ) -> None:
-        super().__init__(message)
-        self.detail_error = error
-        self.detail_code = code
+        super().__init__(message, code=code)
+        self.error = error
 
 
 class AuthRetryableError(AuthApiError):

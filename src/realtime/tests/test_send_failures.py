@@ -6,9 +6,15 @@ from unittest.mock import AsyncMock
 import pytest
 from supabase_utils.types import JSON
 from websockets.asyncio.server import Server, ServerConnection, serve
-from websockets.exceptions import ConnectionClosed
+from websockets.exceptions import ConnectionClosed, ConnectionClosedError
 
-from realtime import ChannelNotJoinedError, PushRejectedError
+from realtime import (
+    ChannelNotJoinedError,
+    NotConnectedError,
+    PushRejectedError,
+    RealtimeError,
+    RealtimeTimeoutError,
+)
 from realtime._serializer import decode, encode
 from realtime.channel import RealtimeChannel, RealtimeChannelOptions
 from realtime.client import RealtimeClient, connect_once
@@ -107,11 +113,22 @@ async def test_send_raises_when_the_connection_is_closed(
             await SENDS[name](channel)
 
 
+CONNECTION_FAILURES: dict[str, Exception] = {
+    "timeout": TimeoutError(),
+    "heartbeat_timeout": RealtimeTimeoutError("heartbeat", "phoenix", 1.0),
+    "invalid_reply": ValueError("invalid reply"),
+}
+
+
 @pytest.mark.asyncio
 @pytest.mark.parametrize("send", SENDS.values(), ids=SENDS.keys())
+@pytest.mark.parametrize(
+    "failure", CONNECTION_FAILURES.values(), ids=CONNECTION_FAILURES.keys()
+)
 async def test_send_raises_when_the_connection_already_failed(
     server: FakeServer,
     send: Callable[[RealtimeChannel], Awaitable[object]],
+    failure: Exception,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     async with connect_once(server.url, get_token) as client:
@@ -120,11 +137,34 @@ async def test_send_raises_when_the_connection_already_failed(
         ws_send = AsyncMock()
         monkeypatch.setattr(client._ws_connection, "send", ws_send)
 
-        connection_failure(client).set_exception(TimeoutError())
-        with pytest.raises(TimeoutError):
+        connection_failure(client).set_exception(failure)
+        with pytest.raises(NotConnectedError) as error:
             await send(channel)
 
+        assert error.value.__cause__ is failure
         ws_send.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("send", SENDS.values(), ids=SENDS.keys())
+async def test_send_raises_a_realtime_error_when_the_websocket_send_fails(
+    server: FakeServer,
+    send: Callable[[RealtimeChannel], Awaitable[object]],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async with connect_once(server.url, get_token) as client:
+        channel = client.channel("room")
+        await channel.subscribe()
+        closed = ConnectionClosedError(None, None)
+        monkeypatch.setattr(
+            client._ws_connection, "send", AsyncMock(side_effect=closed)
+        )
+
+        with pytest.raises(RealtimeError) as error:
+            await send(channel)
+
+        assert isinstance(error.value, NotConnectedError)
+        assert error.value.__cause__ is closed
 
 
 @pytest.mark.asyncio
@@ -180,6 +220,7 @@ async def test_set_auth_raises_and_keeps_the_previous_token_when_the_send_fails(
 
         monkeypatch.setattr(client, "_send_no_wait", fail)
 
-        with pytest.raises(OSError, match="socket closed"):
+        with pytest.raises(NotConnectedError) as error:
             await client.set_auth("second-token")
+        assert isinstance(error.value.__cause__, OSError)
         assert client.last_token == "first-token"

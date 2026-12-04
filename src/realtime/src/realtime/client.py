@@ -665,8 +665,8 @@ class RealtimeClient:
                 )
                 return
             try:
-                await self._send_token(token)
-            except (websockets.ConnectionClosed, OSError):
+                await self._send_token(token, "RealtimeClient.heartbeats")
+            except NotConnectedError:
                 raise
             except Exception as exception:
                 logger.warning(
@@ -755,8 +755,8 @@ class RealtimeClient:
         stored and sent in the join message when they subscribe again.
 
         Raises:
-            websockets.ConnectionClosed: If the connection closes while the
-                token is sent to a joined channel. The token is not stored, so
+            NotConnectedError: If the connection closes while the token is
+                sent to a joined channel. The token is not stored, so
                 calling this method again with the same token sends it again.
         """
         if token is None and self.get_access_token is None:
@@ -765,36 +765,36 @@ class RealtimeClient:
         async with self._auth_lock:
             self._token_is_manual = token is not None
             if token is None:
-                await self._send_callback_token()
+                await self._send_callback_token("RealtimeClient.set_auth")
             else:
-                await self._send_token(token)
+                await self._send_token(token, "RealtimeClient.set_auth")
 
     async def _refresh_token(self) -> None:
         if self.get_access_token is None:
             return
         async with self._auth_lock:
             if not self._token_is_manual:
-                await self._send_callback_token()
+                await self._send_callback_token("RealtimeChannel.subscribe")
 
     async def _access_token(self) -> str | None:
         if self._token_is_manual or self.get_access_token is None:
             return self.last_token
         return await self.get_access_token() or self.last_token
 
-    async def _send_callback_token(self) -> None:
+    async def _send_callback_token(self, func_name: str) -> None:
         assert self.get_access_token is not None
         token = await self.get_access_token()
         if token:
-            await self._send_token(token)
+            await self._send_token(token, func_name)
 
-    async def _send_token(self, token: str) -> None:
+    async def _send_token(self, token: str, func_name: str) -> None:
         if token == self.last_token:
             logger.info("generated access token is still the same, skipping")
             return
         for channel in list(self.channels.values()):
             if channel.joined:
                 await channel._send_event_no_wait(
-                    ChannelEvents.ACCESS_TOKEN, {"access_token": token}
+                    func_name, ChannelEvents.ACCESS_TOKEN, {"access_token": token}
                 )
         self.last_token = token
 
@@ -807,7 +807,9 @@ class RealtimeClient:
                 return
             try:
                 await channel._send_event_no_wait(
-                    ChannelEvents.ACCESS_TOKEN, {"access_token": token}
+                    "RealtimeChannel.subscribe",
+                    ChannelEvents.ACCESS_TOKEN,
+                    {"access_token": token},
                 )
             except Exception as exception:
                 logger.warning(

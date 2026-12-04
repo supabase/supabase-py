@@ -12,6 +12,7 @@ from supabase_auth.errors import (
     AuthImplicitGrantRedirectError,
     AuthImplicitGrantRejectedError,
     AuthPKCECodeVerifierMissingError,
+    ErrorCode,
 )
 from supabase_auth.types import (
     AuthChangeEvent,
@@ -123,8 +124,8 @@ def test_initialize_from_url_raises_fragment_error_redirect() -> None:
         )
 
     assert error.value.message == "Email link is invalid or has expired"
-    assert error.value.detail_code == "otp_expired"
-    assert error.value.detail_error == "access_denied"
+    assert error.value.code == ErrorCode.OTP_EXPIRED
+    assert error.value.error == "access_denied"
     assert authorizations == []
     assert client.get_session() is None
 
@@ -196,8 +197,8 @@ def test_initialize_from_url_raises_incomplete_error_redirect(
         client.initialize_from_url(f"https://app.example/callback?{query}")
 
     assert raised.value.message == message
-    assert raised.value.detail_error == error
-    assert raised.value.detail_code == code
+    assert raised.value.error == error
+    assert raised.value.code == code
     assert client.get_session() is None
 
 

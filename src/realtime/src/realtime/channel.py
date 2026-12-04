@@ -62,7 +62,7 @@ from .types import (
 )
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncGenerator, AsyncIterator, Mapping
+    from collections.abc import AsyncGenerator, AsyncIterator, Generator, Mapping
 
     from supabase_utils.http.request import Response
     from supabase_utils.types import JSON
@@ -938,7 +938,9 @@ class RealtimeChannel(Generic[Change]):
         self._fail_pending_pushes()
         try:
             if needs_leave:
-                await self._send_event(ChannelEvents.LEAVE, payload={})
+                await self._send_event(
+                    "RealtimeChannel.unsubscribe", ChannelEvents.LEAVE, payload={}
+                )
         finally:
             self.state = ChannelStates.CLOSED
             self._enqueue(
@@ -969,6 +971,8 @@ class RealtimeChannel(Generic[Change]):
 
         Raises:
             ChannelNotJoinedError: If the channel is not joined.
+            NotConnectedError: If the connection is closed or already failed
+                when the message is sent.
             PushRejectedError: If the server replies with an error.
             RealtimeTimeoutError: If the server does not reply in time.
             ChannelClosedError: If the channel closes or errors, or the
@@ -989,6 +993,8 @@ class RealtimeChannel(Generic[Change]):
 
         Raises:
             ChannelNotJoinedError: If the channel is not joined.
+            NotConnectedError: If the connection is closed or already failed
+                when the message is sent.
             PushRejectedError: If the server replies with an error.
             RealtimeTimeoutError: If the server does not reply in time.
             ChannelClosedError: If the channel closes or errors, or the
@@ -1008,7 +1014,7 @@ class RealtimeChannel(Generic[Change]):
         return {key: list(presences) for key, presences in self.presence.state.items()}
 
     async def _send_event(
-        self, event: ChannelEvents, payload: Mapping[str, JSON | bytes]
+        self, func_name: str, event: ChannelEvents, payload: Mapping[str, JSON | bytes]
     ) -> ReplyMessage:
         message = Message(
             topic=self.topic,
@@ -1017,10 +1023,11 @@ class RealtimeChannel(Generic[Change]):
             join_ref=self.join_ref,
             payload=payload,
         )
-        return await self.socket._send(message)
+        with _raise_not_connected(self.socket, func_name, self.topic):
+            return await self.socket._send(message)
 
     async def _send_event_no_wait(
-        self, event: ChannelEvents, payload: Mapping[str, JSON | bytes]
+        self, func_name: str, event: ChannelEvents, payload: Mapping[str, JSON | bytes]
     ) -> None:
         message = Message(
             topic=self.topic,
@@ -1029,7 +1036,8 @@ class RealtimeChannel(Generic[Change]):
             join_ref=self.join_ref,
             payload=payload,
         )
-        return await self.socket._send_no_wait(message)
+        with _raise_not_connected(self.socket, func_name, self.topic):
+            await self.socket._send_no_wait(message)
 
     # Broadcast methods
     async def send_broadcast(
@@ -1074,10 +1082,10 @@ class RealtimeChannel(Generic[Change]):
                 not reply in time.
             ChannelClosedError: With ``broadcast_ack``, if the channel closes
                 or errors, or the connection drops, before the server replies.
-            websockets.ConnectionClosed: If the connection is closed, or the
-                error the `WebSocketConnection` of a custom transport raises.
-            Exception: If the connection already failed, the exception that
-                failed it, such as a TimeoutError when a heartbeat timed out.
+            NotConnectedError: If the connection is closed or already failed.
+                The error that closed or failed it, such as a
+                ``websockets.ConnectionClosed`` or a `TimeoutError` when a
+                heartbeat timed out, is the ``__cause__``.
         """
         self._check_persist("send_broadcast", persist)
         if not self.joined:
@@ -1092,9 +1100,16 @@ class RealtimeChannel(Generic[Change]):
         if persist is not None:
             payload["meta"] = {"persist": persist._metadata()}
         if not self.options.broadcast_ack:
-            await self._send_event_no_wait(ChannelEvents.BROADCAST, payload)
+            await self._send_event_no_wait(
+                "RealtimeChannel.send_broadcast", ChannelEvents.BROADCAST, payload
+            )
             return None
-        return await self._push("broadcast", ChannelEvents.BROADCAST, payload)
+        return await self._push(
+            "RealtimeChannel.send_broadcast",
+            "broadcast",
+            ChannelEvents.BROADCAST,
+            payload,
+        )
 
     async def http_send(
         self,
@@ -1214,6 +1229,8 @@ class RealtimeChannel(Generic[Change]):
 
         Raises:
             ChannelNotJoinedError: If the channel is not joined.
+            NotConnectedError: If the connection is closed or already failed
+                when the message is sent.
             PushRejectedError: If the server replies with an error.
             RealtimeTimeoutError: If the server does not reply in time.
             ChannelClosedError: If the channel closes or errors, or the
@@ -1224,10 +1241,19 @@ class RealtimeChannel(Generic[Change]):
     async def _send_presence(self, event: str, payload: Mapping[str, JSON]) -> None:
         if not self.joined:
             raise ChannelNotJoinedError(f"RealtimeChannel.{event}", self.topic)
-        await self._push(f"presence {event}", ChannelEvents.PRESENCE, payload)
+        await self._push(
+            f"RealtimeChannel.{event}",
+            f"presence {event}",
+            ChannelEvents.PRESENCE,
+            payload,
+        )
 
     async def _push(
-        self, label: str, event: ChannelEvents, payload: Mapping[str, JSON | bytes]
+        self,
+        func_name: str,
+        label: str,
+        event: ChannelEvents,
+        payload: Mapping[str, JSON | bytes],
     ) -> ReplyMessage:
         message = Message(
             topic=self.topic,
@@ -1236,7 +1262,8 @@ class RealtimeChannel(Generic[Change]):
             join_ref=self.join_ref,
             payload=payload,
         )
-        reply = await self.socket._send(message, channel_closed=self._closed)
+        with _raise_not_connected(self.socket, func_name, self.topic):
+            reply = await self.socket._send(message, channel_closed=self._closed)
         if isinstance(reply.payload, ErrorReplyMessage):
             reason = reply.payload.response.get("reason")
             code = reply.payload.response.get("error")
@@ -1247,6 +1274,32 @@ class RealtimeChannel(Generic[Change]):
                 code=code if isinstance(code, str) else None,
             )
         return reply
+
+
+@contextlib.contextmanager
+def _raise_not_connected(
+    socket: RealtimeClient, func_name: str, topic: str
+) -> Generator[None]:
+    failure = socket._connection_failure
+    try:
+        yield
+    except NotConnectedError:
+        raise
+    except Exception as error:
+        failed_connection = (
+            failure is not None
+            and failure.done()
+            and not failure.cancelled()
+            and failure.exception() is error
+        )
+        if failed_connection or (
+            not isinstance(error, RealtimeError)
+            and isinstance(error, (websockets.ConnectionClosed, OSError))
+        ):
+            raise NotConnectedError(
+                func_name, f"the connection of the channel {topic!r} is closed"
+            ) from error
+        raise
 
 
 def _error_message(response: Response) -> str:

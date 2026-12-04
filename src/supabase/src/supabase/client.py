@@ -16,6 +16,7 @@ from supabase_auth import (
     AuthApiError,
     AuthChangeEvent,
     AuthRetryableError,
+    AuthUnknownError,
     SyncSupabaseAuthClient,
     SyncSupportedStorage,
 )
@@ -99,7 +100,7 @@ def _parse_supabase_url(supabase_url: str, *, allow_insecure_http: bool) -> URL:
             example="https://your-project.supabase.co",
         )
     except ValueError as error:
-        raise SupabaseException(f"Invalid URL: {error}") from error
+        raise ValueError(f"Invalid URL: {error}") from error
     return url if url.path.endswith("/") else url.with_path(url.path + "/")
 
 
@@ -864,7 +865,7 @@ class AsyncClient(SupabaseClient[AsyncHttpIO, AsyncSupportedStorage]):
         if auth_header is None and not client._uses_secret_key:
             try:
                 session = await client.auth.get_session()
-            except AuthRetryableError:
+            except (AuthRetryableError, AuthUnknownError):
                 raise
             except AuthApiError:
                 session = None
@@ -1121,7 +1122,7 @@ class Client(SupabaseClient[SyncHttpIO, SyncSupportedStorage]):
         if auth_header is None and not client._uses_secret_key:
             try:
                 session = client.auth.get_session()
-            except AuthRetryableError:
+            except (AuthRetryableError, AuthUnknownError):
                 raise
             except AuthApiError:
                 session = None

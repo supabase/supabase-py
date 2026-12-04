@@ -14,6 +14,7 @@ from supabase_auth import (
     AsyncMemoryStorage,
     AsyncSupabaseAuthClient,
     AuthRetryableError,
+    AuthUnknownError,
     SyncMemoryStorage,
     SyncSupabaseAuthClient,
 )
@@ -32,7 +33,6 @@ from supabase import (
     PostgrestClientOptions,
     RealtimeClientOptions,
     StorageClientOptions,
-    SupabaseException,
 )
 from supabase import RetryPolicy as ExportedRetryPolicy
 
@@ -63,36 +63,41 @@ INVALID_URLS = [
     "https://example.supabase.co:99999",
 ]
 
-MISSING_OR_NON_STRING_URL_AND_KEY: list[tuple[object, object, str]] = [
-    ("", KEY, "supabase_url is required"),
-    (None, KEY, "supabase_url is required"),
-    (139, KEY, "supabase_url must be a string, not int"),
-    (b"https://example.supabase.co", KEY, "supabase_url must be a string, not bytes"),
-    ({}, KEY, "supabase_url must be a string, not dict"),
-    ([], KEY, "supabase_url must be a string, not list"),
-    (URL, "", "supabase_key is required"),
-    (URL, None, "supabase_key is required"),
-    (URL, 139, "supabase_key must be a string, not int"),
-    (URL, b"publishable-key", "supabase_key must be a string, not bytes"),
-    (URL, {}, "supabase_key must be a string, not dict"),
-    (URL, [], "supabase_key must be a string, not list"),
-    (None, 139, "supabase_url is required"),
-    (139, None, "supabase_url must be a string, not int"),
+MISSING_OR_NON_STRING_URL_AND_KEY: list[tuple[object, object, type[Exception], str]] = [
+    ("", KEY, ValueError, "supabase_url is required"),
+    (None, KEY, ValueError, "supabase_url is required"),
+    (139, KEY, TypeError, "supabase_url must be a string, not int"),
+    (
+        b"https://example.supabase.co",
+        KEY,
+        TypeError,
+        "supabase_url must be a string, not bytes",
+    ),
+    ({}, KEY, TypeError, "supabase_url must be a string, not dict"),
+    ([], KEY, TypeError, "supabase_url must be a string, not list"),
+    (URL, "", ValueError, "supabase_key is required"),
+    (URL, None, ValueError, "supabase_key is required"),
+    (URL, 139, TypeError, "supabase_key must be a string, not int"),
+    (URL, b"publishable-key", TypeError, "supabase_key must be a string, not bytes"),
+    (URL, {}, TypeError, "supabase_key must be a string, not dict"),
+    (URL, [], TypeError, "supabase_key must be a string, not list"),
+    (None, 139, ValueError, "supabase_url is required"),
+    (139, None, TypeError, "supabase_url must be a string, not int"),
 ]
 
 INVALID_URL_AND_KEY = [
-    *[(url, KEY, "Invalid URL") for url in INVALID_URLS],
+    *[(url, KEY, ValueError, "Invalid URL") for url in INVALID_URLS],
     *MISSING_OR_NON_STRING_URL_AND_KEY,
 ]
 
 
-@pytest.mark.parametrize(("url", "key", "message"), INVALID_URL_AND_KEY)
+@pytest.mark.parametrize(("url", "key", "error", "message"), INVALID_URL_AND_KEY)
 def test_sync_client_rejects_an_invalid_url_or_key(
-    url: object, key: object, message: str
+    url: object, key: object, error: type[Exception], message: str
 ) -> None:
     with (
         SyncHttpxClient() as http_client,
-        pytest.raises(SupabaseException, match=re.escape(message)),
+        pytest.raises(error, match=re.escape(message)),
     ):
         Client(
             url,  # pyrefly: ignore[bad-argument-type]
@@ -101,12 +106,12 @@ def test_sync_client_rejects_an_invalid_url_or_key(
         )
 
 
-@pytest.mark.parametrize(("url", "key", "message"), INVALID_URL_AND_KEY)
+@pytest.mark.parametrize(("url", "key", "error", "message"), INVALID_URL_AND_KEY)
 async def test_async_client_rejects_an_invalid_url_or_key(
-    url: object, key: object, message: str
+    url: object, key: object, error: type[Exception], message: str
 ) -> None:
     async with AsyncHttpxClient() as http_client:
-        with pytest.raises(SupabaseException, match=re.escape(message)):
+        with pytest.raises(error, match=re.escape(message)):
             AsyncClient(
                 url,  # pyrefly: ignore[bad-argument-type]
                 key,  # pyrefly: ignore[bad-argument-type]
@@ -114,9 +119,11 @@ async def test_async_client_rejects_an_invalid_url_or_key(
             )
 
 
-@pytest.mark.parametrize(("url", "key", "message"), MISSING_OR_NON_STRING_URL_AND_KEY)
+@pytest.mark.parametrize(
+    ("url", "key", "error", "message"), MISSING_OR_NON_STRING_URL_AND_KEY
+)
 def test_factories_reject_an_invalid_url_or_key_before_creating_a_session(
-    url: object, key: object, message: str
+    url: object, key: object, error: type[Exception], message: str
 ) -> None:
     factories = [
         supabase.httpx.create_client,
@@ -128,7 +135,7 @@ def test_factories_reject_an_invalid_url_or_key_before_creating_a_session(
             patch("supabase.aiohttp.ClientSession") as aiohttp_session,
             patch("supabase.httpx.SyncHttpxClient") as sync_httpx_client,
             patch("supabase.httpx.AsyncHttpxClient") as async_httpx_client,
-            pytest.raises(SupabaseException, match=re.escape(message)),
+            pytest.raises(error, match=re.escape(message)),
         ):
             factory(
                 url,  # pyrefly: ignore[bad-argument-type]
@@ -805,8 +812,10 @@ def expired_session_json() -> str:
     )
 
 
-def token_endpoint(status_code: int) -> httpx.MockTransport:
+def token_endpoint(status_code: int, html: bool = False) -> httpx.MockTransport:
     def handler(request: httpx.Request) -> httpx.Response:
+        if html:
+            return httpx.Response(status_code, content=b"<html>Forbidden</html>")
         return httpx.Response(
             status_code,
             json={"error_code": "refresh_token_not_found", "msg": "rejected"},
@@ -919,3 +928,37 @@ async def test_async_create_raises_a_session_storage_failure() -> None:
                 AsyncHttpxSession(client=http_client),
                 auth=AuthClientOptions(session_storage=FailingAsyncStorage()),
             )
+
+
+def test_sync_create_raises_a_refresh_failure_it_cannot_parse() -> None:
+    storage = SyncMemoryStorage()
+    storage.set_item(STORAGE_KEY, expired_session_json())
+    with (
+        SyncHttpxClient(transport=token_endpoint(403, html=True)) as http_client,
+        pytest.raises(AuthUnknownError),
+    ):
+        Client.create(
+            URL,
+            KEY,
+            HttpxSession(client=http_client),
+            auth=AuthClientOptions(session_storage=storage),
+        )
+
+    assert STORAGE_KEY in storage.storage
+
+
+async def test_async_create_raises_a_refresh_failure_it_cannot_parse() -> None:
+    storage = AsyncMemoryStorage()
+    await storage.set_item(STORAGE_KEY, expired_session_json())
+    async with AsyncHttpxClient(
+        transport=token_endpoint(403, html=True)
+    ) as http_client:
+        with pytest.raises(AuthUnknownError):
+            await AsyncClient.create(
+                URL,
+                KEY,
+                AsyncHttpxSession(client=http_client),
+                auth=AuthClientOptions(session_storage=storage),
+            )
+
+    assert STORAGE_KEY in storage.storage
