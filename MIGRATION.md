@@ -62,6 +62,23 @@ header. Passing a string raises `TypeError`.
 `update()` no longer takes `upsert`. It never sent the header, so the option had
 no effect.
 
+## Storage upload and vector options are keyword-only
+
+The options of `upload()`, `update()` and `upload_to_signed_url()` replace
+`file_options` and are keyword-only, as in `resumable_upload()`. So are the
+options of the vector `list_buckets()`, `list_indexes()` and `list()`, and of
+`query()` after `topK`. `list_buckets()` and `list_indexes()` took them in
+different orders.
+
+| Before                                                             | After                                                         |
+| ------------------------------------------------------------------ | ------------------------------------------------------------- |
+| `upload(path, file, {"content-type": "image/png"})`                | `upload(path, file, content_type="image/png")`                |
+| `upload_to_signed_url(path, token, file, {"cache-control": "60"})` | `upload_to_signed_url(path, token, file, cache_control="60")` |
+| `vectors.list_buckets("photos-", 10)`                              | `vectors.list_buckets(prefix="photos-", max_results=10)`      |
+| `bucket.list_indexes(token)`                                       | `bucket.list_indexes(next_token=token)`                       |
+| `index.list(10, token)`                                            | `index.list(max_results=10, next_token=token)`                |
+| `index.query(vector, 5, {"genre": "news"})`                        | `index.query(vector, 5, filter={"genre": "news"})`            |
+
 ## Storage `UploadResponse` has `id`, `path`, `full_path` and `version`
 
 `upload()`, `update()`, `upload_to_signed_url()` and `copy()` return an
