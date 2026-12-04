@@ -16,16 +16,20 @@ def pytest_configure(config: pytest.Config) -> None:
 REST_URL = "http://127.0.0.1:3000"
 
 
-def httpx(supabase_url: str, supabase_key: str, **kwargs: Any) -> AsyncSupabaseClient:
-    return create_httpx_client(supabase_url, supabase_key, **kwargs)
+async def httpx(
+    supabase_url: str, supabase_key: str, **kwargs: Any
+) -> AsyncSupabaseClient:
+    return await create_httpx_client(supabase_url, supabase_key, **kwargs)
 
 
-def aiohttp(supabase_url: str, supabase_key: str, **kwargs: Any) -> AsyncSupabaseClient:
-    return create_aiohttp_client(supabase_url, supabase_key, **kwargs)
+async def aiohttp(
+    supabase_url: str, supabase_key: str, **kwargs: Any
+) -> AsyncSupabaseClient:
+    return await create_aiohttp_client(supabase_url, supabase_key, **kwargs)
 
 
 class AsyncClientCallable(Protocol):
-    def __call__(
+    async def __call__(
         self, supabase_url: str, supabase_key: str, **kwargs: Any
     ) -> AsyncSupabaseClient: ...
 

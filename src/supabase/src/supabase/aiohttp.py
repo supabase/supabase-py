@@ -29,11 +29,11 @@ def _default_session() -> ClientSession:
     )
 
 
-def create_async_client(
+async def create_async_client(
     supabase_url: str,
     supabase_key: str,
     *,
-    http_client: ClientSession | None = None,
+    http_session: ClientSession | None = None,
     headers: Mapping[str, str] | None = None,
     request_timeout: float | None = None,
     retry: RetryPolicy | None = None,
@@ -46,9 +46,10 @@ def create_async_client(
 ) -> AsyncClient:
     """Create an async client that sends its requests with aiohttp.
 
-    `http_client` defaults to a new aiohttp client with a 60 second timeout,
-    which is closed with the client. An `http_client` passed in keeps its own
-    timeout and is left open. See `AsyncClient` for the other arguments.
+    `http_session` defaults to a new aiohttp client with a 60 second timeout,
+    which is closed with the client. An aiohttp client passed in keeps its own
+    timeout and is left open. Like `AsyncClient.create`, it uses the session
+    in the session storage, if any. See `AsyncClient` for the other arguments.
     """
     _parse_supabase_url(supabase_url, allow_insecure_http=allow_insecure_http)
     _validate_string_argument("supabase_key", supabase_key)
@@ -57,7 +58,7 @@ def create_async_client(
         supabase_url,
         supabase_key,
         AsyncAiohttpSession(
-            client=http_client or _default_session(), owns_client=http_client is None
+            client=http_session or _default_session(), owns_client=http_session is None
         ),
         headers=headers,
         request_timeout=request_timeout,
@@ -69,5 +70,10 @@ def create_async_client(
         realtime=realtime,
         allow_insecure_http=allow_insecure_http,
     )
-    client._owns_http_session = http_client is None
+    client._owns_http_session = http_session is None
+    try:
+        await client._restore_session(headers)
+    except BaseException:
+        await client.aclose()
+        raise
     return client

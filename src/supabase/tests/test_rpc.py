@@ -37,7 +37,7 @@ def test_sync_rpc_call_shapes() -> None:
 
 
 async def test_async_rpc_call_shapes() -> None:
-    async with create_async_client(URL, KEY) as client:
+    async with await create_async_client(URL, KEY) as client:
         no_params = client.rpc("fn")
         assert_type(no_params, RPCFilterRequestBuilder[AsyncHttpIO])
         assert no_params.request.method == "POST"

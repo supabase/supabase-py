@@ -37,27 +37,27 @@ SESSION_EVENTS = [
 
 
 async def test_postgrest_client(create_async_client: AsyncClientCallable) -> None:
-    async with create_async_client(url, key) as client:
+    async with await create_async_client(url, key) as client:
         assert client.table("sample")
         assert client.postgrest.schema("new_schema")
 
 
 async def test_rpc_client(create_async_client: AsyncClientCallable) -> None:
-    async with create_async_client(url, key) as client:
+    async with await create_async_client(url, key) as client:
         assert client.rpc("test_fn")
 
 
 async def test_function_initialization(
     create_async_client: AsyncClientCallable,
 ) -> None:
-    async with create_async_client(url, key) as client:
+    async with await create_async_client(url, key) as client:
         assert client.functions.executor.session is client.http_session
 
 
 async def test_uses_key_as_authorization_header_by_default(
     create_async_client: AsyncClientCallable,
 ) -> None:
-    async with create_async_client(url, key) as client:
+    async with await create_async_client(url, key) as client:
         assert client.headers.get("apiKey") == key
         assert client.headers.get("Authorization") == f"Bearer {key}"
 
@@ -72,7 +72,7 @@ async def test_uses_key_as_authorization_header_by_default(
 
 
 async def test_schema_update(create_async_client: AsyncClientCallable) -> None:
-    async with create_async_client(url, key) as client:
+    async with await create_async_client(url, key) as client:
         assert client.postgrest
         assert client.schema("new_schema")
 
@@ -80,7 +80,7 @@ async def test_schema_update(create_async_client: AsyncClientCallable) -> None:
 async def test_sub_clients_are_built_once(
     create_async_client: AsyncClientCallable,
 ) -> None:
-    async with create_async_client(url, key) as client:
+    async with await create_async_client(url, key) as client:
         assert client.auth is client.auth
         assert client.postgrest is client.postgrest
         assert client.storage is client.storage
@@ -91,7 +91,7 @@ async def test_sub_clients_are_built_once(
 async def test_auth_events_with_a_session_use_its_access_token(
     create_async_client: AsyncClientCallable, event: AuthChangeEvent
 ) -> None:
-    async with create_async_client(url, key) as client:
+    async with await create_async_client(url, key) as client:
         postgrest = client.postgrest
         storage = client.storage
         functions = client.functions
@@ -117,7 +117,7 @@ async def test_auth_events_with_a_session_use_its_access_token(
 async def test_auth_events_without_a_session_use_the_key(
     create_async_client: AsyncClientCallable,
 ) -> None:
-    async with create_async_client(url, key) as client:
+    async with await create_async_client(url, key) as client:
         client.auth._session_manager.notify_all_subscribers(
             AuthStateChange(
                 AuthChangeEvent.SIGNED_IN, MagicMock(access_token="secretuserjwt")
@@ -151,7 +151,7 @@ async def test_auth_events_without_a_session_use_the_key(
 async def test_auth_events_send_the_token_to_realtime_right_away(
     create_async_client: AsyncClientCallable, change: AuthStateChange, token: str
 ) -> None:
-    async with create_async_client(url, key) as client:
+    async with await create_async_client(url, key) as client:
         realtime = client.realtime
         with patch.object(realtime, "set_auth", AsyncMock()) as set_auth:
             client.auth._session_manager.notify_all_subscribers(change)
@@ -164,7 +164,7 @@ async def test_auth_events_send_the_token_to_realtime_right_away(
 async def test_auth_events_do_not_create_realtime(
     create_async_client: AsyncClientCallable,
 ) -> None:
-    async with create_async_client(url, key) as client:
+    async with await create_async_client(url, key) as client:
         client.auth._session_manager.notify_all_subscribers(
             AuthStateChange(AuthChangeEvent.SIGNED_IN, MagicMock(access_token="jwt"))
         )
@@ -175,7 +175,7 @@ async def test_auth_events_do_not_create_realtime(
 async def test_a_failed_realtime_token_update_is_logged(
     create_async_client: AsyncClientCallable, caplog: pytest.LogCaptureFixture
 ) -> None:
-    async with create_async_client(url, key) as client:
+    async with await create_async_client(url, key) as client:
         realtime = client.realtime
         failure = AsyncMock(side_effect=OSError("refresh failed for secretjwt"))
         with (
@@ -197,7 +197,7 @@ async def test_a_failed_realtime_token_update_is_logged(
 async def test_aclose_cancels_pending_realtime_token_updates(
     create_async_client: AsyncClientCallable,
 ) -> None:
-    client = create_async_client(url, key)
+    client = await create_async_client(url, key)
     started = asyncio.Event()
     tasks: list[asyncio.Task[object]] = []
 
@@ -222,7 +222,7 @@ async def test_aclose_cancels_pending_realtime_token_updates(
 async def test_realtime_reads_the_token_from_the_session(
     create_async_client: AsyncClientCallable,
 ) -> None:
-    async with create_async_client(url, key) as client:
+    async with await create_async_client(url, key) as client:
         session = MagicMock(access_token="refreshedjwt")
         with patch.object(
             client.auth, "get_session", AsyncMock(return_value=session)
@@ -236,7 +236,7 @@ async def test_realtime_reads_the_token_from_the_session(
 async def test_realtime_sends_http_requests_with_the_client_session_and_api_key(
     create_async_client: AsyncClientCallable,
 ) -> None:
-    async with create_async_client(url, key) as client:
+    async with await create_async_client(url, key) as client:
         assert client.realtime.http_session is client.http_session
         assert client.realtime.headers["apikey"] == key
 
@@ -244,7 +244,7 @@ async def test_realtime_sends_http_requests_with_the_client_session_and_api_key(
 async def test_realtime_uses_the_authorization_token_without_a_session(
     create_async_client: AsyncClientCallable,
 ) -> None:
-    async with create_async_client(
+    async with await create_async_client(
         url, key, headers={"Authorization": "Bearer customjwt"}
     ) as client:
         with patch.object(client.auth, "get_session", AsyncMock(return_value=None)):
@@ -254,7 +254,7 @@ async def test_realtime_uses_the_authorization_token_without_a_session(
 async def test_a_failed_session_refresh_raises_from_the_realtime_token(
     create_async_client: AsyncClientCallable,
 ) -> None:
-    async with create_async_client(url, key) as client:
+    async with await create_async_client(url, key) as client:
         failure = AsyncMock(side_effect=OSError("auth is unreachable"))
         with (
             patch.object(client.auth, "get_session", failure),
@@ -285,7 +285,7 @@ async def test_supports_setting_a_global_authorization_header(
 ) -> None:
     authorization = "Bearer secretuserjwt"
 
-    async with create_async_client(
+    async with await create_async_client(
         url, key, headers={"Authorization": authorization}
     ) as client:
         assert client.headers.get("apiKey") == key
@@ -306,7 +306,7 @@ async def test_supports_setting_a_global_authorization_header(
 async def test_realtime_uses_the_key_with_a_non_bearer_authorization_header(
     create_async_client: AsyncClientCallable,
 ) -> None:
-    async with create_async_client(
+    async with await create_async_client(
         url, key, headers={"Authorization": "Basic dXNlcjpwYXNz"}
     ) as client:
         assert await realtime_access_token(client) == key
@@ -317,10 +317,10 @@ async def test_mutable_headers_issue(create_async_client: AsyncClientCallable) -
     shared_auth = AuthClientOptions(session_storage=AsyncMemoryStorage())
 
     async with (
-        create_async_client(
+        await create_async_client(
             url, key, headers=shared_headers, auth=shared_auth
         ) as client1,
-        create_async_client(
+        await create_async_client(
             url, key, headers=shared_headers, auth=shared_auth
         ) as client2,
     ):
@@ -334,7 +334,7 @@ async def test_global_authorization_header_issue(
     create_async_client: AsyncClientCallable,
 ) -> None:
     authorization = "Bearer secretuserjwt"
-    async with create_async_client(
+    async with await create_async_client(
         url, key, headers={"Authorization": authorization}
     ) as client:
         assert client.headers.get("apiKey") == key
@@ -343,7 +343,7 @@ async def test_global_authorization_header_issue(
 async def test_custom_headers(create_async_client: AsyncClientCallable) -> None:
     headers = {"x-app-name": "apple", "x-version": "1.0"}
 
-    async with create_async_client(url, key, headers=headers) as client:
+    async with await create_async_client(url, key, headers=headers) as client:
         assert client.headers.get("x-app-name") == "apple"
         assert client.headers.get("x-version") == "1.0"
 
@@ -352,7 +352,7 @@ async def test_custom_headers_immutable(
     create_async_client: AsyncClientCallable,
 ) -> None:
     headers = {"x-app-name": "apple", "x-version": "1.0"}
-    async with create_async_client(url, key, headers=headers) as client:
+    async with await create_async_client(url, key, headers=headers) as client:
         headers["x-app-name"] = "grapes"
 
         assert client.headers.get("x-app-name") == "apple"
@@ -368,7 +368,7 @@ async def test_httpx_client_base_url_isolation(
     See: https://github.com/supabase/supabase-py/issues/1244
     """
     # Create client with shared httpx instance
-    async with create_async_client(url, key) as client:
+    async with await create_async_client(url, key) as client:
         # Access storage and capture its base_url
         storage = client.storage
         storage_base_url = str(storage.base_url).rstrip("/")
