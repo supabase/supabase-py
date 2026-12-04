@@ -96,6 +96,7 @@ class VectorBucketScope[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
     @handle_http_io
     def list_indexes(
         self,
+        *,
         next_token: str | None = None,
         max_results: int | None = None,
         prefix: str | None = None,
@@ -278,6 +279,7 @@ class StorageVectorsClient[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
     @handle_http_io
     def list_buckets(
         self,
+        *,
         prefix: str | None = None,
         max_results: int | None = None,
         next_token: str | None = None,

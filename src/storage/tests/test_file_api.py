@@ -116,6 +116,22 @@ async def test_upload_to_signed_url_forwards_all_file_options(
     assert request.url.params["token"] == "token"
 
 
+POSITIONAL_OPTION_ACTIONS: list[FileAction] = [
+    lambda b: b.upload("file.txt", b"hello", "image/png"),
+    lambda b: b.update("file.txt", b"hello", "image/png"),
+    lambda b: b.upload_to_signed_url("file.txt", "token", b"hello", "image/png"),
+]
+
+
+@use_async
+@pytest.mark.parametrize("action", POSITIONAL_OPTION_ACTIONS)
+async def test_upload_options_are_keyword_only(
+    use_async: bool, action: FileAction
+) -> None:
+    with pytest.raises(TypeError, match="positional argument"):
+        await run(use_async, action)
+
+
 @use_async
 @pytest.mark.parametrize(("upsert", "expected"), [(True, "true"), (False, "false")])
 async def test_upload_sends_upsert_header(

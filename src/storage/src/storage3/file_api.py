@@ -347,11 +347,11 @@ class StorageFileApiClient[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
         path: str,
         token: str,
         file: UploadBody,
+        *,
         content_type: str = "text/plain;charset=UTF-8",
         cache_control: str = "3600",
         metadata: dict[str, Any] | None = None,
         headers: dict[str, str] | None = None,
-        *,
         on_progress: ProgressCallback | None = None,
     ) -> HttpMethod[UploadResponse]:
         """
@@ -1186,12 +1186,12 @@ class StorageFileApiClient[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
         self,
         path: str,
         file: UploadBody,
-        cache_control: str = "3600",
+        *,
         content_type: str = "text/plain;charset=UTF-8",
+        cache_control: str = "3600",
         upsert: bool = False,
         metadata: dict[str, Any] | None = None,
         headers: dict[str, str] | None = None,
-        *,
         on_progress: ProgressCallback | None = None,
     ) -> HttpMethod[UploadResponse]:
         """
@@ -1204,9 +1204,9 @@ class StorageFileApiClient[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
                 iterator over the bytes. A file or an iterator is streamed instead
                 of read into memory first. A request whose body is an iterator, or
                 a file that cannot seek, is never retried.
+            content_type: The `Content-Type` the file is stored with.
             cache_control: The number of seconds the file is cached in the browser and
                 the Supabase CDN, sent as `Cache-Control: max-age=<seconds>`.
-            content_type: The `Content-Type` the file is stored with.
             upsert: Whether to overwrite the file if it already exists.
             metadata: Custom metadata stored with the file, a JSON object.
             headers: Extra headers sent with the request.
@@ -1346,11 +1346,11 @@ class StorageFileApiClient[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
         self,
         path: str,
         file: UploadBody,
-        cache_control: str = "3600",
+        *,
         content_type: str = "text/plain;charset=UTF-8",
+        cache_control: str = "3600",
         metadata: dict[str, Any] | None = None,
         headers: dict[str, str] | None = None,
-        *,
         on_progress: ProgressCallback | None = None,
     ) -> HttpMethod[UploadResponse]:
         """

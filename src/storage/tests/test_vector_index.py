@@ -1,4 +1,5 @@
 import json
+from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import Any
 
@@ -222,3 +223,23 @@ async def test_query_vectors_requires_top_k(use_async: bool) -> None:
         )
 
     assert requests == []
+
+
+POSITIONAL_OPTION_ACTIONS: list[Callable[[Any], Any]] = [
+    lambda vectors: vectors.list_buckets("prefix-"),
+    lambda vectors: vectors.from_("my-bucket").list_indexes("cursor-1"),
+]
+
+
+@use_async
+@pytest.mark.parametrize("action", POSITIONAL_OPTION_ACTIONS)
+async def test_list_options_are_keyword_only(
+    use_async: bool, action: Callable[[Any], Any]
+) -> None:
+    def handler(request: Request) -> Response:
+        return Response(200, json={})
+
+    with pytest.raises(TypeError, match="positional argument"):
+        await call_with_client(
+            use_async, handler, lambda client: action(client.vectors())
+        )
