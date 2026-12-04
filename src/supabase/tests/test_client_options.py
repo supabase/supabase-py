@@ -138,7 +138,7 @@ class TestClientOptions:
         with pytest.raises(TypeError, match="retry must be True or False"):
             PostgrestClientOptions(retry=retry)
 
-    def test_storage_attempts_three_times_by_default(self) -> None:
+    def test_storage_retries_twice_by_default(self) -> None:
         assert StorageClientOptions().max_retries == 2
         assert StorageClientOptions(max_retries=0).max_retries == 0
 

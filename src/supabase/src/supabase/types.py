@@ -31,7 +31,7 @@ class RealtimeClientOptions:
     """Seconds to wait for a heartbeat reply before the connection is considered lost. Must be positive."""
 
     timeout: float = DEFAULT_TIMEOUT
-    """Seconds to wait for the server to reply to a join, a leave, a presence update or an acknowledged broadcast. Must be positive."""
+    """Seconds to wait for the server to reply to a join, a leave, a presence update or an acknowledged broadcast, and for `RealtimeChannel.http_send()` to complete. Must be positive."""
 
     max_queued_messages: int = DEFAULT_MAX_QUEUED_MESSAGES
     """Messages each channel keeps until they are read from `RealtimeChannel.messages()`. When a channel's queue is full, its oldest message is dropped and a warning is logged. Must be positive."""

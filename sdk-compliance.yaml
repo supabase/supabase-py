@@ -1765,7 +1765,6 @@ features:
       - SyncStorageClient
     supporting_symbols:
       - StorageRetry
-      - StorageRetry.max_retries
       - StorageRetry.for_request
       - validate_max_retries
       - StorageClientOptions

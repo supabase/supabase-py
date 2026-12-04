@@ -466,7 +466,7 @@ def test_storage_backs_off_with_full_jitter_from_half_a_second() -> None:
 
 
 @pytest.mark.usefixtures("upper_bound")
-def test_storage_attempts_count_the_first_one() -> None:
+def test_storage_retries_exclude_the_first_attempt() -> None:
     assert StorageRetry(max_retries=0).delay(make_response(503), 0) is None
     assert StorageRetry().max_retries == 2
 

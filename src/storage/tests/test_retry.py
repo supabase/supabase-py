@@ -119,7 +119,7 @@ def test_an_invalid_retry_count_is_rejected() -> None:
         sync_client(flaky_transport([], 0), max_retries=-1)
 
 
-async def test_async_client_takes_an_attempt_count(
+async def test_async_client_takes_a_retry_count(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     sleeps: list[float] = []
