@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from pydantic import BaseModel, TypeAdapter, ValidationError
+from pydantic import BaseModel, Field, TypeAdapter, ValidationError
 from supabase_utils.errors import SupabaseError
 from supabase_utils.http.errors import SupabaseAPIError
 
@@ -58,10 +58,10 @@ class VectorBucketException(StorageException):
     """Raised when a vector bucket operation is given invalid input."""
 
 
-class StorageApiErrorMessage(BaseModel):
+class StorageApiErrorMessage(BaseModel, validate_by_name=True):
     """Wire format of a storage API error body."""
 
-    statusCode: str | int
+    status_code: str | int = Field(alias="statusCode")
     error: str
     message: str
     code: str | None = None

@@ -202,7 +202,7 @@ class VectorIndexScope[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
     def query(
         self,
         query_vector: VectorData,
-        topK: int,
+        top_k: int,
         *,
         filter: VectorFilter | None = None,
         return_distance: bool = True,
@@ -210,7 +210,7 @@ class VectorIndexScope[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
     ) -> HttpMethod[QueryVectorsResponse]:
         body = self._with_metadata(
             queryVector=dict(query_vector),
-            topK=topK,
+            topK=top_k,
             filter=filter,
             returnDistance=return_distance,
             returnMetadata=return_metadata,

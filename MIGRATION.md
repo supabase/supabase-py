@@ -67,7 +67,7 @@ no effect.
 The options of `upload()`, `update()` and `upload_to_signed_url()` replace
 `file_options` and are keyword-only, as in `resumable_upload()`. So are the
 options of the vector `list_buckets()`, `list_indexes()` and `list()`, and of
-`query()` after `topK`. `list_buckets()` and `list_indexes()` took them in
+`query()` after `top_k`. `list_buckets()` and `list_indexes()` took them in
 different orders.
 
 | Before                                                             | After                                                         |
@@ -90,6 +90,25 @@ removed.
 | -------------- | -------------------- |
 | `response.Key` | `response.full_path` |
 
+## Storage response fields are snake_case
+
+The storage response models name their fields in snake_case, and
+`VectorIndexScope.query()` takes `top_k`.
+
+| Before                                       | After                                           |
+| -------------------------------------------- | ----------------------------------------------- |
+| `page.hasNext`, `page.nextCursor`            | `page.has_next`, `page.next_cursor`             |
+| `response.nextToken`                         | `response.next_token`                           |
+| `item.indexName`                             | `item.index_name`                               |
+| `response.vectorBucket`                      | `response.vector_bucket`                        |
+| `response.vectorBuckets`                     | `response.vector_buckets`                       |
+| `bucket.vectorBucketName`                    | `bucket.bucket_name`                            |
+| `bucket.creationTime`                        | `bucket.creation_time`                          |
+| `bucket.encryptionConfiguration`             | `bucket.encryption_configuration`               |
+| `encryption.kmsKeyArn`, `encryption.sseType` | `encryption.kms_key_arn`, `encryption.sse_type` |
+| `message.statusCode`                         | `message.status_code`                           |
+| `index.query(vector, topK=5)`                | `index.query(vector, top_k=5)`                  |
+
 ## Storage `list()` is the cursor-paged listing
 
 The legacy `POST /object/list` endpoint is gone. `list()` now calls
@@ -97,19 +116,19 @@ The legacy `POST /object/list` endpoint is gone. `list()` now calls
 removed. The listing types lose their version number. `ListBody` reuses the name
 of the removed legacy request body, with the shape of the former `SearchV2Body`.
 
-| Before                                             | After                                               |
-| -------------------------------------------------- | --------------------------------------------------- |
-| `list_v2(prefix="photos/")`                        | `list("photos/")`                                   |
-| `list("photos")`                                   | `list("photos/", with_delimiter=True)`              |
-| `list("photos", search="cat")`                     | `list("photos/cat", with_delimiter=True)`           |
-| `list("photos", limit=50, offset=50)`              | `list("photos/", limit=50, cursor=page.nextCursor)` |
-| `list("photos", sortBy=SortByType(column="name"))` | `list("photos/", sort_by=SortBy(column="name"))`    |
-| `SortByV2`                                         | `SortBy`                                            |
-| `SearchV2Body`                                     | `ListBody`                                          |
-| `SearchV2Result`                                   | `ListResult`                                        |
-| `SearchV2Object`                                   | `ListObject`                                        |
-| `SearchV2Folder`                                   | `ListFolder`                                        |
-| `ListFileObject`                                   | `ListObject` and `ListFolder`                       |
+| Before                                             | After                                                |
+| -------------------------------------------------- | ---------------------------------------------------- |
+| `list_v2(prefix="photos/")`                        | `list("photos/")`                                    |
+| `list("photos")`                                   | `list("photos/", with_delimiter=True)`               |
+| `list("photos", search="cat")`                     | `list("photos/cat", with_delimiter=True)`            |
+| `list("photos", limit=50, offset=50)`              | `list("photos/", limit=50, cursor=page.next_cursor)` |
+| `list("photos", sortBy=SortByType(column="name"))` | `list("photos/", sort_by=SortBy(column="name"))`     |
+| `SortByV2`                                         | `SortBy`                                             |
+| `SearchV2Body`                                     | `ListBody`                                           |
+| `SearchV2Result`                                   | `ListResult`                                         |
+| `SearchV2Object`                                   | `ListObject`                                         |
+| `SearchV2Folder`                                   | `ListFolder`                                         |
+| `ListFileObject`                                   | `ListObject` and `ListFolder`                        |
 
 `prefix` is the first positional parameter; the other parameters are
 keyword-only. `list()` needs Supabase Storage v1.19.0 or newer. On the Supabase
@@ -133,9 +152,9 @@ for folder in page.folders:
     print(folder.name)
 for object in page.objects:
     print(object.name, object.metadata)
-while page.hasNext:
+while page.has_next:
     page = bucket.list(
-        "2024/", with_delimiter=True, sort_by=sort_by, cursor=page.nextCursor
+        "2024/", with_delimiter=True, sort_by=sort_by, cursor=page.next_cursor
     )
 ```
 
@@ -144,7 +163,7 @@ What the legacy endpoint offered and `list()` does not:
 - **Case-insensitive prefix matching.** The legacy endpoint lowercased both the
   prefix and the key. `list()` compares byte by byte, so `list("avatars/john")`
   no longer matches `avatars/John.png`.
-- **`offset` paging.** Page with the `nextCursor` of the previous page, sent
+- **`offset` paging.** Page with the `next_cursor` of the previous page, sent
   together with the same arguments as the first page.
 - **`search`.** The legacy endpoint appended it to the prefix and matched the
   result as a prefix, so pass the joined prefix instead. The only difference is
@@ -766,6 +785,12 @@ so a comparison with a string id is always `False`.
 - `UserIdentity.id`, the id of the user at the identity provider, stays a `str`.
   So do the JWT claims, like `sub` and `session_id`.
 - The methods that take one of these ids accept a `UUID` or a `str`.
+
+## Auth timestamps are `datetime`s
+
+`User.deleted_at`, `User.banned_until`, `OAuthClient.created_at` and
+`OAuthClient.updated_at` are `datetime` instead of `str`, like the other
+timestamps of the auth models.
 
 ## Request timeouts
 

@@ -249,11 +249,11 @@ async def _async_pages(
 
 
 def _next_cursor(page: ListResult, cursor: str | None) -> str | None:
-    if not page.hasNext or page.nextCursor is None:
+    if not page.has_next or page.next_cursor is None:
         return None
-    if page.nextCursor == cursor:
+    if page.next_cursor == cursor:
         raise StorageException(f"The listing did not advance past cursor {cursor!r}")
-    return page.nextCursor
+    return page.next_cursor
 
 
 FileObjectsAdapter = TypeAdapter(list[FileObject])
@@ -399,7 +399,7 @@ class StorageFileApiClient[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
         if not response.is_success:
             raise parse_api_error(response)
         signed_url_obj = SignedUrlJsonResponse.model_validate_json(response.content)
-        return self._make_signed_url(signed_url_obj.signedURL, url_query)
+        return self._make_signed_url(signed_url_obj.signed_url, url_query)
 
     @handle_http_io
     def create_signed_url(
@@ -456,8 +456,8 @@ class StorageFileApiClient[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
         for item in data:
             # Prepare URL
             url = (
-                self._make_signed_url(item.signedURL, url_query)
-                if item.signedURL
+                self._make_signed_url(item.signed_url, url_query)
+                if item.signed_url
                 else None
             )
             signed_item = CreateSignedUrlResponse(
@@ -816,7 +816,7 @@ class StorageFileApiClient[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
                 also selects `photos-old/a.png`, while `photos/` selects the keys
                 under that folder.
             limit: The page size. The server default and maximum are 1000.
-            cursor: The `nextCursor` of the previous page. Pass it with the same
+            cursor: The `next_cursor` of the previous page. Pass it with the same
                 arguments as the first page.
             with_delimiter: When `True`, lists one level: the keys below the next `/` after
                 `prefix` are collapsed into `folders`, named by their full prefix

@@ -247,7 +247,7 @@ class Factor(BaseModel):
     Type of factor. `totp` and `phone` are supported with this version but
     more may come in future versions.
     """
-    status: Literal["verified", "unverified"]
+    status: Literal["verified", "unverified"] | str  # noqa: PYI051
     """
     Factor's status.
     """
@@ -280,8 +280,8 @@ class User(BaseModel):
     is_anonymous: bool = False
     is_sso_user: bool = False
     factors: list[Factor] | None = None
-    deleted_at: str | None = None
-    banned_until: str | None = None
+    deleted_at: datetime | None = None
+    banned_until: datetime | None = None
 
 
 class UserAttributes(BaseModel):
@@ -928,9 +928,9 @@ class AuthMFAEnrollResponse(BaseModel):
     """
     ID of the factor that was just enrolled (in an unverified state).
     """
-    type: Literal["totp", "phone"]
+    type: Literal["totp", "phone"] | str  # noqa: PYI051
     """
-    Type of MFA factor. Only `totp` supported for now.
+    Type of MFA factor.
     """
     totp: AuthMFAEnrollResponseTotp | None = None
     """
@@ -969,7 +969,7 @@ class AuthMFAChallengeResponse(BaseModel):
     """
     Timestamp in UNIX seconds when this challenge will no longer be usable.
     """
-    factor_type: Literal["totp", "phone"] | None = Field(
+    factor_type: Literal["totp", "phone"] | str | None = Field(  # noqa: PYI051
         validation_alias="type", default=None
     )
     """
@@ -996,11 +996,11 @@ AuthenticatorAssuranceLevels = Literal["aal1", "aal2"]
 
 
 class AuthMFAGetAuthenticatorAssuranceLevelResponse(BaseModel):
-    current_level: AuthenticatorAssuranceLevels | None = None
+    current_level: AuthenticatorAssuranceLevels | str | None = None
     """
     Current AAL level of the session.
     """
-    next_level: AuthenticatorAssuranceLevels | None = None
+    next_level: AuthenticatorAssuranceLevels | str | None = None
     """
     Next possible AAL level for the session. If the next level is higher
     than the current one, the user should go through MFA.
@@ -1080,7 +1080,7 @@ class JWTPayload(BaseModel, extra="allow"):
     nbf: float | None = None
     iat: int | None = None
     role: str | None = None
-    aal: AuthenticatorAssuranceLevels | None = None
+    aal: AuthenticatorAssuranceLevels | str | None = None
     session_id: str | None = None
     amr: list[AMREntry] | None = None
 
@@ -1167,9 +1167,9 @@ class OAuthClient(BaseModel):
     """OAuth response types the client can use"""
     scope: str | None = None
     """Space-separated list of scope values"""
-    created_at: str
+    created_at: datetime
     """Timestamp when the client was created"""
-    updated_at: str
+    updated_at: datetime
     """Timestamp when the client was last updated"""
 
 

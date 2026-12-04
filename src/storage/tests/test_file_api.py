@@ -277,8 +277,8 @@ async def test_list_sends_the_given_options_to_list_v2(use_async: bool) -> None:
         ),
     )
 
-    assert not result.hasNext
-    assert result.nextCursor is None
+    assert not result.has_next
+    assert result.next_cursor is None
     (request,) = requests
     assert request.method == "POST"
     assert request.url.path == "/storage/v1/object/list-v2/bucket"
@@ -342,8 +342,8 @@ async def test_list_returns_folder_rows_as_folders(use_async: bool) -> None:
         lambda client: client.from_("bucket").list("photos/", with_delimiter=True),
     )
 
-    assert result.hasNext
-    assert result.nextCursor == "opaque"
+    assert result.has_next
+    assert result.next_cursor == "opaque"
     assert [folder.name for folder in result.folders] == [
         "photos/2024/",
         "photos/archive/",
