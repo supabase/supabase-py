@@ -134,7 +134,7 @@ class SupabaseClient[
                 in on a separate client created with the publishable key.
             headers: Headers sent with every request, on top of the default ones.
             request_timeout: Seconds a request to the database, auth, storage or edge functions
-                may go without progress before it fails with `RequestTimeoutError`.
+                may go without progress before it fails with `SupabaseRequestTimeoutError`.
                 It limits how long the connection may stall, not the whole request,
                 so a large transfer that keeps moving is not cut short. None (the
                 default) leaves the timeout to the HTTP client, which is 60

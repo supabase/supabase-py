@@ -954,7 +954,7 @@ features:
       - Client
   database.configuration.request_timeout:
     status: implemented
-    note: "request_timeout (float seconds) on the PostgREST client constructors, and PostgrestClientOptions or the global request_timeout argument of the supabase client. request_timeout() on a query overrides it for that query. It bounds how long a request may go without progress, and a timed-out request raises RequestTimeoutError. None (the default) leaves the timeout to the HTTP client."
+    note: "request_timeout (float seconds) on the PostgREST client constructors, and PostgrestClientOptions or the global request_timeout argument of the supabase client. request_timeout() on a query overrides it for that query. It bounds how long a request may go without progress, and a timed-out request raises SupabaseRequestTimeoutError. None (the default) leaves the timeout to the HTTP client."
     symbols:
       - AsyncPostgrestClient
       - SyncPostgrestClient
@@ -1204,7 +1204,7 @@ features:
     no_public_symbols: true
   functions.invocation.timeout:
     status: implemented
-    note: "request_timeout argument (float seconds) of invoke(), overriding request_timeout of the functions client constructors, and FunctionsClientOptions or the global request_timeout argument of the supabase client. It bounds how long the invocation may go without progress, and a timed-out invocation raises RequestTimeoutError. None (the default) leaves the timeout to the HTTP client."
+    note: "request_timeout argument (float seconds) of invoke(), overriding request_timeout of the functions client constructors, and FunctionsClientOptions or the global request_timeout argument of the supabase client. It bounds how long the invocation may go without progress, and a timed-out invocation raises SupabaseRequestTimeoutError. None (the default) leaves the timeout to the HTTP client."
     symbols:
       - FunctionsClient.invoke
     supporting_symbols:
@@ -1633,7 +1633,7 @@ features:
       - StorageFileApiClient.download_stream
   storage.file_buckets.resumable_upload:
     status: implemented
-    note: "resumable_upload() returns an upload sent with the tus protocol once run() is called. pause() makes run() raise ResumableUploadPausedError and a later run() continues from the server offset; cancel() deletes it on the server. Pass a MutableMapping as store, such as a shelve.Shelf, to continue the same file to the same path from another process. A failed PATCH or HEAD is retried with the RetryPolicy passed as retry, by default DEFAULT_RESUMABLE_RETRY (408, 429 and any 5xx, up to 8 retries within 120 seconds from the first failure of a chunk), apart from the client's RetryPolicy."
+    note: "resumable_upload() returns an upload sent with the tus protocol once run() is called. pause() makes run() raise StorageResumableUploadPausedError and a later run() continues from the server offset; cancel() deletes it on the server. Pass a MutableMapping as store, such as a shelve.Shelf, to continue the same file to the same path from another process. A failed PATCH or HEAD is retried with the RetryPolicy passed as retry, by default DEFAULT_RESUMABLE_RETRY (408, 429 and any 5xx, up to 8 retries within 120 seconds from the first failure of a chunk), apart from the client's RetryPolicy."
     symbols:
       - StorageFileApiClient.resumable_upload
       - ResumableUpload.run
@@ -1648,8 +1648,8 @@ features:
       - BaseResumableUpload.fingerprint
       - BaseResumableUpload.offset
       - BaseResumableUpload.url
-      - ResumableUploadPausedError
-      - ResumableUploadCancelledError
+      - StorageResumableUploadPausedError
+      - StorageResumableUploadCancelledError
   storage.file_buckets.transfer_progress:
     status: implemented
     note: "upload(), update(), upload_to_signed_url(), download() and download_stream() take an on_progress(moved, total) callback; total is None when it is not known. A resent upload or a retried download() restarts from 0."
@@ -2077,7 +2077,7 @@ supporting_symbols:
   - SupabaseError
   - SupabaseAPIError
   - SupabaseTransportError
-  - RequestTimeoutError
+  - SupabaseRequestTimeoutError
   - RetryPolicy
   - RetryPolicy.backoff
   - RetryPolicy.delay

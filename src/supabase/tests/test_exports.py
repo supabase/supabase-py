@@ -9,8 +9,8 @@ import supabase_auth
 import supabase_functions
 from supabase_utils.errors import SupabaseError
 from supabase_utils.http.errors import (
-    RequestTimeoutError,
     SupabaseAPIError,
+    SupabaseRequestTimeoutError,
     SupabaseTransportError,
 )
 from supabase_utils.http.io import AsyncHttpSession, HttpSession
@@ -63,7 +63,7 @@ def test_package_declares_all(name: str) -> None:
         (postgrest, ["PostgrestAPIError", "PostgrestError"]),
         (
             storage3,
-            ["StorageAPIError", "StorageError", "VectorBucketError"],
+            ["StorageAPIError", "StorageError", "StorageVectorBucketError"],
         ),
         (
             supabase_functions,
@@ -99,7 +99,7 @@ def test_httpx_factories_are_exported_from_supabase(name: str) -> None:
 @pytest.mark.parametrize(
     ("name", "error"),
     [
-        ("RequestTimeoutError", RequestTimeoutError),
+        ("SupabaseRequestTimeoutError", SupabaseRequestTimeoutError),
         ("SupabaseAPIError", SupabaseAPIError),
         ("SupabaseError", SupabaseError),
         ("SupabaseTransportError", SupabaseTransportError),

@@ -5,7 +5,10 @@ from typing import Any
 
 import pytest
 from supabase_utils.http import retry
-from supabase_utils.http.errors import RequestTimeoutError, SupabaseTransportError
+from supabase_utils.http.errors import (
+    SupabaseRequestTimeoutError,
+    SupabaseTransportError,
+)
 from supabase_utils.http.headers import Headers
 from supabase_utils.http.request import HTTPRequestMethod, Request, Response
 from supabase_utils.http.retry import (
@@ -298,7 +301,10 @@ def test_delay_backs_off_after_an_unusable_retry_after() -> None:
 
 @pytest.mark.parametrize(
     "error",
-    [SupabaseTransportError(make_request()), RequestTimeoutError(make_request())],
+    [
+        SupabaseTransportError(make_request()),
+        SupabaseRequestTimeoutError(make_request()),
+    ],
 )
 def test_delay_backs_off_after_a_network_error(error: SupabaseTransportError) -> None:
     assert NO_JITTER.delay(error, 0) == 0.5

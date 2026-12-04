@@ -25,10 +25,10 @@ from supabase_utils.types import HTTPRequestMethod, JSONParser
 from yarl import URL
 
 from .exceptions import (
-    ResumableUploadCancelledError,
-    ResumableUploadPausedError,
     StorageAPIError,
     StorageError,
+    StorageResumableUploadCancelledError,
+    StorageResumableUploadPausedError,
     parse_api_error,
 )
 from .types import UploadResponse
@@ -290,7 +290,7 @@ class BaseResumableUpload[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
 
     def pause(self) -> None:
         """Stops `run` once the chunk in flight is sent, making it raise
-        `ResumableUploadPausedError`, or makes the next `run` raise it before
+        `StorageResumableUploadPausedError`, or makes the next `run` raise it before
         sending anything. Calling `run` again continues from the offset the
         server confirmed.
 
@@ -356,10 +356,12 @@ class BaseResumableUpload[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
 
     def _raise_if_stopped(self) -> None:
         if self._cancelled:
-            raise ResumableUploadCancelledError("The resumable upload was cancelled")
+            raise StorageResumableUploadCancelledError(
+                "The resumable upload was cancelled"
+            )
         if self._paused:
             self._paused = False
-            raise ResumableUploadPausedError("The resumable upload was paused")
+            raise StorageResumableUploadPausedError("The resumable upload was paused")
 
     def _request_headers(self) -> Headers:
         headers = self._headers
@@ -653,7 +655,7 @@ class ResumableUpload(BaseResumableUpload[SyncHttpIO]):
     def cancel(self) -> None:
         """Stops the upload, deletes what the server holds of it, and removes
         it from the store. A `run` in progress raises
-        `ResumableUploadCancelledError` once the chunk in flight is sent.
+        `StorageResumableUploadCancelledError` once the chunk in flight is sent.
         Does nothing once the upload completed. A cancel that comes while the
         last chunk is in flight can be too late: the server then stores the
         object, and `run` returns it."""
@@ -715,7 +717,7 @@ class AsyncResumableUpload(BaseResumableUpload[AsyncHttpIO]):
     async def cancel(self) -> None:
         """Stops the upload, deletes what the server holds of it, and removes
         it from the store. A `run` in progress raises
-        `ResumableUploadCancelledError` once the chunk in flight is sent.
+        `StorageResumableUploadCancelledError` once the chunk in flight is sent.
         Does nothing once the upload completed. A cancel that comes while the
         last chunk is in flight can be too late: the server then stores the
         object, and `run` returns it."""

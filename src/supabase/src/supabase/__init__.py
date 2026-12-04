@@ -54,8 +54,8 @@ from storage3 import (
     StorageAPIError,
     StorageClient,
     StorageError,
+    StorageVectorBucketError,
     SyncStorageClient,
-    VectorBucketError,
 )
 from supabase_auth import (
     AsyncSupabaseAuthClient,
@@ -91,8 +91,8 @@ from supabase_functions import (
 )
 from supabase_utils.errors import SupabaseError
 from supabase_utils.http.errors import (
-    RequestTimeoutError,
     SupabaseAPIError,
+    SupabaseRequestTimeoutError,
     SupabaseTransportError,
 )
 from supabase_utils.http.io import AsyncHttpSession, HttpSession
@@ -180,17 +180,18 @@ __all__ = [
     "RealtimeNotConnectedError",
     "RealtimeTimeoutError",
     "RequestBuilder",
-    "RequestTimeoutError",
     "RetryPolicy",
     "StorageAPIError",
     "StorageClient",
     "StorageClientOptions",
     "StorageError",
+    "StorageVectorBucketError",
     "SupabaseAPIError",
     "SupabaseAuthHttpClient",
     "SupabaseClient",
     "SupabaseClientError",
     "SupabaseError",
+    "SupabaseRequestTimeoutError",
     "SupabaseTransportError",
     "SyncFunctionsClient",
     "SyncPostgrestClient",
@@ -210,7 +211,6 @@ __all__ = [
     "TypedInsertBuilder",
     "TypedMutationBuilder",
     "TypedUpdateBuilder",
-    "VectorBucketError",
     "WebSocketTransport",
     "__version__",
     "create_async_client",

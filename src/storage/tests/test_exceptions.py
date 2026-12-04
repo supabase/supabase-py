@@ -10,7 +10,7 @@ from yarl import URL
 from storage3.exceptions import (
     StorageAPIError,
     StorageError,
-    VectorBucketError,
+    StorageVectorBucketError,
     parse_api_error,
 )
 
@@ -111,7 +111,7 @@ def test_parse_api_error_rejects_partial_analytics_bodies(body: bytes) -> None:
 def test_storage_errors_inherit_the_shared_roots() -> None:
     assert issubclass(StorageError, SupabaseError)
     assert not issubclass(StorageError, SupabaseAPIError)
-    assert issubclass(VectorBucketError, StorageError)
+    assert issubclass(StorageVectorBucketError, StorageError)
     assert issubclass(StorageAPIError, StorageError)
     assert issubclass(StorageAPIError, SupabaseAPIError)
 
@@ -124,7 +124,7 @@ def test_parse_api_error_keeps_the_response() -> None:
 
 
 def test_vector_bucket_exception_message() -> None:
-    err = VectorBucketError("Keys batch size must be between 1 and 500.")
+    err = StorageVectorBucketError("Keys batch size must be between 1 and 500.")
     assert str(err) == err.message == "Keys batch size must be between 1 and 500."
     assert err.code is None
 

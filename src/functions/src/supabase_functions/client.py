@@ -330,7 +330,7 @@ class AsyncFunctionsClient(FunctionsClient[AsyncHttpIO]):
             headers: headers sent with every invocation
             http_session: the HTTP session that sends the requests
             request_timeout: seconds an invocation may go without progress before
-                it fails with `RequestTimeoutError`. None leaves the timeout to the
+                it fails with `SupabaseRequestTimeoutError`. None leaves the timeout to the
                 HTTP client.
             retry: how GET and HEAD invocations that failed in a way worth
                 repeating are retried. None uses the default `RetryPolicy`. Use
@@ -379,7 +379,7 @@ class SyncFunctionsClient(FunctionsClient[SyncHttpIO]):
             headers: headers sent with every invocation
             http_session: the HTTP session that sends the requests
             request_timeout: seconds an invocation may go without progress before
-                it fails with `RequestTimeoutError`. None leaves the timeout to the
+                it fails with `SupabaseRequestTimeoutError`. None leaves the timeout to the
                 HTTP client.
             retry: how GET and HEAD invocations that failed in a way worth
                 repeating are retried. None uses the default `RetryPolicy`. Use

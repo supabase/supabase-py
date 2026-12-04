@@ -18,11 +18,11 @@ from storage3 import (
     AsyncResumableUpload,
     AsyncStorageClient,
     ResumableUpload,
-    ResumableUploadCancelledError,
-    ResumableUploadPausedError,
     ResumableUploadSource,
     StorageAPIError,
     StorageError,
+    StorageResumableUploadCancelledError,
+    StorageResumableUploadPausedError,
     SyncStorageClient,
     resumable,
 )
@@ -473,7 +473,7 @@ async def test_continues_the_upload_kept_in_the_store(
     first = upload_of(
         server, use_async, store=store, on_progress=pause_after_the_first_chunk
     )
-    with pytest.raises(ResumableUploadPausedError):
+    with pytest.raises(StorageResumableUploadPausedError):
         await run(first)
     assert first.offset == 4
     assert store == {first.fingerprint: f"{UPLOADS}/u0"}
@@ -498,7 +498,7 @@ async def test_run_continues_a_paused_upload(
             upload.pause()
 
     upload = upload_of(server, use_async, on_progress=pause)
-    with pytest.raises(ResumableUploadPausedError):
+    with pytest.raises(StorageResumableUploadPausedError):
         await run(upload)
     response = await run(upload)
 
@@ -516,14 +516,14 @@ async def test_cancel_deletes_the_upload(server: TusServer, use_async: bool) -> 
             upload.pause()
 
     upload = upload_of(server, use_async, store=store, on_progress=pause)
-    with pytest.raises(ResumableUploadPausedError):
+    with pytest.raises(StorageResumableUploadPausedError):
         await run(upload)
     await cancel(upload)
 
     assert server.methods[-1] == "DELETE"
     assert server.uploads == {}
     assert store == {}
-    with pytest.raises(ResumableUploadCancelledError):
+    with pytest.raises(StorageResumableUploadCancelledError):
         await run(upload)
 
 
@@ -660,7 +660,7 @@ def test_cancel_while_creating_deletes_the_new_upload() -> None:
         .from_("videos")
         .resumable_upload("clip.bin", DATA, chunk_size=4, store=store)
     )
-    with pytest.raises(ResumableUploadCancelledError):
+    with pytest.raises(StorageResumableUploadCancelledError):
         upload.run()
 
     assert cancelling.methods == ["POST", "DELETE"]
@@ -715,7 +715,7 @@ async def test_pause_before_run_stops_it_before_sending(
     upload = upload_of(server, use_async)
     upload.pause()
 
-    with pytest.raises(ResumableUploadPausedError):
+    with pytest.raises(StorageResumableUploadPausedError):
         await run(upload)
     await run(upload)
 
@@ -856,7 +856,7 @@ async def test_refuses_to_continue_with_a_file_that_was_replaced(
             upload.pause()
 
     upload = upload_of(server, use_async, path, on_progress=pause)
-    with pytest.raises(ResumableUploadPausedError):
+    with pytest.raises(StorageResumableUploadPausedError):
         await run(upload)
     replacement = tmp_path / "replacement.bin"
     replacement.write_bytes(DATA[::-1])
@@ -897,7 +897,7 @@ async def test_a_paused_upload_continues_with_the_headers_the_client_has_now(
     client = server.async_client() if use_async else server.sync_client()
     bucket = client.from_("videos")
     upload = bucket.resumable_upload("clip.bin", DATA, chunk_size=4, on_progress=pause)
-    with pytest.raises(ResumableUploadPausedError):
+    with pytest.raises(StorageResumableUploadPausedError):
         await run(upload)
     client.default_headers = client.default_headers.override(
         "Authorization", "Bearer refreshed"

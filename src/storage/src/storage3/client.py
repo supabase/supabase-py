@@ -436,7 +436,7 @@ class AsyncStorageClient(StorageClient[AsyncHttpIO]):
             headers: Headers sent with every request.
             http_session: The HTTP session that sends the requests.
             request_timeout: Seconds a request may go without progress before it fails with
-                `RequestTimeoutError`. None leaves the timeout to the HTTP client.
+                `SupabaseRequestTimeoutError`. None leaves the timeout to the HTTP client.
             max_retries: How many times a request that only reads, like a
                 download or a listing, is sent again after a network error or
                 a response that a later attempt may not repeat. 0 sends every
@@ -488,7 +488,7 @@ class SyncStorageClient(StorageClient[SyncHttpIO]):
             headers: Headers sent with every request.
             http_session: The HTTP session that sends the requests.
             request_timeout: Seconds a request may go without progress before it fails with
-                `RequestTimeoutError`. None leaves the timeout to the HTTP client.
+                `SupabaseRequestTimeoutError`. None leaves the timeout to the HTTP client.
             max_retries: How many times a request that only reads, like a
                 download or a listing, is sent again after a network error or
                 a response that a later attempt may not repeat. 0 sends every

@@ -7,7 +7,7 @@ from supabase_utils.errors import SupabaseError
 from supabase_utils.http.adapters.httpx import HttpxSession
 from supabase_utils.http.errors import SupabaseAPIError
 
-from postgrest import PostgrestAPIError, SyncPostgrestClient
+from postgrest import PostgrestAPIError, PostgrestError, SyncPostgrestClient
 
 
 @pytest.mark.parametrize(
@@ -41,6 +41,12 @@ def test_response_error_json_missing_or_non_string_fields(
 def test_api_error_is_a_supabase_api_error() -> None:
     assert issubclass(PostgrestAPIError, SupabaseAPIError)
     assert issubclass(PostgrestAPIError, SupabaseError)
+
+
+def test_api_error_is_a_postgrest_error() -> None:
+    assert issubclass(PostgrestAPIError, PostgrestError)
+    assert issubclass(PostgrestError, SupabaseError)
+    assert not issubclass(PostgrestError, SupabaseAPIError)
 
 
 def test_api_error_carries_status_code_and_response() -> None:
