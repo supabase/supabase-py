@@ -479,7 +479,7 @@ def _decode(response: Response, request: TableRequest) -> TableResult:
         and request.operation in _WRITES
         and _affected_no_row(response)
     ):
-        return TableResult(data=None, count=None)
+        return TableResult(data=None, count=0 if request.count else None)
     _raise_for_failure(response, dry_run=request.dry_run)
     count = _response_count(response)
     try:

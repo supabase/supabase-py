@@ -765,6 +765,28 @@ class TestDecodesByShape:
 
         assert result == TableResult(data=None, count=None)
 
+    def test_counted_maybe_single_write_that_affects_no_row_counts_zero(
+        self,
+    ) -> None:
+        transport = Transport(
+            status=406,
+            content=b'{"code": "PGRST116", "message": "Cannot coerce the result '
+            b'to a single JSON object", "details": "The result contains 0 rows"}',
+        )
+
+        result = self.execute(
+            transport,
+            books(
+                TableOperation.DELETE,
+                filter=Books.id.eq(1),
+                returning=True,
+                shape=ResultShape.MAYBE_SINGLE,
+                count=CountMethod.EXACT,
+            ),
+        )
+
+        assert result == TableResult(data=None, count=0)
+
     def test_maybe_single_write_of_more_than_one_row_raises(self) -> None:
         transport = Transport(
             status=406,

@@ -169,3 +169,17 @@ async def test_an_async_dry_run_returns_the_rolled_back_row() -> None:
 
     assert response == SingleAPIResponse(data={"id": 1})
     assert transport.prefer == "return=representation, tx=rollback"
+
+
+def test_a_committed_dry_run_raises_when_counted_first() -> None:
+    transport = Transport(headers={"Content-Range": "*/1"})
+
+    with pytest.raises(APIError, match="The dry run was committed"):
+        (
+            sync_client(transport)
+            .from_("countries")
+            .insert({})
+            .count(CountMethod.EXACT)
+            .dry_run()
+            .execute()
+        )

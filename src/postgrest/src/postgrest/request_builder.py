@@ -1274,17 +1274,14 @@ class CountableRequestBuilder[HttpIO: (SyncHttpIO, AsyncHttpIO), Data](
     data, with `count()`."""
 
     @abstractmethod
-    def _data(self, response: Response) -> Data:
-        """The data of `response`, after raising `APIError` for a failure."""
+    def _data(self, request: PostgrestRequest, response: Response) -> Data:
+        """The data of `response` to `request`, after raising `APIError` for a
+        failure."""
 
     def count(
         self, method: CountMethod = CountMethod.EXACT
     ) -> CountedRequestBuilder[HttpIO, Data]:
-        """Ask for the number of rows the query matches next to its data:
-
-            response = client.from_("books").select("*").count().execute()
-            books = response.data
-            total: int = response.count
+        """Ask for the number of rows the query matches next to its data.
 
         `limit()` and `range()` do not reduce the count. Follow it with
         `head()` to count without reading rows.
@@ -1294,6 +1291,14 @@ class CountableRequestBuilder[HttpIO: (SyncHttpIO, AsyncHttpIO), Data](
 
         Returns:
             The query, resolving to a `CountedResponse`.
+
+        Examples:
+            Read a page of rows and the total:
+
+            ```python
+            response = await client.from_("books").select("*").range(0, 9).count().execute()
+            total: int = response.count
+            ```
         """
         return CountedRequestBuilder(
             executor=self.executor,
@@ -1311,21 +1316,29 @@ class CountedRequestBuilder[HttpIO: (SyncHttpIO, AsyncHttpIO), Data](
     """A query that resolves to its data and the number of rows it matches,
     see `CountableRequestBuilder.count`."""
 
-    decode: Callable[[Response], Data]
+    decode: Callable[[PostgrestRequest, Response], Data]
     """Reads the data of a response."""
 
     def head(self) -> CountRequestBuilder[HttpIO]:
         """Send a `HEAD` request, which carries no rows back, and resolve to
-        the count alone:
-
-            total = client.from_("books").select("*").count().head().execute()
+        the count alone.
 
         Returns:
             This query as a `HEAD` request, resolving to the count.
 
         Raises:
             ValueError: After an insert, upsert, update or delete, which a
-                `HEAD` request cannot perform.
+                `HEAD` request cannot perform, or for a function call with an
+                argument PostgREST would read as something else as a query
+                parameter: one named like an option such as `limit`, a
+                `None`, or a value that starts like a filter.
+
+        Examples:
+            Count rows without reading them:
+
+            ```python
+            total = await client.from_("books").select("*").count().head().execute()
+            ```
         """
         return CountRequestBuilder(
             executor=self.executor,
@@ -1346,7 +1359,9 @@ class CountedRequestBuilder[HttpIO: (SyncHttpIO, AsyncHttpIO), Data](
                 count.
         """
         response = yield self.request
-        return CountedResponse(self.decode(response), _required_count(response))
+        data = self.decode(self.request, response)
+        count = 0 if _affected_no_row(response) else _required_count(response)
+        return CountedResponse(data, count)
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -1517,8 +1532,10 @@ class QueryRequestBuilder[HttpIO: (SyncHttpIO, AsyncHttpIO)](
         )
 
     @override
-    def _data(self, response: Response) -> list[dict[str, JSON]]:
-        _raise_for_failure(response, dry_run=self.request.dry_run)
+    def _data(
+        self, request: PostgrestRequest, response: Response
+    ) -> list[dict[str, JSON]]:
+        _raise_for_failure(response, dry_run=request.dry_run)
         try:
             return APIResponse.from_http_request_response(response).data
         except InvalidResponseBodyError as e:
@@ -1538,7 +1555,7 @@ class QueryRequestBuilder[HttpIO: (SyncHttpIO, AsyncHttpIO)](
             APIError: If the API raised an error.
         """
         response = yield self.request
-        return APIResponse(data=self._data(response))
+        return APIResponse(data=self._data(self.request, response))
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -1546,8 +1563,8 @@ class SingleRequestBuilder[HttpIO: (SyncHttpIO, AsyncHttpIO)](
     CountableRequestBuilder[HttpIO, dict[str, JSON]]
 ):
     @override
-    def _data(self, response: Response) -> dict[str, JSON]:
-        _raise_for_failure(response, dry_run=self.request.dry_run)
+    def _data(self, request: PostgrestRequest, response: Response) -> dict[str, JSON]:
+        _raise_for_failure(response, dry_run=request.dry_run)
         try:
             return SingleAPIResponse.from_http_request_response(response).data
         except InvalidResponseBodyError as e:
@@ -1567,7 +1584,7 @@ class SingleRequestBuilder[HttpIO: (SyncHttpIO, AsyncHttpIO)](
             APIError: If the API raised an error.
         """
         response = yield self.request
-        return SingleAPIResponse(data=self._data(response))
+        return SingleAPIResponse(data=self._data(self.request, response))
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -1575,8 +1592,8 @@ class TextRequestBuilder[HttpIO: (SyncHttpIO, AsyncHttpIO)](
     CountableRequestBuilder[HttpIO, str]
 ):
     @override
-    def _data(self, response: Response) -> str:
-        _raise_for_failure(response, dry_run=self.request.dry_run)
+    def _data(self, request: PostgrestRequest, response: Response) -> str:
+        _raise_for_failure(response, dry_run=request.dry_run)
         try:
             return TextAPIResponse.from_http_request_response(response).data
         except UnicodeDecodeError as e:
@@ -1596,7 +1613,7 @@ class TextRequestBuilder[HttpIO: (SyncHttpIO, AsyncHttpIO)](
             APIError: If the API raised an error.
         """
         response = yield self.request
-        return TextAPIResponse(data=self._data(response))
+        return TextAPIResponse(data=self._data(self.request, response))
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -1615,11 +1632,13 @@ class MaybeSingleRequestBuilder[HttpIO: (SyncHttpIO, AsyncHttpIO)](
     CountableRequestBuilder[HttpIO, dict[str, JSON] | None]
 ):
     @override
-    def _data(self, response: Response) -> dict[str, JSON] | None:
-        write = _writes_to_relation(self.request)
+    def _data(
+        self, request: PostgrestRequest, response: Response
+    ) -> dict[str, JSON] | None:
+        write = _writes_to_relation(request)
         if write and _affected_no_row(response):
             return None
-        _raise_for_failure(response, dry_run=self.request.dry_run)
+        _raise_for_failure(response, dry_run=request.dry_run)
         try:
             if write:
                 row = parse_object(response.content) if response.content else None
@@ -1645,7 +1664,7 @@ class MaybeSingleRequestBuilder[HttpIO: (SyncHttpIO, AsyncHttpIO)](
                 than one row.
         """
         response = yield self.request
-        row = self._data(response)
+        row = self._data(self.request, response)
         return None if row is None else SingleAPIResponse(data=row)
 
 
@@ -1654,8 +1673,8 @@ class RPCMaybeSingleRequestBuilder[HttpIO: (SyncHttpIO, AsyncHttpIO)](
     CountableRequestBuilder[HttpIO, JSON]
 ):
     @override
-    def _data(self, response: Response) -> JSON:
-        _raise_for_failure(response, dry_run=self.request.dry_run)
+    def _data(self, request: PostgrestRequest, response: Response) -> JSON:
+        _raise_for_failure(response, dry_run=request.dry_run)
         try:
             return _maybe_single_row(response, relation=False)
         except InvalidResponseBodyError as e:
@@ -1673,7 +1692,7 @@ class RPCMaybeSingleRequestBuilder[HttpIO: (SyncHttpIO, AsyncHttpIO)](
                 than one row.
         """
         response = yield self.request
-        row = self._data(response)
+        row = self._data(self.request, response)
         return None if row is None else RPCResponse(data=row)
 
 
@@ -1757,8 +1776,8 @@ class RPCFilterRequestBuilder[HttpIO: (SyncHttpIO, AsyncHttpIO)](
         )
 
     @override
-    def _data(self, response: Response) -> JSON:
-        _raise_for_failure(response, dry_run=self.request.dry_run)
+    def _data(self, request: PostgrestRequest, response: Response) -> JSON:
+        _raise_for_failure(response, dry_run=request.dry_run)
         try:
             return _rpc_data(response)
         except InvalidResponseBodyError as e:
@@ -1778,7 +1797,7 @@ class RPCFilterRequestBuilder[HttpIO: (SyncHttpIO, AsyncHttpIO)](
             APIError: If the API raised an error.
         """
         response = yield self.request
-        return RPCResponse(data=self._data(response))
+        return RPCResponse(data=self._data(self.request, response))
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -1858,8 +1877,8 @@ class MutationRequestBuilder[HttpIO: (SyncHttpIO, AsyncHttpIO)](
         )
 
     @override
-    def _data(self, response: Response) -> None:
-        _raise_for_failure(response, dry_run=self.request.dry_run)
+    def _data(self, request: PostgrestRequest, response: Response) -> None:
+        _raise_for_failure(response, dry_run=request.dry_run)
 
     @handle_http_io
     def execute(self) -> HttpMethod[None]:
@@ -1872,7 +1891,7 @@ class MutationRequestBuilder[HttpIO: (SyncHttpIO, AsyncHttpIO)](
             APIError: If the API raised an error.
         """
         response = yield self.request
-        self._data(response)
+        self._data(self.request, response)
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -1903,8 +1922,8 @@ class WriteRequestBuilder[HttpIO: (SyncHttpIO, AsyncHttpIO)](
         )
 
     @override
-    def _data(self, response: Response) -> None:
-        _raise_for_failure(response, dry_run=self.request.dry_run)
+    def _data(self, request: PostgrestRequest, response: Response) -> None:
+        _raise_for_failure(response, dry_run=request.dry_run)
 
     @handle_http_io
     def execute(self) -> HttpMethod[None]:
@@ -1917,7 +1936,7 @@ class WriteRequestBuilder[HttpIO: (SyncHttpIO, AsyncHttpIO)](
             APIError: If the API raised an error.
         """
         response = yield self.request
-        self._data(response)
+        self._data(self.request, response)
 
 
 @dataclass(frozen=True, kw_only=True)
