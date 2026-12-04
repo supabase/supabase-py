@@ -10,7 +10,6 @@ from .filter import (
     DerivedExpression,
     Expression,
     Filter,
-    FilterOperator,
     JsonPath,
     Ordering,
     Selectable,
@@ -31,12 +30,16 @@ from .relation import (
 )
 from .request_builder import (
     APIResponse,
+    CountableRequestBuilder,
+    CountedRequestBuilder,
+    CountRequestBuilder,
     ExplainRequestBuilder,
+    HeadRequestBuilder,
     MaybeSingleRequestBuilder,
     MutationRequestBuilder,
     QueryRequestBuilder,
     RequestBuilder,
-    RPCCountRequestBuilder,
+    ReturningMutationRequestBuilder,
     RPCFilterRequestBuilder,
     RPCMaybeSingleRequestBuilder,
     RPCResponse,
@@ -45,6 +48,7 @@ from .request_builder import (
     SingleRequestBuilder,
     TextAPIResponse,
     TextRequestBuilder,
+    WriteRequestBuilder,
 )
 from .table import Projection, Table, TableDefinition
 from .table_executor import (
@@ -56,13 +60,11 @@ from .table_executor import (
 from .table_request import (
     ExplainOptions,
     RequestOptions,
-    ResultShape,
     TableOperation,
     TableRequest,
     TableResult,
 )
 from .typed_builder import (
-    CountedResponse,
     TypedBuilder,
     TypedCountedBuilder,
     TypedFilterBuilder,
@@ -73,12 +75,12 @@ from .typed_builder import (
     TypedUpdateBuilder,
 )
 from .types import (
+    CountedResponse,
     CountMethod,
-    Filters,
+    FilterOperator,
     Mutation,
     RequestBody,
-    ResponseShape,
-    ReturnMethod,
+    ResultShape,
     TextSearchType,
 )
 from .version import __version__
@@ -95,6 +97,9 @@ __all__ = [
     "Comparison",
     "ComputedField",
     "CountMethod",
+    "CountRequestBuilder",
+    "CountableRequestBuilder",
+    "CountedRequestBuilder",
     "CountedResponse",
     "DerivedExpression",
     "Embed",
@@ -105,8 +110,8 @@ __all__ = [
     "Expression",
     "Filter",
     "FilterOperator",
-    "Filters",
     "FunctionCall",
+    "HeadRequestBuilder",
     "HttpTableExecutor",
     "JsonPath",
     "MaybeSingleRequestBuilder",
@@ -119,7 +124,6 @@ __all__ = [
     "PostgrestClient",
     "Projection",
     "QueryRequestBuilder",
-    "RPCCountRequestBuilder",
     "RPCFilterRequestBuilder",
     "RPCMaybeSingleRequestBuilder",
     "RPCResponse",
@@ -129,9 +133,8 @@ __all__ = [
     "RequestBody",
     "RequestBuilder",
     "RequestOptions",
-    "ResponseShape",
     "ResultShape",
-    "ReturnMethod",
+    "ReturningMutationRequestBuilder",
     "SelectRequestBuilder",
     "Selectable",
     "SingleAPIResponse",
@@ -158,5 +161,6 @@ __all__ = [
     "TypedMutationBuilder",
     "TypedTransformBuilder",
     "TypedUpdateBuilder",
+    "WriteRequestBuilder",
     "__version__",
 ]

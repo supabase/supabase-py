@@ -42,7 +42,6 @@ which are sent on the wire, do not change.
 | Package              | Before                                                   | After                                                    |
 | -------------------- | -------------------------------------------------------- | -------------------------------------------------------- |
 | `postgrest`          | `CountMethod.exact`, `.planned`, `.estimated`            | `CountMethod.EXACT`, `.PLANNED`, `.ESTIMATED`            |
-| `postgrest`          | `ReturnMethod.minimal`, `.representation`                | `ReturnMethod.MINIMAL`, `.REPRESENTATION`                |
 | `supabase_functions` | `FunctionRegion.Any`, `.UsEast1`, `.ApNortheast1`        | `FunctionRegion.ANY`, `.US_EAST_1`, `.AP_NORTHEAST_1`    |
 | `realtime`           | `ChannelEvents.join`, `.presence_state`, `.access_token` | `ChannelEvents.JOIN`, `.PRESENCE_STATE`, `.ACCESS_TOKEN` |
 | `realtime`           | `RealtimePostgresChangesListenEvent.All`, `.Insert`      | `RealtimePostgresChangesListenEvent.ALL`, `.INSERT`      |
@@ -209,11 +208,14 @@ extra names that pointed at the same classes.
 | `AsyncSupabaseException`, `SyncSupabaseException` | `SupabaseException`                                   |
 | `supabase.SupabaseStorageClient`                  | `storage3.SyncStorageClient`                          |
 | `supabase.client.AsyncSupabaseStorageClient`      | `storage3.AsyncStorageClient`                         |
-| `client.rpc("fn", {"a": 1}, CountMethod.exact)`   | `client.rpc("fn", {"a": 1}, count=CountMethod.EXACT)` |
-| `client.rpc("fn", {"a": 1}, None, True)`          | `client.rpc("fn", {"a": 1}, head=True)`               |
+| `client.rpc("fn", {"a": 1}, CountMethod.exact)`   | `client.rpc("fn", {"a": 1}).count(CountMethod.EXACT)` |
+| `client.rpc("fn", {"a": 1}, None, True)`          | `client.rpc("fn", {"a": 1}).head()`                   |
+| `client.rpc("fn", {"a": 1}, get=True)`            | `client.rpc("fn", {"a": 1}, read_only=True)`          |
 
-`rpc` takes `head`, `count` and `get` as keyword arguments, like
-`PostgrestClient.rpc`. `params` stays the second positional argument.
+`rpc` takes the name of the function, its `arguments` and the keyword argument
+`read_only`, like `PostgrestClient.rpc`. `params` and `get` still work until v4,
+with a `DeprecationWarning`. See
+[PostgREST counts and `HEAD` requests are methods](#postgrest-counts-and-head-requests-are-methods).
 
 `SupabaseException` is one class, so `except SupabaseException` also catches
 errors raised by `AsyncClient`.
@@ -393,20 +395,97 @@ client.table("countries").delete().all().execute()
 
 Every filter on the table counts, including `match()`, `in_()`, `or_()` and a
 negated filter after `not_`. A filter on an embedded resource, such as
-`eq("cities.name", "Paris")` or `or_(..., reference_table="cities")`, does not
+`eq("cities.name", "Paris")` or `or_(..., referenced_table="cities")`, does not
 count, since PostgREST applies it to the embedded rows and not to the rows the
 write affects. `order()`, `limit()`, `range()` and `max_affected()` shape the
 request without naming its rows, so they do not count either. `all()` adds
 nothing to the request, and a filter applied before or after it still applies.
 The check runs when the request is sent, so it also covers `select()`,
 `single()`, `maybe_single()`, `csv()` and `explain()` chained after an
-unfiltered `update()` or `delete()`. `all()` is a method of the builder
-`update()` and `delete()` return, so it comes before those.
+unfiltered `update()` or `delete()`.
 
-`update()` and `delete()` return a `MutationRequestBuilder`, a
-`SelectRequestBuilder` with the added `all()`. Code that spells the type needs
-the new name. `PostgrestRequest` carries the state as its `filter_required_by`
-field, a `Mutation` member or `None`.
+`update()` and `delete()` return a `MutationRequestBuilder`, and its `select()`
+returns a `ReturningMutationRequestBuilder`. Both have `all()`. Code that spells
+the type needs the new names. `PostgrestRequest` carries the state as its
+`filter_required_by` field, a `Mutation` member or `None`.
+
+## PostgREST writes return no rows until `select()`
+
+`insert()`, `upsert()`, `update()` and `delete()` send `Prefer: return=minimal`,
+the default of PostgREST, and their `execute()` returns `None`, as the writes of
+the typed API do. Chain `select()` to get the affected rows back, the way
+`returning()` does in the typed API. `single()`, `maybe_single()`, `csv()` and
+`explain()` of a write come after `select()`. The `returning` parameter and
+`ReturnMethod` are removed.
+
+```python
+countries = client.table("countries")
+countries.insert({"name": "Atlantis"}).execute()
+inserted = countries.insert({"name": "Lemuria"}).select("id").execute()
+row_ids = [row["id"] for row in inserted.data]
+```
+
+| Before                                                  | After                                                     |
+| ------------------------------------------------------- | --------------------------------------------------------- |
+| `insert(row).execute().data`                            | `insert(row).select().execute().data`                     |
+| `insert(row, returning=ReturnMethod.minimal).execute()` | `insert(row).execute()`                                   |
+| `update(changes).eq("id", 1).single().execute()`        | `update(changes).eq("id", 1).select().single().execute()` |
+| `delete().eq("id", 1).execute().data`                   | `delete().eq("id", 1).select().execute().data`            |
+
+## PostgREST counts and `HEAD` requests are methods
+
+`count()` and `head()` replace the `count` and `head` parameters of `select()`,
+`insert()`, `upsert()`, `update()`, `delete()` and `rpc()`, as in the typed API.
+`count()` comes last, after `select()`, `single()` or `csv()`, and resolves to a
+`CountedResponse`, whose `data` is what the query resolves to without the count
+and whose `count` is an `int`. `head()` resolves to `None`, and `count().head()`
+to the count alone. A response without a count, such as the unknown total of a
+`planned` count, raises `APIError`. `APIResponse`, `SingleAPIResponse`,
+`TextAPIResponse` and `RPCResponse` no longer have a `count`.
+`RPCCountRequestBuilder` is replaced by `CountRequestBuilder`.
+
+```python
+from postgrest import CountMethod
+
+books = client.table("books").select("id", "title").eq("author", "Le Guin")
+page = books.range(0, 9).count(CountMethod.EXACT).execute()
+total: int = page.count
+total_without_rows: int = books.count(CountMethod.EXACT).head().execute()
+```
+
+| Before                                                        | After                                                     |
+| ------------------------------------------------------------- | --------------------------------------------------------- |
+| `select("*", count=CountMethod.exact).execute()`              | `select("*").count(CountMethod.EXACT).execute()`          |
+| `select("*", count=CountMethod.exact, head=True).execute()`   | `select("*").count(CountMethod.EXACT).head().execute()`   |
+| `select("*", head=True).execute()`                            | `select("*").head().execute()`                            |
+| `insert(row, count=CountMethod.exact).execute()`              | `insert(row).count(CountMethod.EXACT).execute()`          |
+| `rpc("fn", {}, count=CountMethod.exact, head=True).execute()` | `rpc("fn", {}).count(CountMethod.EXACT).head().execute()` |
+
+## PostgREST string builder uses the names of the typed API
+
+The string builder of `from_()` and `rpc()` names each concept as the typed API
+does, with one enum per concept. The old parameter and method names of the table
+below still work until v4, with a `DeprecationWarning` and a deprecation report
+from the type checkers. The renamed enums are not kept.
+
+| Before                                         | After                                                                              |
+| ---------------------------------------------- | ---------------------------------------------------------------------------------- |
+| `rpc("fn", params={"a": 1}, get=True)`         | `rpc("fn", arguments={"a": 1}, read_only=True)`                                    |
+| `order("name", nullsfirst=True)`               | `order("name", nulls_first=True)`                                                  |
+| `order("name", foreign_table="cities")`        | `order("name", referenced_table="cities")`                                         |
+| `limit(10, foreign_table="cities")`            | `limit(10, referenced_table="cities")`                                             |
+| `limit(size=10)`, `offset(size=10)`            | `limit(count=10)`, `offset(count=10)`                                              |
+| `range(0, 9, "cities")`                        | `range(0, 9, referenced_table="cities")`                                           |
+| `or_("id.eq.1,id.eq.2", reference_table="c")`  | `or_("id.eq.1,id.eq.2", referenced_table="c")`                                     |
+| `cs()`, `cd()`, `ov()`                         | `contains()`, `contained_by()`, `overlaps()`                                       |
+| `sl()`, `sr()`, `nxl()`, `nxr()`, `adj()`      | `range_lt()`, `range_gt()`, `range_gte()`, `range_lte()`, `range_adjacent()`       |
+| `fts()`, `plfts()`, `phfts()`, `wfts()`        | `text_search()`, with `type=` for the last three                                   |
+| `Filters.CS`, `Filters.SL`, `Filters.LIKE_ALL` | `FilterOperator.CONTAINS`, `FilterOperator.RANGE_LT`, `FilterOperator.LIKE_ALL_OF` |
+| `ResponseShape`, `ResponseShape.PLAN`          | `ResultShape`, `ResultShape.EXPLAIN`                                               |
+
+`range()` and `or_()` take `referenced_table` as a keyword argument, as
+`order()` and `limit()` do. `text_search()` is available on every builder with
+filters, including those of `update()`, `delete()` and `rpc()`.
 
 ## PostgREST `text_search()` takes keyword arguments
 
@@ -425,7 +504,7 @@ used to fall back to a plain `fts` search.
 ## PostgREST response shape and HTTP method types
 
 `single()`, `csv()` and `explain()` set the `shape` field of `PostgrestRequest`,
-a `ResponseShape` member, instead of the `Accept` header. The header is rendered
+a `ResultShape` member, instead of the `Accept` header. The header is rendered
 from it when the request is sent, so `request.headers` of a builder no longer
 contains `Accept`. `strip_nulls()` followed by `csv()` or `explain()` raises
 `ValueError` when the second method is called instead of when the request is
@@ -435,28 +514,27 @@ sent.
 Nothing used them. Use `supabase_utils.http.request.HTTPRequestMethod`, the
 `Literal` every package types its requests with.
 
-`filter()` takes the operator as `Filters | str`, which shows that the `Filters`
-members are the expected values. A string still works for operators `Filters`
-does not list, such as `match`, so a misspelled string is not caught before
-PostgREST rejects it.
+`filter()` takes the operator as `FilterOperator | str`, which shows that the
+`FilterOperator` members are the expected values. A string still works for
+operators `FilterOperator` does not list, such as `plfts`, so a misspelled
+string is not caught before PostgREST rejects it.
 
 ## PostgREST `csv()` returns a `TextAPIResponse`
 
 `execute()` after `csv()` returned the CSV body in `APIResponse.data`, a field
 typed as a list of rows, so iterating it went over characters. It now returns a
-`TextAPIResponse`, whose `data` is the body as a `str` and whose `count` is the
-row count when the query asked for one. `rpc(...).csv()` returns the same
-builder as `csv()` on a table, so filters and modifiers such as `eq()` and
-`limit()` go before `csv()`.
+`TextAPIResponse`, whose `data` is the body as a `str`. `rpc(...).csv()` returns
+the same builder as `csv()` on a table, so filters and modifiers such as `eq()`
+and `limit()` go before `csv()`.
 
 ```python
 from postgrest import CountMethod
 
 response = (
-    client.table("cities").select("*", count=CountMethod.EXACT).csv().execute()
+    client.table("cities").select("*").csv().count(CountMethod.EXACT).execute()
 )
 csv_text: str = response.data
-row_count: int | None = response.count
+row_count: int = response.count
 ```
 
 ## PostgREST `datetime` filter values carry their UTC offset
@@ -469,10 +547,10 @@ an aware `datetime` to filter on a time in another zone. `date` and `time`
 values are sent as before. This applies to every filter, including the members
 of `in_()` and of an array.
 
-The members of an array sent by `cs()`, `cd()`, `contains()`, `contained_by()`,
-`overlaps()` or as an RPC query argument are rendered as any other filter value:
-a boolean as `true` or `false` instead of `True` or `False`, and a `dict` or
-`list` as compact JSON instead of its Python representation.
+The members of an array sent by `contains()`, `contained_by()`, `overlaps()` or
+as an RPC query argument are rendered as any other filter value: a boolean as
+`true` or `false` instead of `True` or `False`, and a `dict` or `list` as
+compact JSON instead of its Python representation.
 
 ## PostgREST `rpc().execute()` returns an `RPCResponse`
 

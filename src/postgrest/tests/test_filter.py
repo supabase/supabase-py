@@ -19,7 +19,6 @@ from postgrest import (
     ComputedField,
     Filter,
     FilterOperator,
-    Filters,
     NullableColumn,
     TextSearchType,
 )
@@ -252,18 +251,16 @@ class TestComparisonOperators:
         assert rendered(~Todos.name.raw("someop.v")) == ["name=not.someop.v"]
         assert rendered(Column("col,name").raw("eq.1")) == ['"col,name"=eq.1']
 
-    def test_the_operator_enum_carries_the_tokens_of_the_string_builder(
-        self,
-    ) -> None:
-        assert FilterOperator.EQ == Filters.EQ
-        assert FilterOperator.NEQ == Filters.NEQ
-        assert FilterOperator.GT == Filters.GT
-        assert FilterOperator.GTE == Filters.GTE
-        assert FilterOperator.LT == Filters.LT
-        assert FilterOperator.LTE == Filters.LTE
-        assert FilterOperator.IS == Filters.IS
-        assert FilterOperator.IN == Filters.IN
-        assert FilterOperator.TEXT_SEARCH == Filters.FTS
+    def test_the_operator_enum_carries_the_tokens_of_postgrest(self) -> None:
+        assert FilterOperator.EQ == "eq"
+        assert FilterOperator.NEQ == "neq"
+        assert FilterOperator.GT == "gt"
+        assert FilterOperator.GTE == "gte"
+        assert FilterOperator.LT == "lt"
+        assert FilterOperator.LTE == "lte"
+        assert FilterOperator.IS == "is"
+        assert FilterOperator.IN == "in"
+        assert FilterOperator.TEXT_SEARCH == "fts"
         assert FilterOperator.IS_DISTINCT == "isdistinct"
 
 

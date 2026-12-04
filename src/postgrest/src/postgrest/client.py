@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from base64 import b64encode
-from typing import TYPE_CHECKING, Any, Literal, Never, Protocol, Self, overload
+from typing import TYPE_CHECKING, Any, Never, Protocol, Self, overload
 
 from supabase_utils.http.headers import Headers
 from supabase_utils.http.io import (
@@ -11,11 +11,11 @@ from supabase_utils.http.io import (
     SyncHttpIO,
 )
 from supabase_utils.http.retry import DatabaseRetry
+from typing_extensions import deprecated
 from yarl import URL
 
 from .request_builder import (
     RequestBuilder,
-    RPCCountRequestBuilder,
     RPCFilterRequestBuilder,
     pre_rpc,
 )
@@ -27,7 +27,7 @@ from .typed_builder import (
     _function_call_builder,
     _select_builder,
 )
-from .utils import is_http_url
+from .utils import _renamed, is_http_url
 from .version import __version__
 
 if TYPE_CHECKING:
@@ -46,7 +46,6 @@ if TYPE_CHECKING:
         _ProjectionOf,
         _Reads,
     )
-    from .types import CountMethod
 
 
 class _HasTableExecutor[Executor](Protocol):
@@ -454,47 +453,34 @@ class PostgrestClient[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
     @overload
     def rpc(
         self,
-        func: str,
-        params: Mapping[str, JSON],
+        name: str,
+        /,
+        arguments: Mapping[str, JSON] | None = None,
         *,
-        head: Literal[False] = False,
-        count: CountMethod | None = None,
-        get: bool = False,
+        read_only: bool = False,
     ) -> RPCFilterRequestBuilder[HttpIO]: ...
-
     @overload
+    @deprecated("params and get are renamed to arguments and read_only")
     def rpc(
-        self,
-        func: str,
-        params: Mapping[str, JSON],
-        *,
-        head: Literal[True],
-        count: CountMethod | None = None,
-        get: bool = False,
-    ) -> RPCCountRequestBuilder[HttpIO]: ...
-
+        self, name: str, /, *, params: Mapping[str, JSON], get: bool = False
+    ) -> RPCFilterRequestBuilder[HttpIO]: ...
     @overload
+    @deprecated("get is renamed to read_only")
     def rpc(
-        self,
-        func: str,
-        params: Mapping[str, JSON],
-        *,
-        head: bool,
-        count: CountMethod | None = None,
-        get: bool = False,
-    ) -> RPCFilterRequestBuilder[HttpIO] | RPCCountRequestBuilder[HttpIO]: ...
+        self, name: str, /, arguments: Mapping[str, JSON] | None = None, *, get: bool
+    ) -> RPCFilterRequestBuilder[HttpIO]: ...
 
     def rpc(
         self: PostgrestClient[Any],
-        func: str | FunctionCall[Any, Any],
-        params: Mapping[str, JSON] | None = None,
+        name: str | FunctionCall[Any, Any],
+        /,
+        arguments: Mapping[str, JSON] | None = None,
         *,
-        head: bool = False,
-        count: CountMethod | None = None,
-        get: bool = False,
+        read_only: bool | None = None,
+        params: Mapping[str, JSON] | None = None,
+        get: bool | None = None,
     ) -> (
         RPCFilterRequestBuilder[Any]
-        | RPCCountRequestBuilder[Any]
         | TypedFilterBuilder[Any, Any, Any]
         | TypedBuilder[Any, Any]
     ):
@@ -512,24 +498,26 @@ class PostgrestClient[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
             )
 
         Args:
-            func: The name of the remote procedure to run.
-            params: The parameters to be passed to the remote procedure.
-            head: When set to `true`, `data` will not be returned. Useful if you only need the count.
-            count: The method to use to get the count of rows returned.
-            get: When set to `true`, the function will be called with read-only access mode,
-                with `params` as query parameters. When PostgREST would read a parameter as
-                something else, one named like an option such as `limit`, a `None`, or a value
-                that starts like a filter such as `eq.x`, it is called with a `POST` instead.
+            name: The name of the function to call, or a `FunctionCall`,
+                which carries its arguments and takes none of the other
+                parameters.
+            arguments: The named arguments of the call.
+            read_only: Call the function with a read-only `GET` request,
+                with `arguments` as query parameters. When PostgREST would
+                read an argument as something else, one named like an option
+                such as `limit`, a `None`, or a value that starts like a
+                filter such as `eq.x`, it is called with a `POST` instead.
+            params: Deprecated, use `arguments`.
+            get: Deprecated, use `read_only`.
 
         Returns:
-            `RPCFilterRequestBuilder`, or `RPCCountRequestBuilder`
-            with `head`, for a function name; `TypedFilterBuilder` for a
-            call built with `FunctionCall.rows` and `TypedBuilder` for one
-            built with `FunctionCall.value`.
+            `RPCFilterRequestBuilder` for a function name;
+            `TypedFilterBuilder` for a call built with `FunctionCall.rows`
+            and `TypedBuilder` for one built with `FunctionCall.value`.
 
         Raises:
-            TypeError: If `func` is a `FunctionCall` and `params`, `head`, `count` or
-                `get` is given, since the call carries its arguments.
+            TypeError: If `name` is a `FunctionCall` and `arguments` or
+                `read_only` is given, since the call carries its arguments.
 
         Examples:
             Call a function with arguments:
@@ -538,28 +526,20 @@ class PostgrestClient[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
             await client.rpc("foobar", {"arg": "value"}).execute()
             ```
         """
-        if not isinstance(func, str):
-            if params is not None or head or count is not None or get:
+        arguments = _renamed("params", params, "arguments", arguments)
+        read_only = _renamed("get", get, "read_only", read_only)
+        if not isinstance(name, str):
+            if arguments is not None or read_only:
                 raise TypeError(
-                    "rpc() of a FunctionCall takes no params, head, count or get; "
-                    "the call carries its arguments"
+                    "rpc() of a FunctionCall takes no arguments or read_only; "
+                    "the call carries them"
                 )
-            return _function_call_builder(func, self._table_executor())
-        if params is None:
-            raise TypeError("rpc() of a function name needs its params")
-        request = pre_rpc(func, params, head=head, count=count, get=get)
-        if not head:
-            return RPCFilterRequestBuilder(
-                executor=self.executor,
-                base_url=self.base_url,
-                default_headers=self.default_headers,
-                request=request,
-            )
-        return RPCCountRequestBuilder(
+            return _function_call_builder(name, self._table_executor())
+        return RPCFilterRequestBuilder(
             executor=self.executor,
             base_url=self.base_url,
             default_headers=self.default_headers,
-            request=request,
+            request=pre_rpc(name, arguments or {}, get=bool(read_only)),
         )
 
 

@@ -620,10 +620,20 @@ features:
       - RequestBuilder.select
     supporting_symbols:
       - SelectRequestBuilder
+      - SelectRequestBuilder.head
       - QueryRequestBuilder
       - QueryRequestBuilder.execute
       - APIResponse
       - APIResponse.from_http_request_response
+      - CountableRequestBuilder
+      - CountableRequestBuilder.count
+      - CountedRequestBuilder
+      - CountedRequestBuilder.execute
+      - CountedRequestBuilder.head
+      - CountRequestBuilder
+      - CountRequestBuilder.execute
+      - HeadRequestBuilder
+      - HeadRequestBuilder.execute
   database.query.schema_selection:
     status: implemented
     symbols:
@@ -645,40 +655,55 @@ features:
       - RPCFilterRequestBuilder.execute
       - RPCResponse
       - RPCResponse.from_http_request_response
-      - RPCCountRequestBuilder
-      - RPCCountRequestBuilder.execute
+      - RPCFilterRequestBuilder.head
   database.query.openapi_spec: not_implemented
 
   database.mutate.insert:
     status: implemented
+    note: "Returns no rows until select() asks for them, as PostgREST does by default."
     symbols:
       - RequestBuilder.insert
+    supporting_symbols:
+      - WriteRequestBuilder
+      - WriteRequestBuilder.execute
   database.mutate.update:
     status: implemented
     note: "update() refuses to send until a filter or all() names the rows it affects."
     symbols:
       - RequestBuilder.update
       - MutationRequestBuilder.all
+      - ReturningMutationRequestBuilder.all
     supporting_symbols:
       - MutationRequestBuilder
+      - MutationRequestBuilder.execute
+      - ReturningMutationRequestBuilder
       - Mutation
   database.mutate.upsert:
     status: implemented
+    note: "Returns no rows until select() asks for them, as PostgREST does by default."
     symbols:
       - RequestBuilder.upsert
+    supporting_symbols:
+      - WriteRequestBuilder
+      - WriteRequestBuilder.execute
   database.mutate.delete:
     status: implemented
     note: "delete() refuses to send until a filter or all() names the rows it affects."
     symbols:
       - RequestBuilder.delete
       - MutationRequestBuilder.all
+      - ReturningMutationRequestBuilder.all
     supporting_symbols:
       - MutationRequestBuilder
+      - MutationRequestBuilder.execute
+      - ReturningMutationRequestBuilder
       - Mutation
   database.mutate.select_after_mutation:
     status: implemented
     note: "Chainable .select(*columns) after insert/update/upsert/delete sets return=representation and adds a column selection query param."
     symbols:
+      - WriteRequestBuilder.select
+      - MutationRequestBuilder.select
       - QueryRequestBuilder.select
   database.mutate.bulk_rows_with_differing_fields:
     status: implemented
@@ -688,14 +713,12 @@ features:
       - RequestBuilder.upsert
   database.mutate.count:
     status: implemented
-    note: "insert, upsert, update and delete accept a count argument (CountMethod)."
+    note: "count(CountMethod) on the builder of insert, upsert, update or delete, as on a select."
     symbols:
-      - RequestBuilder.insert
-      - RequestBuilder.upsert
-      - RequestBuilder.update
-      - RequestBuilder.delete
+      - CountableRequestBuilder.count
     supporting_symbols:
       - CountMethod
+      - CountedRequestBuilder
   database.mutate.missing_defaults:
     status: implemented
     note: "Bulk insert/upsert accept default_to_null=False, which sends Prefer: missing=default."
@@ -747,50 +770,38 @@ features:
     status: implemented
     symbols:
       - BaseFilterRequestBuilder.contains
-      - BaseFilterRequestBuilder.cs
   database.using_filters.contained_by:
     status: implemented
     symbols:
       - BaseFilterRequestBuilder.contained_by
-      - BaseFilterRequestBuilder.cd
   database.using_filters.range_gt:
     status: implemented
     symbols:
       - BaseFilterRequestBuilder.range_gt
-      - BaseFilterRequestBuilder.sr
   database.using_filters.range_gte:
     status: implemented
     symbols:
       - BaseFilterRequestBuilder.range_gte
-      - BaseFilterRequestBuilder.nxl
   database.using_filters.range_lt:
     status: implemented
     symbols:
       - BaseFilterRequestBuilder.range_lt
-      - BaseFilterRequestBuilder.sl
   database.using_filters.range_lte:
     status: implemented
     symbols:
       - BaseFilterRequestBuilder.range_lte
-      - BaseFilterRequestBuilder.nxr
   database.using_filters.range_adjacent:
     status: implemented
     symbols:
       - BaseFilterRequestBuilder.range_adjacent
-      - BaseFilterRequestBuilder.adj
   database.using_filters.overlaps:
     status: implemented
     symbols:
       - BaseFilterRequestBuilder.overlaps
-      - BaseFilterRequestBuilder.ov
   database.using_filters.text_search:
     status: implemented
     symbols:
-      - SelectRequestBuilder.text_search
-      - BaseFilterRequestBuilder.fts
-      - BaseFilterRequestBuilder.plfts
-      - BaseFilterRequestBuilder.phfts
-      - BaseFilterRequestBuilder.wfts
+      - BaseFilterRequestBuilder.text_search
     supporting_symbols:
       - TextSearchType
   database.using_filters.match:
@@ -810,7 +821,7 @@ features:
     symbols:
       - BaseFilterRequestBuilder.filter
     supporting_symbols:
-      - Filters
+      - FilterOperator
   database.using_filters.regex:
     status: implemented
     note: "No dedicated method; use filter(column, \"match\", pattern)."
@@ -871,7 +882,7 @@ features:
       - SingleRequestBuilder.execute
       - SingleAPIResponse
       - SingleAPIResponse.from_http_request_response
-      - ResponseShape
+      - ResultShape
   database.using_modifiers.maybe_single_row:
     status: implemented
     symbols:
@@ -887,7 +898,7 @@ features:
     symbols:
       - BaseSelectRequestBuilder.strip_nulls
     supporting_symbols:
-      - ResponseShape
+      - ResultShape
   database.using_modifiers.format_csv:
     status: implemented
     symbols:
@@ -898,7 +909,7 @@ features:
       - TextRequestBuilder.execute
       - TextAPIResponse
       - TextAPIResponse.from_http_request_response
-      - ResponseShape
+      - ResultShape
   database.using_modifiers.format_geojson:
     status: implemented
     note: "geojson() returns a SingleRequestBuilder whose response data is the FeatureCollection."
@@ -907,7 +918,7 @@ features:
       - RPCFilterRequestBuilder.geojson
     supporting_symbols:
       - SingleRequestBuilder
-      - ResponseShape
+      - ResultShape
   database.using_modifiers.explain:
     status: implemented
     symbols:
@@ -915,7 +926,7 @@ features:
     supporting_symbols:
       - ExplainRequestBuilder
       - ExplainRequestBuilder.execute
-      - ResponseShape
+      - ResultShape
   database.using_modifiers.max_affected_rows:
     status: implemented
     symbols:
@@ -2019,7 +2030,6 @@ supporting_symbols:
   - PostgrestRequest.finalize
   - BaseFilterRequestBuilder
   - BaseSelectRequestBuilder
-  - FilterRequestBuilder
   - pre_rpc
   - FileContent
   - FileContent.length
@@ -2044,7 +2054,6 @@ supporting_symbols:
   - APIError
   - APIError.json
   - APIErrorFromJSON
-  - ReturnMethod
   - StorageClient
   - AsyncStorageClient
   - SyncStorageClient

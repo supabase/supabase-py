@@ -4,7 +4,6 @@ from uuid import UUID, uuid4
 
 import pytest
 from pydantic import Field
-from supabase_utils.http.request import Response
 
 from postgrest import CountMethod, SyncPostgrestClient
 from postgrest.exceptions import APIError
@@ -13,9 +12,10 @@ from postgrest.exceptions import APIError
 def test_multivalued_param_httpx(postgrest_client: SyncPostgrestClient) -> None:
     res = (
         postgrest_client.from_("countries")
-        .select("country_name, iso", count=CountMethod.EXACT)
+        .select("country_name, iso")
         .lte("numcode", 8)
         .gte("numcode", 4)
+        .count(CountMethod.EXACT)
         .execute()
     )
 
@@ -29,9 +29,10 @@ def test_multivalued_param_httpx(postgrest_client: SyncPostgrestClient) -> None:
 def test_multivalued_param(postgrest_client: SyncPostgrestClient) -> None:
     res = (
         postgrest_client.from_("countries")
-        .select("country_name, iso", count=CountMethod.EXACT)
+        .select("country_name, iso")
         .lte("numcode", 8)
         .gte("numcode", 4)
+        .count(CountMethod.EXACT)
         .execute()
     )
 
@@ -99,8 +100,10 @@ def test_head_query_error(postgrest_client: SyncPostgrestClient) -> None:
     with pytest.raises(APIError) as exc_info:
         (
             postgrest_client.from_("countries")
-            .select("*", count=CountMethod.EXACT, head=True)
+            .select("*")
             .eq("ref.othercol", 123)
+            .count(CountMethod.EXACT)
+            .head()
             .execute()
         )
 
@@ -448,7 +451,7 @@ def test_or_on_reference_table(postgrest_client: SyncPostgrestClient) -> None:
     res = (
         postgrest_client.from_("countries")
         .select("country_name, cities!inner(name)")
-        .or_("country_id.eq.10,name.eq.Paris", reference_table="cities")
+        .or_("country_id.eq.10,name.eq.Paris", referenced_table="cities")
         .execute()
     )
 
@@ -469,7 +472,7 @@ def test_explain_json(postgrest_client: SyncPostgrestClient) -> None:
     res = (
         postgrest_client.from_("countries")
         .select("country_name, cities!inner(name)")
-        .or_("country_id.eq.10,name.eq.Paris", reference_table="cities")
+        .or_("country_id.eq.10,name.eq.Paris", referenced_table="cities")
         .explain(
             format="json",
             analyze=True,
@@ -501,7 +504,7 @@ def test_explain_text(postgrest_client: SyncPostgrestClient) -> None:
     res = (
         postgrest_client.from_("countries")
         .select("country_name, cities!inner(name)")
-        .or_("country_id.eq.10,name.eq.Paris", reference_table="cities")
+        .or_("country_id.eq.10,name.eq.Paris", referenced_table="cities")
         .explain(
             analyze=True,
             verbose=True,
@@ -610,7 +613,7 @@ def test_rpc_post_with_args(postgrest_client: SyncPostgrestClient) -> None:
 def test_rpc_get_with_args(postgrest_client: SyncPostgrestClient) -> None:
     res = (
         postgrest_client.rpc(
-            "search_countries_by_name", {"search_name": "Alger"}, get=True
+            "search_countries_by_name", {"search_name": "Alger"}, read_only=True
         )
         .select("nicename, iso")
         .execute()
@@ -623,10 +626,10 @@ def test_rpc_get_with_count(postgrest_client: SyncPostgrestClient) -> None:
         postgrest_client.rpc(
             "search_countries_by_name",
             {"search_name": "Al"},
-            get=True,
-            count=CountMethod.EXACT,
+            read_only=True,
         )
         .select("nicename")
+        .count(CountMethod.EXACT)
         .execute()
     )
     assert res.count == 2
@@ -634,12 +637,15 @@ def test_rpc_get_with_count(postgrest_client: SyncPostgrestClient) -> None:
 
 
 def test_rpc_head_count(postgrest_client: SyncPostgrestClient) -> None:
-    res = postgrest_client.rpc(
-        "search_countries_by_name",
-        {"search_name": "Al"},
-        head=True,
-        count=CountMethod.EXACT,
-    ).execute()
+    res = (
+        postgrest_client.rpc(
+            "search_countries_by_name",
+            {"search_name": "Al"},
+        )
+        .count(CountMethod.EXACT)
+        .head()
+        .execute()
+    )
 
     assert res == 2
 
@@ -660,11 +666,11 @@ def test_order(postgrest_client: SyncPostgrestClient) -> None:
     ]
 
 
-def test_order_on_foreign_table(postgrest_client: SyncPostgrestClient) -> None:
+def test_order_on_referenced_table(postgrest_client: SyncPostgrestClient) -> None:
     res = (
         postgrest_client.from_("orchestral_sections")
         .select("name, instruments(name)")
-        .order("name", desc=True, foreign_table="instruments")
+        .order("name", desc=True, referenced_table="instruments")
         .execute()
     )
 
@@ -676,7 +682,7 @@ def test_order_on_foreign_table(postgrest_client: SyncPostgrestClient) -> None:
 
 def test_get_retry_503(postgrest_client: SyncPostgrestClient) -> None:
     from supabase_utils.http.headers import Headers
-    from supabase_utils.http.request import Request
+    from supabase_utils.http.request import Request, Response
 
     retry_count = 0
     original_send = postgrest_client.executor.session.send
@@ -700,7 +706,7 @@ def test_get_retry_503(postgrest_client: SyncPostgrestClient) -> None:
         query = (
             postgrest_client.from_("orchestral_sections")
             .select("name, instruments(name)")
-            .order("name", desc=True, foreign_table="instruments")
+            .order("name", desc=True, referenced_table="instruments")
         )
         res = query.execute()
 
@@ -715,7 +721,7 @@ def test_get_retry_503_does_not_retry_when_disabled(
     postgrest_client: SyncPostgrestClient,
 ) -> None:
     from supabase_utils.http.headers import Headers
-    from supabase_utils.http.request import Request
+    from supabase_utils.http.request import Request, Response
 
     retry_count = 0
     original_send = postgrest_client.executor.session.send
@@ -743,7 +749,7 @@ def test_get_retry_503_does_not_retry_when_disabled(
         query = (
             postgrest_client.from_("orchestral_sections")
             .select("name, instruments(name)")
-            .order("name", desc=True, foreign_table="instruments")
+            .order("name", desc=True, referenced_table="instruments")
             .retry(False)
         )
         with pytest.raises(APIError):
@@ -752,9 +758,11 @@ def test_get_retry_503_does_not_retry_when_disabled(
         assert retry_count == 1
 
 
-def test_order_retry_400_doesnt_retry(postgrest_client: SyncPostgrestClient) -> None:
+def test_order_retry_400_doesnt_retry(
+    postgrest_client: SyncPostgrestClient,
+) -> None:
     from supabase_utils.http.headers import Headers
-    from supabase_utils.http.request import Request
+    from supabase_utils.http.request import Request, Response
 
     retry_count = 0
     original_send = postgrest_client.executor.session.send
@@ -783,7 +791,7 @@ def test_order_retry_400_doesnt_retry(postgrest_client: SyncPostgrestClient) -> 
         query = (
             postgrest_client.from_("orchestral_sections")
             .select("name, instruments(name)")
-            .order("name", desc=True, foreign_table="instruments")
+            .order("name", desc=True, referenced_table="instruments")
         )
         with pytest.raises(APIError):
             query.execute()
@@ -804,7 +812,9 @@ def test_rpc_returning_text(postgrest_client: SyncPostgrestClient) -> None:
     assert res.data == "AL"
 
 
-def test_rpc_returning_a_single_row(postgrest_client: SyncPostgrestClient) -> None:
+def test_rpc_returning_a_single_row(
+    postgrest_client: SyncPostgrestClient,
+) -> None:
     res = (
         postgrest_client.rpc("stored_country", {"search_name": "Albania"})
         .select("nicename, iso")
@@ -870,7 +880,7 @@ def test_writes_of_a_generated_row_round_trip(
     }
     files = postgrest_client.from_("files")
     try:
-        inserted = files.insert(row).execute()
+        inserted = files.insert(row).select().execute()
         assert inserted.data == [
             {
                 "id": str(file_id),
@@ -882,7 +892,7 @@ def test_writes_of_a_generated_row_round_trip(
         ]
 
         changes: FilesUpdate = {"content": b"xy"}
-        updated = files.update(changes).eq("id", str(file_id)).execute()
+        updated = files.update(changes).eq("id", str(file_id)).select().execute()
         assert updated.data == [{**inserted.data[0], "content": "\\x7879"}]
 
         upserted = (
@@ -936,16 +946,16 @@ def test_geojson(postgrest_client: SyncPostgrestClient) -> None:
 def test_dry_run_of_an_insert(postgrest_client: SyncPostgrestClient) -> None:
     books = postgrest_client.from_("books")
 
-    response = books.insert({"title": "Ghost"}).single().dry_run().execute()
+    response = books.insert({"title": "Ghost"}).select().single().dry_run().execute()
 
     assert response.data["title"] == "Ghost"
-    count = books.select("id", count=CountMethod.EXACT).eq("title", "Ghost").execute()
+    count = books.select("id").eq("title", "Ghost").count(CountMethod.EXACT).execute()
     assert count.count == 0
 
 
 def test_dry_run_of_an_update(postgrest_client: SyncPostgrestClient) -> None:
     books = postgrest_client.from_("books")
-    inserted = books.insert({"title": "Draft", "pages": 10}).single().execute()
+    inserted = books.insert({"title": "Draft", "pages": 10}).select().single().execute()
     book_id = inserted.data["id"]
     try:
         response = (
@@ -970,7 +980,7 @@ def test_maybe_single_write_of_more_than_one_row_rolls_back(
     before = books.select("id, pages").lte("id", 2).order("id").execute()
 
     with pytest.raises(APIError) as exc_info:
-        books.update({"pages": 1}).lte("id", 2).maybe_single().execute()
+        books.update({"pages": 1}).lte("id", 2).select().maybe_single().execute()
 
     assert exc_info.value.code == "PGRST116"
     assert exc_info.value.details == "The result contains 2 rows"
@@ -978,11 +988,14 @@ def test_maybe_single_write_of_more_than_one_row_rolls_back(
     assert after.data == before.data
 
 
-def test_maybe_single_write_of_no_row(postgrest_client: SyncPostgrestClient) -> None:
+def test_maybe_single_write_of_no_row(
+    postgrest_client: SyncPostgrestClient,
+) -> None:
     response = (
         postgrest_client.from_("books")
         .update({"pages": 1})
         .eq("id", 999999)
+        .select()
         .maybe_single()
         .execute()
     )

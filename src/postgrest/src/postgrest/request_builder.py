@@ -2,7 +2,8 @@ from __future__ import annotations
 
 import json
 import re
-from collections.abc import Iterable, Mapping
+from abc import ABC, abstractmethod
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, replace
 from typing import (
     Any,
@@ -33,6 +34,7 @@ from supabase_utils.http.request import (
 )
 from supabase_utils.http.retry import validate_retry_switch
 from supabase_utils.types import JSON
+from typing_extensions import deprecated
 from yarl import URL
 
 from ._parsing import InvalidResponseBodyError, parse_json, parse_object, parse_rows
@@ -44,18 +46,19 @@ from .exceptions import (
 )
 from .types import (
     _TEXT_SEARCH_OPERATORS,
+    CountedResponse,
     CountMethod,
-    Filters,
+    FilterOperator,
     FilterValue,
     Mutation,
     RequestBody,
-    ResponseShape,
-    ReturnMethod,
+    ResultShape,
     TextSearchType,
 )
 from .utils import (
     _in_members,
     _quote,
+    _renamed,
     _row_payload,
     _rows_payload,
     _rpc_arguments_fit_query,
@@ -119,15 +122,19 @@ def pre_select(
     return QueryArgs(method, params, headers, {})
 
 
+def _return_preference(returning: bool) -> str:
+    return f"return={'representation' if returning else 'minimal'}"
+
+
 def pre_insert(
     json: JSON,
     *,
     count: CountMethod | None,
-    returning: ReturnMethod,
+    returning: bool,
     upsert: bool,
     default_to_null: bool = True,
 ) -> QueryArgs:
-    prefer_headers = Headers.from_mapping({"Prefer": f"return={returning}"})
+    prefer_headers = Headers.from_mapping({"Prefer": _return_preference(returning)})
     if count:
         prefer_headers = prefer_headers.set("Prefer", f"count={count}")
     if upsert:
@@ -144,13 +151,13 @@ def pre_upsert(
     json: JSON,
     *,
     count: CountMethod | None,
-    returning: ReturnMethod,
+    returning: bool,
     ignore_duplicates: bool,
     on_conflict: str = "",
     default_to_null: bool = True,
 ) -> QueryArgs:
     query_params: dict[str, str] = {}
-    prefer_headers = Headers.from_mapping({"Prefer": f"return={returning}"})
+    prefer_headers = Headers.from_mapping({"Prefer": _return_preference(returning)})
     if count:
         prefer_headers = prefer_headers.set("Prefer", f"count={count}")
     resolution = "ignore" if ignore_duplicates else "merge"
@@ -168,9 +175,9 @@ def pre_update(
     json: JSON,
     *,
     count: CountMethod | None,
-    returning: ReturnMethod,
+    returning: bool,
 ) -> QueryArgs:
-    prefer_headers = Headers.from_mapping({"Prefer": f"return={returning}"})
+    prefer_headers = Headers.from_mapping({"Prefer": _return_preference(returning)})
     if count:
         prefer_headers = prefer_headers.set("Prefer", f"count={count}")
     return QueryArgs("PATCH", URLQuery.empty(), prefer_headers, json)
@@ -179,89 +186,107 @@ def pre_update(
 def pre_delete(
     *,
     count: CountMethod | None,
-    returning: ReturnMethod,
+    returning: bool,
 ) -> QueryArgs:
-    prefer_headers = Headers.from_mapping({"Prefer": f"return={returning}"})
+    prefer_headers = Headers.from_mapping({"Prefer": _return_preference(returning)})
     if count:
         prefer_headers = prefer_headers.set("Prefer", f"count={count}")
     return QueryArgs("DELETE", URLQuery.empty(), prefer_headers, {})
 
 
+def _content_range_count(content_range_header: str) -> int | None:
+    content_range = content_range_header.split("/")
+    if len(content_range) < 2 or content_range[1] == "*":
+        return None
+    return int(content_range[1])
+
+
+def _asked_for_count(prefer_header: str) -> bool:
+    pattern = f"count=({'|'.join([cm.value for cm in CountMethod])})"
+    return bool(re.search(pattern, prefer_header))
+
+
+def _response_count(response: Response) -> int | None:
+    """The total in the `Content-Range` header of `response`, when its
+    request asked for a count."""
+    prefer_header: str | None = response.request.headers.get("prefer")
+    if not prefer_header or not _asked_for_count(prefer_header):
+        return None
+    content_range_header: str | None = response.headers.get("content-range")
+    if content_range_header is None:
+        return None
+    return _content_range_count(content_range_header)
+
+
 @dataclass
 class APIResponse:
+    """The response of a query that returns rows."""
+
     data: list[dict[str, JSON]]
-    """The data returned by the query."""
-    count: int | None = None
-    """The number of rows returned."""
-
-    @staticmethod
-    def _get_count_from_content_range_header(
-        content_range_header: str,
-    ) -> int | None:
-        content_range = content_range_header.split("/")
-        if len(content_range) < 2 or content_range[1] == "*":
-            return None
-        return int(content_range[1])
-
-    @staticmethod
-    def _is_count_in_prefer_header(prefer_header: str) -> bool:
-        pattern = f"count=({'|'.join([cm.value for cm in CountMethod])})"
-        return bool(re.search(pattern, prefer_header))
-
-    @staticmethod
-    def _get_count_from_http_request_response(
-        response: Response,
-    ) -> int | None:
-        prefer_header: str | None = response.request.headers.get("prefer")
-        if not prefer_header:
-            return None
-        is_count_in_prefer_header = APIResponse._is_count_in_prefer_header(
-            prefer_header
-        )
-        content_range_header: str | None = response.headers.get("content-range")
-        if is_count_in_prefer_header and content_range_header:
-            return APIResponse._get_count_from_content_range_header(
-                content_range_header
-            )
-        return None
+    """The rows returned by the query."""
 
     @staticmethod
     def from_http_request_response(response: Response) -> APIResponse:
-        count = APIResponse._get_count_from_http_request_response(response)
-        if response.request.method == "HEAD" or not response.content:
-            return APIResponse(data=[], count=count)
-        return APIResponse(data=parse_rows(response.content), count=count)
+        """The rows in the body of `response`.
+
+        Args:
+            response: The response of PostgREST.
+
+        Returns:
+            The response, with no rows when the body is empty.
+        """
+        if not response.content:
+            return APIResponse(data=[])
+        return APIResponse(data=parse_rows(response.content))
 
 
 @dataclass
 class RPCResponse:
+    """The response of a function call."""
+
     data: JSON
     """The value the function returned: a list of rows for a set returning
     function, an object for a function returning a single row, a scalar for a
     function returning a base type, and `None` when the response has no
     body. `csv()` returns a `TextAPIResponse` instead."""
-    count: int | None = None
-    """The number of rows returned."""
 
     @staticmethod
     def from_http_request_response(response: Response) -> RPCResponse:
-        count = APIResponse._get_count_from_http_request_response(response)
-        if not response.content:
-            return RPCResponse(data=None, count=count)
-        return RPCResponse(data=parse_json(response.content), count=count)
+        """The value in the body of `response`.
+
+        Args:
+            response: The response of PostgREST.
+
+        Returns:
+            The response, with `None` as its data when the body is empty.
+        """
+        return RPCResponse(data=_rpc_data(response))
+
+
+def _rpc_data(response: Response) -> JSON:
+    return parse_json(response.content) if response.content else None
 
 
 @dataclass
 class SingleAPIResponse:
+    """The response of a query that returns one row."""
+
     data: dict[str, JSON]
-    count: int | None
+    """The row returned by the query."""
 
     @staticmethod
     def from_http_request_response(
         response: Response,
     ) -> SingleAPIResponse:
-        count = APIResponse._get_count_from_http_request_response(response)
-        return SingleAPIResponse(data=parse_object(response.content), count=count)
+        """The row in the body of `response`.
+
+        Args:
+            response: The response of PostgREST.
+
+        Returns:
+            The response.
+        """
+        return SingleAPIResponse(data=parse_object(response.content))
 
 
 @dataclass
@@ -271,13 +296,18 @@ class TextAPIResponse:
 
     data: str
     """The body of the response, decoded as UTF-8."""
-    count: int | None = None
-    """The number of rows, when the query asked for a count."""
 
     @staticmethod
     def from_http_request_response(response: Response) -> TextAPIResponse:
-        count = APIResponse._get_count_from_http_request_response(response)
-        return TextAPIResponse(data=response.content.decode("utf-8"), count=count)
+        """The body of `response` as text.
+
+        Args:
+            response: The response of PostgREST.
+
+        Returns:
+            The response.
+        """
+        return TextAPIResponse(data=response.content.decode("utf-8"))
 
 
 def _filters_embedded_resource(key: str) -> bool:
@@ -292,16 +322,27 @@ def _filters_embedded_resource(key: str) -> bool:
 
 
 _SHAPES_WITHOUT_STRIP_NULLS = {
-    ResponseShape.CSV: "csv()",
-    ResponseShape.GEOJSON: "geojson()",
-    ResponseShape.PLAN: "explain()",
+    ResultShape.CSV: "csv()",
+    ResultShape.GEOJSON: "geojson()",
+    ResultShape.EXPLAIN: "explain()",
 }
+
+
+_ACCEPT_SHAPES = frozenset(
+    {
+        ResultShape.SINGLE,
+        ResultShape.CSV,
+        ResultShape.GEOJSON,
+        ResultShape.EXPLAIN,
+    }
+)
+"""The shapes that have an `Accept` header of their own."""
 
 
 @dataclass(frozen=True)
 class PostgrestRequest(JSONRequest):
     strip_nulls: bool = False
-    shape: ResponseShape = ResponseShape.ROWS
+    shape: ResultShape = ResultShape.ROWS
     """The shape of the response, which `finalize()` renders as the `Accept`
     header. `single()`, `csv()` and `explain()` set it."""
     plan_format: Literal["text", "json"] = "text"
@@ -330,19 +371,25 @@ class PostgrestRequest(JSONRequest):
 
     def _accept(self) -> str | None:
         match self.shape:
-            case ResponseShape.ROWS:
+            case (
+                ResultShape.ROWS
+                | ResultShape.MAYBE_SINGLE
+                | ResultShape.NONE
+                | ResultShape.HEAD
+                | ResultShape.VALUE
+            ):
                 if self.strip_nulls:
                     return "application/vnd.pgrst.array+json;nulls=stripped"
                 return None
-            case ResponseShape.SINGLE:
+            case ResultShape.SINGLE:
                 if self.strip_nulls:
                     return "application/vnd.pgrst.object+json;nulls=stripped"
                 return "application/vnd.pgrst.object+json"
-            case ResponseShape.CSV:
+            case ResultShape.CSV:
                 return "text/csv"
-            case ResponseShape.GEOJSON:
+            case ResultShape.GEOJSON:
                 return "application/geo+json"
-            case ResponseShape.PLAN:
+            case ResultShape.EXPLAIN:
                 options = "|".join(self.plan_options)
                 return (
                     f"application/vnd.pgrst.plan+{self.plan_format}; options={options}"
@@ -366,7 +413,7 @@ class PostgrestRequest(JSONRequest):
         accept = self._accept()
         if accept is None:
             return request
-        if self.strip_nulls and self.shape is ResponseShape.ROWS:
+        if self.strip_nulls and self.shape not in _ACCEPT_SHAPES:
             requested = request.headers.get("Accept")
             if requested not in (None, "application/json"):
                 raise ValueError(
@@ -505,7 +552,7 @@ def _explain(
     }
     return replace(
         request,
-        shape=ResponseShape.PLAN,
+        shape=ResultShape.EXPLAIN,
         plan_format=format,
         plan_options=tuple(option for option, enabled in flags.items() if enabled),
     )
@@ -544,7 +591,7 @@ def _maybe_single(request: PostgrestRequest) -> PostgrestRequest:
     header, so that PostgREST answers no row with a success.
     """
     if _writes_to_relation(request):
-        return replace(request, shape=ResponseShape.SINGLE)
+        return replace(request, shape=ResultShape.SINGLE)
     return request
 
 
@@ -602,6 +649,10 @@ def _content_range_rows(response: Response) -> int | None:
     return int(last) - int(first) + 1
 
 
+def _range_operand(range: tuple[FilterValue, FilterValue]) -> str:
+    return f"({range[0]},{range[1]})"
+
+
 @dataclass(frozen=True, kw_only=True)
 class BaseFilterRequestBuilder:
     request: PostgrestRequest
@@ -612,14 +663,16 @@ class BaseFilterRequestBuilder:
         """A copy of this query that negates the filter applied next."""
         return replace(self, negate_next=True)
 
-    def filter(self: Self, column: str, operator: Filters | str, criteria: Any) -> Self:
+    def filter(
+        self: Self, column: str, operator: FilterOperator | str, criteria: Any
+    ) -> Self:
         """Apply filters on a query.
 
         Args:
             column: The name of the column to apply a filter on, or a JSON
                 path such as `data->>key`, where an integer is an array index
                 and a key in double quotes, such as `data->>"0"`, is a text key
-            operator: The operator to use while filtering. A `Filters` member,
+            operator: The operator to use while filtering. A `FilterOperator` member,
                 or a string for an operator it does not list, such as `match`
             criteria: The value to filter by
 
@@ -627,7 +680,7 @@ class BaseFilterRequestBuilder:
             A copy of this query with the filter added.
         """
         if self.negate_next:
-            operator = f"{Filters.NOT}.{operator}"
+            operator = f"not.{operator}"
         key = _sanitize_column(column)
         val = f"{operator}.{_serialize_filter_value(criteria)}"
         request = replace(
@@ -649,7 +702,7 @@ class BaseFilterRequestBuilder:
         Returns:
             A copy of this query with the filter added.
         """
-        return self.filter(column, Filters.EQ, value)
+        return self.filter(column, FilterOperator.EQ, value)
 
     def neq(self: Self, column: str, value: Any) -> Self:
         """A 'not equal to' filter
@@ -661,7 +714,7 @@ class BaseFilterRequestBuilder:
         Returns:
             A copy of this query with the filter added.
         """
-        return self.filter(column, Filters.NEQ, value)
+        return self.filter(column, FilterOperator.NEQ, value)
 
     def gt(self: Self, column: str, value: Any) -> Self:
         """A 'greater than' filter
@@ -673,7 +726,7 @@ class BaseFilterRequestBuilder:
         Returns:
             A copy of this query with the filter added.
         """
-        return self.filter(column, Filters.GT, value)
+        return self.filter(column, FilterOperator.GT, value)
 
     def gte(self: Self, column: str, value: Any) -> Self:
         """A 'greater than or equal to' filter
@@ -685,7 +738,7 @@ class BaseFilterRequestBuilder:
         Returns:
             A copy of this query with the filter added.
         """
-        return self.filter(column, Filters.GTE, value)
+        return self.filter(column, FilterOperator.GTE, value)
 
     def lt(self: Self, column: str, value: Any) -> Self:
         """A 'less than' filter
@@ -697,7 +750,7 @@ class BaseFilterRequestBuilder:
         Returns:
             A copy of this query with the filter added.
         """
-        return self.filter(column, Filters.LT, value)
+        return self.filter(column, FilterOperator.LT, value)
 
     def lte(self: Self, column: str, value: Any) -> Self:
         """A 'less than or equal to' filter
@@ -709,7 +762,7 @@ class BaseFilterRequestBuilder:
         Returns:
             A copy of this query with the filter added.
         """
-        return self.filter(column, Filters.LTE, value)
+        return self.filter(column, FilterOperator.LTE, value)
 
     def is_distinct(self: Self, column: str, value: Any) -> Self:
         """An 'IS DISTINCT FROM' filter. Unlike `neq()`, it treats `NULL`
@@ -726,8 +779,8 @@ class BaseFilterRequestBuilder:
         """
         if value is None:
             negated = replace(self, negate_next=not self.negate_next)
-            return negated.filter(column, Filters.IS, None)
-        return self.filter(column, Filters.IS_DISTINCT, value)
+            return negated.filter(column, FilterOperator.IS, None)
+        return self.filter(column, FilterOperator.IS_DISTINCT, value)
 
     def is_(self: Self, column: str, value: Any) -> Self:
         """An 'is' filter
@@ -739,7 +792,7 @@ class BaseFilterRequestBuilder:
         Returns:
             A copy of this query with the filter added.
         """
-        return self.filter(column, Filters.IS, value)
+        return self.filter(column, FilterOperator.IS, value)
 
     def like(self: Self, column: str, pattern: str) -> Self:
         """A 'LIKE' filter, to use for pattern matching.
@@ -751,7 +804,7 @@ class BaseFilterRequestBuilder:
         Returns:
             A copy of this query with the filter added.
         """
-        return self.filter(column, Filters.LIKE, pattern)
+        return self.filter(column, FilterOperator.LIKE, pattern)
 
     def like_all_of(self: Self, column: str, pattern: str) -> Self:
         """A 'LIKE' filter, to use for pattern matching.
@@ -764,7 +817,7 @@ class BaseFilterRequestBuilder:
             A copy of this query with the filter added.
         """
 
-        return self.filter(column, Filters.LIKE_ALL, f"{{{pattern}}}")
+        return self.filter(column, FilterOperator.LIKE_ALL_OF, f"{{{pattern}}}")
 
     def like_any_of(self: Self, column: str, pattern: str) -> Self:
         """A 'LIKE' filter, to use for pattern matching.
@@ -777,7 +830,7 @@ class BaseFilterRequestBuilder:
             A copy of this query with the filter added.
         """
 
-        return self.filter(column, Filters.LIKE_ANY, f"{{{pattern}}}")
+        return self.filter(column, FilterOperator.LIKE_ANY_OF, f"{{{pattern}}}")
 
     def ilike_all_of(self: Self, column: str, pattern: str) -> Self:
         """A 'ILIKE' filter, to use for pattern matching (case insensitive).
@@ -790,7 +843,7 @@ class BaseFilterRequestBuilder:
             A copy of this query with the filter added.
         """
 
-        return self.filter(column, Filters.ILIKE_ALL, f"{{{pattern}}}")
+        return self.filter(column, FilterOperator.ILIKE_ALL_OF, f"{{{pattern}}}")
 
     def ilike_any_of(self: Self, column: str, pattern: str) -> Self:
         """A 'ILIKE' filter, to use for pattern matching (case insensitive).
@@ -803,7 +856,7 @@ class BaseFilterRequestBuilder:
             A copy of this query with the filter added.
         """
 
-        return self.filter(column, Filters.ILIKE_ANY, f"{{{pattern}}}")
+        return self.filter(column, FilterOperator.ILIKE_ANY_OF, f"{{{pattern}}}")
 
     def ilike(self: Self, column: str, pattern: str) -> Self:
         """An 'ILIKE' filter, to use for pattern matching (case insensitive).
@@ -815,53 +868,80 @@ class BaseFilterRequestBuilder:
         Returns:
             A copy of this query with the filter added.
         """
-        return self.filter(column, Filters.ILIKE, pattern)
+        return self.filter(column, FilterOperator.ILIKE, pattern)
 
-    def or_(self: Self, filters: str, reference_table: str | None = None) -> Self:
+    @overload
+    def or_(
+        self: Self, filters: str, *, referenced_table: str | None = None
+    ) -> Self: ...
+    @overload
+    @deprecated("reference_table is renamed to referenced_table, a keyword argument")
+    def or_(self: Self, filters: str, reference_table: str) -> Self: ...
+    def or_(
+        self: Self,
+        filters: str,
+        reference_table: str | None = None,
+        *,
+        referenced_table: str | None = None,
+    ) -> Self:
         """An 'or' filter
 
         Args:
             filters: The filters to use, following PostgREST syntax
-            reference_table: Set this to filter on referenced tables instead of the parent table
+            reference_table: Deprecated, use `referenced_table`
+            referenced_table: The embedded table to filter, instead of the
+                table of the query
 
         Returns:
             A copy of this query with the filter added.
         """
+        referenced_table = _renamed(
+            "reference_table", reference_table, "referenced_table", referenced_table
+        )
         op = "not.or" if self.negate_next else "or"
-        key = f"{sanitize_param(reference_table)}.{op}" if reference_table else op
+        key = f"{sanitize_param(referenced_table)}.{op}" if referenced_table else op
         request = replace(
             self.request,
             query=self.request.query.set(key, f"({filters})"),
             filter_required_by=self.request.filter_required_by
-            if reference_table is not None
+            if referenced_table is not None
             else None,
         )
         return replace(self, negate_next=False, request=request)
 
-    def fts(self: Self, column: str, query: Any) -> Self:
-        return self.filter(column, Filters.FTS, query)
+    def text_search(
+        self: Self,
+        column: str,
+        query: str,
+        *,
+        type: TextSearchType | None = None,
+        config: str | None = None,
+    ) -> Self:
+        """A full text search filter.
 
-    def plfts(self: Self, column: str, query: Any) -> Self:
-        return self.filter(column, Filters.PLFTS, query)
+        Args:
+            column: The name of the column to search
+            query: The text search query
+            type: How PostgreSQL parses `query`. Without it, `query` is
+                parsed by `to_tsquery`
+            config: The text search configuration to use, such as `english`
 
-    def phfts(self: Self, column: str, query: Any) -> Self:
-        return self.filter(column, Filters.PHFTS, query)
-
-    def wfts(self: Self, column: str, query: Any) -> Self:
-        return self.filter(column, Filters.WFTS, query)
+        Returns:
+            A copy of this query with the filter added.
+        """
+        operator: str = FilterOperator.TEXT_SEARCH
+        if type is not None:
+            operator = _TEXT_SEARCH_OPERATORS[TextSearchType(type)]
+        if config:
+            operator = f"{operator}({config})"
+        return self.filter(column, operator, query)
 
     def in_(self: Self, column: str, values: Iterable[FilterValue]) -> Self:
         stringified_values = ",".join(
             sanitize_param(_serialize_filter_value(value))
             for value in _in_members(values)
         )
-        return self.filter(column, Filters.IN, f"({stringified_values})")
-
-    def cs(self: Self, column: str, values: Iterable[FilterValue]) -> Self:
-        return self.filter(column, Filters.CS, _sanitize_array_param(values))
-
-    def cd(self: Self, column: str, values: Iterable[FilterValue]) -> Self:
-        return self.filter(column, Filters.CD, _sanitize_array_param(values))
+        return self.filter(column, FilterOperator.IN, f"({stringified_values})")
 
     def contains(
         self: Self, column: str, value: Iterable[FilterValue] | str | dict[str, JSON]
@@ -869,67 +949,104 @@ class BaseFilterRequestBuilder:
         if isinstance(value, str):
             # range types can be inclusive '[', ']' or exclusive '(', ')' so just
             # keep it simple and accept a string
-            return self.filter(column, Filters.CS, value)
+            return self.filter(column, FilterOperator.CONTAINS, value)
         if not isinstance(value, dict) and isinstance(value, Iterable):
             # Expected to be some type of iterable
-            return self.filter(column, Filters.CS, _sanitize_array_param(value))
+            return self.filter(
+                column, FilterOperator.CONTAINS, _sanitize_array_param(value)
+            )
 
-        return self.filter(column, Filters.CS, json.dumps(value))
+        return self.filter(column, FilterOperator.CONTAINS, json.dumps(value))
 
     def contained_by(
         self: Self, column: str, value: Iterable[FilterValue] | str | dict[str, JSON]
     ) -> Self:
         if isinstance(value, str):
             # range
-            return self.filter(column, Filters.CD, value)
+            return self.filter(column, FilterOperator.CONTAINED_BY, value)
         if not isinstance(value, dict) and isinstance(value, Iterable):
-            return self.filter(column, Filters.CD, _sanitize_array_param(value))
-        return self.filter(column, Filters.CD, json.dumps(value))
+            return self.filter(
+                column, FilterOperator.CONTAINED_BY, _sanitize_array_param(value)
+            )
+        return self.filter(column, FilterOperator.CONTAINED_BY, json.dumps(value))
 
-    def ov(
+    def overlaps(
         self: Self, column: str, value: Iterable[FilterValue] | str | dict[str, JSON]
     ) -> Self:
         if isinstance(value, str):
             # range types can be inclusive '[', ']' or exclusive '(', ')' so just
             # keep it simple and accept a string
-            return self.filter(column, Filters.OV, value)
+            return self.filter(column, FilterOperator.OVERLAPS, value)
         if not isinstance(value, dict) and isinstance(value, Iterable):
-            # Expected to be some type of iterable
-            return self.filter(column, Filters.OV, _sanitize_array_param(value))
-        return self.filter(column, Filters.OV, json.dumps(value))
-
-    def sl(self: Self, column: str, min: str, max: str) -> Self:
-        return self.filter(column, Filters.SL, f"({min},{max})")
-
-    def sr(self: Self, column: str, min: str, max: str) -> Self:
-        return self.filter(column, Filters.SR, f"({min},{max})")
-
-    def nxl(self: Self, column: str, min: str, max: str) -> Self:
-        return self.filter(column, Filters.NXL, f"({min},{max})")
-
-    def nxr(self: Self, column: str, min: str, max: str) -> Self:
-        return self.filter(column, Filters.NXR, f"({min},{max})")
-
-    def adj(self: Self, column: str, min: str, max: str) -> Self:
-        return self.filter(column, Filters.ADJ, f"({min},{max})")
+            return self.filter(
+                column, FilterOperator.OVERLAPS, _sanitize_array_param(value)
+            )
+        return self.filter(column, FilterOperator.OVERLAPS, json.dumps(value))
 
     def range_gt(self: Self, column: str, min: str, max: str) -> Self:
-        return self.sr(column, min, max)
+        return self.filter(column, FilterOperator.RANGE_GT, f"({min},{max})")
 
     def range_gte(self: Self, column: str, min: str, max: str) -> Self:
-        return self.nxl(column, min, max)
+        return self.filter(column, FilterOperator.RANGE_GTE, f"({min},{max})")
 
     def range_lt(self: Self, column: str, min: str, max: str) -> Self:
-        return self.sl(column, min, max)
+        return self.filter(column, FilterOperator.RANGE_LT, f"({min},{max})")
 
     def range_lte(self: Self, column: str, min: str, max: str) -> Self:
-        return self.nxr(column, min, max)
+        return self.filter(column, FilterOperator.RANGE_LTE, f"({min},{max})")
 
     def range_adjacent(self: Self, column: str, min: str, max: str) -> Self:
-        return self.adj(column, min, max)
+        return self.filter(column, FilterOperator.RANGE_ADJACENT, f"({min},{max})")
 
-    def overlaps(self: Self, column: str, values: str | Iterable[FilterValue]) -> Self:
-        return self.ov(column, values)
+    @deprecated("Use text_search() instead")
+    def fts(self: Self, column: str, query: str) -> Self:
+        return self.text_search(column, query)
+
+    @deprecated("Use text_search(type=TextSearchType.PLAIN) instead")
+    def plfts(self: Self, column: str, query: str) -> Self:
+        return self.text_search(column, query, type=TextSearchType.PLAIN)
+
+    @deprecated("Use text_search(type=TextSearchType.PHRASE) instead")
+    def phfts(self: Self, column: str, query: str) -> Self:
+        return self.text_search(column, query, type=TextSearchType.PHRASE)
+
+    @deprecated("Use text_search(type=TextSearchType.WEB_SEARCH) instead")
+    def wfts(self: Self, column: str, query: str) -> Self:
+        return self.text_search(column, query, type=TextSearchType.WEB_SEARCH)
+
+    @deprecated("Use contains() instead")
+    def cs(self: Self, column: str, values: Iterable[FilterValue]) -> Self:
+        return self.contains(column, values)
+
+    @deprecated("Use contained_by() instead")
+    def cd(self: Self, column: str, values: Iterable[FilterValue]) -> Self:
+        return self.contained_by(column, values)
+
+    @deprecated("Use overlaps() instead")
+    def ov(
+        self: Self, column: str, value: Iterable[FilterValue] | str | dict[str, JSON]
+    ) -> Self:
+        return self.overlaps(column, value)
+
+    @deprecated("Use range_lt() instead")
+    def sl(self: Self, column: str, range: tuple[FilterValue, FilterValue]) -> Self:
+        return self.filter(column, FilterOperator.RANGE_LT, _range_operand(range))
+
+    @deprecated("Use range_gt() instead")
+    def sr(self: Self, column: str, range: tuple[FilterValue, FilterValue]) -> Self:
+        return self.filter(column, FilterOperator.RANGE_GT, _range_operand(range))
+
+    @deprecated("Use range_gte() instead")
+    def nxl(self: Self, column: str, range: tuple[FilterValue, FilterValue]) -> Self:
+        return self.filter(column, FilterOperator.RANGE_GTE, _range_operand(range))
+
+    @deprecated("Use range_lte() instead")
+    def nxr(self: Self, column: str, range: tuple[FilterValue, FilterValue]) -> Self:
+        return self.filter(column, FilterOperator.RANGE_LTE, _range_operand(range))
+
+    @deprecated("Use range_adjacent() instead")
+    def adj(self: Self, column: str, range: tuple[FilterValue, FilterValue]) -> Self:
+        return self.filter(column, FilterOperator.RANGE_ADJACENT, _range_operand(range))
 
     def match(self: Self, query: dict[str, str | int]) -> Self:
         updated_query = self
@@ -960,11 +1077,34 @@ class BaseFilterRequestBuilder:
 
 @dataclass(frozen=True, kw_only=True)
 class BaseSelectRequestBuilder(BaseFilterRequestBuilder):
+    @overload
     def order(
         self: Self,
         column: str,
         *,
         desc: bool = False,
+        nulls_first: bool | None = None,
+        referenced_table: str | None = None,
+    ) -> Self: ...
+    @overload
+    @deprecated(
+        "nullsfirst and foreign_table are renamed to nulls_first and referenced_table"
+    )
+    def order(
+        self: Self,
+        column: str,
+        *,
+        desc: bool = False,
+        nullsfirst: bool | None = None,
+        foreign_table: str | None = None,
+    ) -> Self: ...
+    def order(
+        self: Self,
+        column: str,
+        *,
+        desc: bool = False,
+        nulls_first: bool | None = None,
+        referenced_table: str | None = None,
         nullsfirst: bool | None = None,
         foreign_table: str | None = None,
     ) -> Self:
@@ -973,24 +1113,28 @@ class BaseSelectRequestBuilder(BaseFilterRequestBuilder):
         Args:
             column: The column to order by
             desc: Whether the rows should be ordered in descending order or not.
-            nullsfirst: nullsfirst
-            foreign_table: Foreign table name whose results are to be ordered.
+            nulls_first: Whether nulls come first, or last when `False`.
+                Without it, the default of PostgreSQL applies.
+            referenced_table: The embedded table whose rows are ordered,
+                instead of the table of the query
+            nullsfirst: Deprecated, use `nulls_first`
+            foreign_table: Deprecated, use `referenced_table`
 
         Returns:
             A copy of this query sorted by `column`.
-
-        Note:
-            Changed in version 0.10.3: Allow ordering results for foreign tables with the foreign_table parameter.
         """
-        key = f"{foreign_table}.order" if foreign_table else "order"
+        nulls_first = _renamed("nullsfirst", nullsfirst, "nulls_first", nulls_first)
+        referenced_table = _renamed(
+            "foreign_table", foreign_table, "referenced_table", referenced_table
+        )
+        key = f"{referenced_table}.order" if referenced_table else "order"
         order = f"{column}.{'desc' if desc else 'asc'}"
-        nullsfirst_str = (
-            f".{'nullsfirst' if nullsfirst else 'nullslast'}"
-            if nullsfirst is not None
+        nulls = (
+            f".{'nullsfirst' if nulls_first else 'nullslast'}"
+            if nulls_first is not None
             else ""
         )
-        val = f"{order}{nullsfirst_str}"
-        query = self.request.query.set(key, val)
+        query = self.request.query.set(key, f"{order}{nulls}")
         return replace(self, request=replace(self.request, query=query))
 
     def strip_nulls(self: Self) -> Self:
@@ -1002,43 +1146,120 @@ class BaseSelectRequestBuilder(BaseFilterRequestBuilder):
         """
         return replace(self, request=replace(self.request, strip_nulls=True))
 
-    def limit(self: Self, size: int, *, foreign_table: str | None = None) -> Self:
+    @overload
+    def limit(
+        self: Self, count: int, *, referenced_table: str | None = None
+    ) -> Self: ...
+    @overload
+    @deprecated("size and foreign_table are renamed to count and referenced_table")
+    def limit(self: Self, *, size: int, foreign_table: str | None = None) -> Self: ...
+    @overload
+    @deprecated("foreign_table is renamed to referenced_table")
+    def limit(self: Self, count: int, *, foreign_table: str) -> Self: ...
+    def limit(
+        self: Self,
+        count: int | None = None,
+        *,
+        referenced_table: str | None = None,
+        size: int | None = None,
+        foreign_table: str | None = None,
+    ) -> Self:
         """Limit the number of rows returned by a query.
 
         Args:
-            size: The number of rows to be returned
-            foreign_table: Foreign table name to limit
+            count: The number of rows to be returned
+            referenced_table: The embedded table whose rows are limited,
+                instead of the table of the query
+            size: Deprecated, use `count`
+            foreign_table: Deprecated, use `referenced_table`
 
         Returns:
             A copy of this query with the limit set.
 
-        Note:
-            Changed in version 0.10.3: Allow limiting results returned for foreign tables with the foreign_table parameter.
+        Raises:
+            TypeError: If no number of rows is given.
         """
+        count = _renamed("size", size, "count", count)
+        if count is None:
+            raise TypeError("limit() is missing the number of rows, count")
+        referenced_table = _renamed(
+            "foreign_table", foreign_table, "referenced_table", referenced_table
+        )
         query = self.request.query.set(
-            f"{foreign_table}.limit" if foreign_table else "limit", size
+            f"{referenced_table}.limit" if referenced_table else "limit", count
         )
         return replace(self, request=replace(self.request, query=query))
 
-    def offset(self: Self, size: int) -> Self:
-        """Set the starting row index returned by a query.
+    @overload
+    def offset(
+        self: Self, count: int, *, referenced_table: str | None = None
+    ) -> Self: ...
+    @overload
+    @deprecated("size is renamed to count")
+    def offset(self: Self, *, size: int) -> Self: ...
+    def offset(
+        self: Self,
+        count: int | None = None,
+        *,
+        referenced_table: str | None = None,
+        size: int | None = None,
+    ) -> Self:
+        """Skip the first rows of the result.
 
         Args:
-            size: The number of the row to start at
+            count: The number of rows to skip
+            referenced_table: The embedded table whose rows are skipped,
+                instead of the table of the query
+            size: Deprecated, use `count`
 
         Returns:
             A copy of this query with the offset set.
+
+        Raises:
+            TypeError: If no number of rows is given.
         """
-        query = self.request.query.set("offset", size)
+        count = _renamed("size", size, "count", count)
+        if count is None:
+            raise TypeError("offset() is missing the number of rows, count")
+        query = self.request.query.set(
+            f"{referenced_table}.offset" if referenced_table else "offset", count
+        )
         return replace(self, request=replace(self.request, query=query))
 
+    @overload
     def range(
-        self: Self, start: int, end: int, foreign_table: str | None = None
+        self: Self, start: int, end: int, *, referenced_table: str | None = None
+    ) -> Self: ...
+    @overload
+    @deprecated("foreign_table is renamed to referenced_table, a keyword argument")
+    def range(self: Self, start: int, end: int, foreign_table: str) -> Self: ...
+    def range(
+        self: Self,
+        start: int,
+        end: int,
+        foreign_table: str | None = None,
+        *,
+        referenced_table: str | None = None,
     ) -> Self:
-        query = self.request.query.set(
-            f"{foreign_table}.offset" if foreign_table else "offset", start
-        ).set(f"{foreign_table}.limit" if foreign_table else "limit", end - start + 1)
-        return replace(self, request=replace(self.request, query=query))
+        """Limit the result to the rows from `start` to `end`, both included
+        and counted from zero.
+
+        Args:
+            start: The index of the first row
+            end: The index of the last row
+            foreign_table: Deprecated, use `referenced_table`
+            referenced_table: The embedded table whose rows are limited,
+                instead of the table of the query
+
+        Returns:
+            A copy of this query with the range set.
+        """
+        referenced_table = _renamed(
+            "foreign_table", foreign_table, "referenced_table", referenced_table
+        )
+        return self.offset(start, referenced_table=referenced_table).limit(
+            end - start + 1, referenced_table=referenced_table
+        )
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -1161,9 +1382,207 @@ def _invalid_response_error(response: Response) -> APIError:
     )
 
 
+def _counted(request: PostgrestRequest, method: CountMethod) -> PostgrestRequest:
+    """`request` asking PostgREST to count the rows it matches with
+    `method`."""
+    return replace(
+        request, headers=_preferring(request.headers, f"count={CountMethod(method)}")
+    )
+
+
+def _head(request: PostgrestRequest) -> PostgrestRequest:
+    """`request` sent as a `HEAD` request, which carries no body back.
+
+    The arguments of a function call move to the query parameters. Raises
+    `ValueError` for a write, which a `HEAD` request cannot perform, and for
+    arguments PostgREST would read as something else as query parameters,
+    see `_rpc_arguments_fit_query`.
+    """
+    if request.method in ("GET", "HEAD"):
+        return replace(request, method="HEAD")
+    calls_function = bool(request.path) and request.path[0] == "rpc"
+    if not calls_function:
+        raise ValueError(f"head() applies to a select, not to a {request.method}")
+    arguments = request.body if isinstance(request.body, dict) else {}
+    if not _rpc_arguments_fit_query(arguments):
+        raise ValueError(
+            "head() sends the arguments as query parameters, where PostgREST "
+            "would read some of them as options or filters, or a None as text"
+        )
+    query = URLQuery.from_mapping(
+        {name: _rpc_query_param(value) for name, value in arguments.items()}
+    ).merge(request.query)
+    return replace(request, method="HEAD", query=query, body={})
+
+
+def _required_count(response: Response) -> int:
+    """The count in `response`, whose request asked for one."""
+    count = _response_count(response)
+    if count is None:
+        raise APIError(
+            {
+                "message": "The response has no count, which the query asked for",
+                "code": str(response.status),
+                "hint": None,
+                "details": response.headers.get("content-range"),
+            },
+            status_code=response.status,
+            response=response,
+        )
+    return count
+
+
 @dataclass(frozen=True, kw_only=True)
-class QueryRequestBuilder[HttpIO: (SyncHttpIO, AsyncHttpIO)](BaseRequestClient[HttpIO]):
+class CountableRequestBuilder[HttpIO: (SyncHttpIO, AsyncHttpIO), Data](
+    BaseRequestClient[HttpIO], ABC
+):
+    """A query that can ask for the number of rows it matches next to its
+    data, with `count()`."""
+
+    @abstractmethod
+    def _data(self, request: PostgrestRequest, response: Response) -> Data:
+        """The data of `response` to `request`, after raising `APIError` for a
+        failure."""
+
+    def count(
+        self, method: CountMethod = CountMethod.EXACT
+    ) -> CountedRequestBuilder[HttpIO, Data]:
+        """Ask for the number of rows the query matches next to its data.
+
+        `limit()` and `range()` do not reduce the count. Follow it with
+        `head()` to count without reading rows.
+
+        Args:
+            method: How PostgREST counts the rows.
+
+        Returns:
+            The query, resolving to a `CountedResponse`.
+
+        Examples:
+            Read a page of rows and the total:
+
+            ```python
+            response = await client.from_("books").select("*").range(0, 9).count().execute()
+            total: int = response.count
+            ```
+        """
+        return CountedRequestBuilder(
+            executor=self.executor,
+            base_url=self.base_url,
+            default_headers=self.default_headers,
+            request=_counted(self.request, method),
+            decode=self._data,
+        )
+
+
+@dataclass(frozen=True, kw_only=True)
+class CountedRequestBuilder[HttpIO: (SyncHttpIO, AsyncHttpIO), Data](
+    BaseRequestClient[HttpIO]
+):
+    """A query that resolves to its data and the number of rows it matches,
+    see `CountableRequestBuilder.count`."""
+
+    decode: Callable[[PostgrestRequest, Response], Data]
+    """Reads the data of a response."""
+
+    def head(self) -> CountRequestBuilder[HttpIO]:
+        """Send a `HEAD` request, which carries no rows back, and resolve to
+        the count alone.
+
+        Returns:
+            This query as a `HEAD` request, resolving to the count.
+
+        Raises:
+            ValueError: After an insert, upsert, update or delete, which a
+                `HEAD` request cannot perform, or for a function call with an
+                argument PostgREST would read as something else as a query
+                parameter: one named like an option such as `limit`, a
+                `None`, or a value that starts like a filter.
+
+        Examples:
+            Count rows without reading them:
+
+            ```python
+            total = await client.from_("books").select("*").count().head().execute()
+            ```
+        """
+        return CountRequestBuilder(
+            executor=self.executor,
+            base_url=self.base_url,
+            default_headers=self.default_headers,
+            request=_head(self.request),
+        )
+
+    @handle_http_io
+    def execute(self) -> HttpMethod[CountedResponse[Data]]:
+        """Execute the query.
+
+        Returns:
+            The data of the query and the number of rows it matches.
+
+        Raises:
+            APIError: If the API raised an error, or answered without a
+                count.
+        """
+        response = yield self.request
+        data = self.decode(self.request, response)
+        count = 0 if _affected_no_row(response) else _required_count(response)
+        return CountedResponse(data, count)
+
+
+@dataclass(frozen=True, kw_only=True)
+class CountRequestBuilder[HttpIO: (SyncHttpIO, AsyncHttpIO)](BaseRequestClient[HttpIO]):
+    """A `HEAD` request that resolves to the number of rows it matches, see
+    `CountedRequestBuilder.head`."""
+
+    @handle_http_io
+    def execute(self) -> HttpMethod[int]:
+        """Execute the query.
+
+        Returns:
+            The number of rows the query matches.
+
+        Raises:
+            APIError: If the API raised an error, or answered without a
+                count.
+        """
+        response = yield self.request
+        _raise_for_failure(response, dry_run=self.request.dry_run)
+        return _required_count(response)
+
+
+@dataclass(frozen=True, kw_only=True)
+class HeadRequestBuilder[HttpIO: (SyncHttpIO, AsyncHttpIO)](BaseRequestClient[HttpIO]):
+    """A `HEAD` request, which carries no rows back. See `count()` to count
+    rows without reading them."""
+
+    @handle_http_io
+    def execute(self) -> HttpMethod[None]:
+        """Execute the query.
+
+        Returns:
+            `None`, since the request carries no rows back.
+
+        Raises:
+            APIError: If the API raised an error.
+        """
+        response = yield self.request
+        _raise_for_failure(response, dry_run=self.request.dry_run)
+
+
+@dataclass(frozen=True, kw_only=True)
+class QueryRequestBuilder[HttpIO: (SyncHttpIO, AsyncHttpIO)](
+    CountableRequestBuilder[HttpIO, list[dict[str, JSON]]]
+):
     def select(self, *columns: str) -> Self:
+        """Choose the columns of the returned rows.
+
+        Args:
+            *columns: The names of the columns to return.
+
+        Returns:
+            A copy of this query returning `columns`.
+        """
         return replace(self, request=_select_returned(self.request, *columns))
 
     def single(self) -> SingleRequestBuilder[HttpIO]:
@@ -1176,7 +1595,7 @@ class QueryRequestBuilder[HttpIO: (SyncHttpIO, AsyncHttpIO)](BaseRequestClient[H
             executor=self.executor,
             base_url=self.base_url,
             default_headers=self.default_headers,
-            request=replace(self.request, shape=ResponseShape.SINGLE),
+            request=replace(self.request, shape=ResultShape.SINGLE),
         )
 
     def maybe_single(self) -> MaybeSingleRequestBuilder[HttpIO]:
@@ -1201,7 +1620,7 @@ class QueryRequestBuilder[HttpIO: (SyncHttpIO, AsyncHttpIO)](BaseRequestClient[H
             executor=self.executor,
             base_url=self.base_url,
             default_headers=self.default_headers,
-            request=replace(self.request, shape=ResponseShape.CSV),
+            request=replace(self.request, shape=ResultShape.CSV),
         )
 
     def geojson(self) -> SingleRequestBuilder[HttpIO]:
@@ -1215,7 +1634,7 @@ class QueryRequestBuilder[HttpIO: (SyncHttpIO, AsyncHttpIO)](BaseRequestClient[H
             executor=self.executor,
             base_url=self.base_url,
             default_headers=self.default_headers,
-            request=replace(self.request, shape=ResponseShape.GEOJSON),
+            request=replace(self.request, shape=ResultShape.GEOJSON),
         )
 
     @overload
@@ -1278,6 +1697,16 @@ class QueryRequestBuilder[HttpIO: (SyncHttpIO, AsyncHttpIO)](BaseRequestClient[H
             request=request,
         )
 
+    @override
+    def _data(
+        self, request: PostgrestRequest, response: Response
+    ) -> list[dict[str, JSON]]:
+        _raise_for_failure(response, dry_run=request.dry_run)
+        try:
+            return APIResponse.from_http_request_response(response).data
+        except InvalidResponseBodyError as e:
+            raise _invalid_response_error(response) from e
+
     @handle_http_io
     def execute(self) -> HttpMethod[APIResponse]:
         """Execute the query.
@@ -1291,18 +1720,22 @@ class QueryRequestBuilder[HttpIO: (SyncHttpIO, AsyncHttpIO)](BaseRequestClient[H
         Raises:
             APIError: If the API raised an error.
         """
-        r = yield self.request
-        _raise_for_failure(r, dry_run=self.request.dry_run)
-        try:
-            return APIResponse.from_http_request_response(r)
-        except InvalidResponseBodyError as e:
-            raise _invalid_response_error(r) from e
+        response = yield self.request
+        return APIResponse(data=self._data(self.request, response))
 
 
 @dataclass(frozen=True, kw_only=True)
 class SingleRequestBuilder[HttpIO: (SyncHttpIO, AsyncHttpIO)](
-    BaseRequestClient[HttpIO]
+    CountableRequestBuilder[HttpIO, dict[str, JSON]]
 ):
+    @override
+    def _data(self, request: PostgrestRequest, response: Response) -> dict[str, JSON]:
+        _raise_for_failure(response, dry_run=request.dry_run)
+        try:
+            return SingleAPIResponse.from_http_request_response(response).data
+        except InvalidResponseBodyError as e:
+            raise _invalid_response_error(response) from e
+
     @handle_http_io
     def execute(self) -> HttpMethod[SingleAPIResponse]:
         """Execute the query.
@@ -1317,15 +1750,21 @@ class SingleRequestBuilder[HttpIO: (SyncHttpIO, AsyncHttpIO)](
             APIError: If the API raised an error.
         """
         response = yield self.request
-        _raise_for_failure(response, dry_run=self.request.dry_run)
-        try:
-            return SingleAPIResponse.from_http_request_response(response)
-        except InvalidResponseBodyError as e:
-            raise _invalid_response_error(response) from e
+        return SingleAPIResponse(data=self._data(self.request, response))
 
 
 @dataclass(frozen=True, kw_only=True)
-class TextRequestBuilder[HttpIO: (SyncHttpIO, AsyncHttpIO)](BaseRequestClient[HttpIO]):
+class TextRequestBuilder[HttpIO: (SyncHttpIO, AsyncHttpIO)](
+    CountableRequestBuilder[HttpIO, str]
+):
+    @override
+    def _data(self, request: PostgrestRequest, response: Response) -> str:
+        _raise_for_failure(response, dry_run=request.dry_run)
+        try:
+            return TextAPIResponse.from_http_request_response(response).data
+        except UnicodeDecodeError as e:
+            raise _invalid_response_error(response) from e
+
     @handle_http_io
     def execute(self) -> HttpMethod[TextAPIResponse]:
         """Execute the query.
@@ -1340,11 +1779,7 @@ class TextRequestBuilder[HttpIO: (SyncHttpIO, AsyncHttpIO)](BaseRequestClient[Ht
             APIError: If the API raised an error.
         """
         response = yield self.request
-        _raise_for_failure(response, dry_run=self.request.dry_run)
-        try:
-            return TextAPIResponse.from_http_request_response(response)
-        except UnicodeDecodeError as e:
-            raise _invalid_response_error(response) from e
+        return TextAPIResponse(data=self._data(self.request, response))
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -1360,8 +1795,29 @@ class ExplainRequestBuilder[HttpIO: (SyncHttpIO, AsyncHttpIO)](
 
 @dataclass(frozen=True, kw_only=True)
 class MaybeSingleRequestBuilder[HttpIO: (SyncHttpIO, AsyncHttpIO)](
-    BaseRequestClient[HttpIO]
+    CountableRequestBuilder[HttpIO, dict[str, JSON] | None]
 ):
+    @override
+    def _data(
+        self, request: PostgrestRequest, response: Response
+    ) -> dict[str, JSON] | None:
+        write = _writes_to_relation(request)
+        if write and _affected_no_row(response):
+            return None
+        _raise_for_failure(response, dry_run=request.dry_run)
+        try:
+            if write:
+                row = parse_object(response.content) if response.content else None
+            else:
+                row = _maybe_single_row(response, relation=True)
+        except InvalidResponseBodyError as e:
+            raise _invalid_response_error(response) from e
+        if row is None:
+            return None
+        if not isinstance(row, dict):
+            raise _invalid_response_error(response)
+        return row
+
     @handle_http_io
     def execute(self) -> HttpMethod[SingleAPIResponse | None]:
         """Execute the query.
@@ -1374,29 +1830,22 @@ class MaybeSingleRequestBuilder[HttpIO: (SyncHttpIO, AsyncHttpIO)](
                 than one row.
         """
         response = yield self.request
-        write = _writes_to_relation(self.request)
-        if write and _affected_no_row(response):
-            return None
-        _raise_for_failure(response, dry_run=self.request.dry_run)
-        try:
-            if write:
-                row = parse_object(response.content) if response.content else None
-            else:
-                row = _maybe_single_row(response, relation=True)
-        except InvalidResponseBodyError as e:
-            raise _invalid_response_error(response) from e
-        if row is None:
-            return None
-        if not isinstance(row, dict):
-            raise _invalid_response_error(response)
-        count = APIResponse._get_count_from_http_request_response(response)
-        return SingleAPIResponse(data=row, count=count)
+        row = self._data(self.request, response)
+        return None if row is None else SingleAPIResponse(data=row)
 
 
 @dataclass(frozen=True, kw_only=True)
 class RPCMaybeSingleRequestBuilder[HttpIO: (SyncHttpIO, AsyncHttpIO)](
-    BaseRequestClient[HttpIO]
+    CountableRequestBuilder[HttpIO, JSON]
 ):
+    @override
+    def _data(self, request: PostgrestRequest, response: Response) -> JSON:
+        _raise_for_failure(response, dry_run=request.dry_run)
+        try:
+            return _maybe_single_row(response, relation=False)
+        except InvalidResponseBodyError as e:
+            raise _invalid_response_error(response) from e
+
     @handle_http_io
     def execute(self) -> HttpMethod[RPCResponse | None]:
         """Execute the function call.
@@ -1409,27 +1858,13 @@ class RPCMaybeSingleRequestBuilder[HttpIO: (SyncHttpIO, AsyncHttpIO)](
                 than one row.
         """
         response = yield self.request
-        _raise_for_failure(response, dry_run=self.request.dry_run)
-        try:
-            row = _maybe_single_row(response, relation=False)
-        except InvalidResponseBodyError as e:
-            raise _invalid_response_error(response) from e
-        if row is None:
-            return None
-        count = APIResponse._get_count_from_http_request_response(response)
-        return RPCResponse(data=row, count=count)
-
-
-@dataclass(frozen=True, kw_only=True)
-class FilterRequestBuilder[HttpIO: (SyncHttpIO, AsyncHttpIO)](
-    QueryRequestBuilder[HttpIO], BaseFilterRequestBuilder
-):
-    pass
+        row = self._data(self.request, response)
+        return None if row is None else RPCResponse(data=row)
 
 
 @dataclass(frozen=True, kw_only=True)
 class RPCFilterRequestBuilder[HttpIO: (SyncHttpIO, AsyncHttpIO)](
-    BaseRequestClient[HttpIO], BaseRPCRequestBuilder
+    CountableRequestBuilder[HttpIO, JSON], BaseRPCRequestBuilder
 ):
     def csv(self) -> TextRequestBuilder[HttpIO]:
         """Specify that the query must retrieve data as a single CSV string."""
@@ -1437,7 +1872,7 @@ class RPCFilterRequestBuilder[HttpIO: (SyncHttpIO, AsyncHttpIO)](
             executor=self.executor,
             base_url=self.base_url,
             default_headers=self.default_headers,
-            request=replace(self.request, shape=ResponseShape.CSV),
+            request=replace(self.request, shape=ResultShape.CSV),
         )
 
     def geojson(self) -> SingleRequestBuilder[HttpIO]:
@@ -1451,7 +1886,7 @@ class RPCFilterRequestBuilder[HttpIO: (SyncHttpIO, AsyncHttpIO)](
             executor=self.executor,
             base_url=self.base_url,
             default_headers=self.default_headers,
-            request=replace(self.request, shape=ResponseShape.GEOJSON),
+            request=replace(self.request, shape=ResultShape.GEOJSON),
         )
 
     def single(self) -> SingleRequestBuilder[HttpIO]:
@@ -1464,7 +1899,7 @@ class RPCFilterRequestBuilder[HttpIO: (SyncHttpIO, AsyncHttpIO)](
             executor=self.executor,
             base_url=self.base_url,
             default_headers=self.default_headers,
-            request=replace(self.request, shape=ResponseShape.SINGLE),
+            request=replace(self.request, shape=ResultShape.SINGLE),
         )
 
     def maybe_single(self) -> RPCMaybeSingleRequestBuilder[HttpIO]:
@@ -1486,6 +1921,34 @@ class RPCFilterRequestBuilder[HttpIO: (SyncHttpIO, AsyncHttpIO)](
             request=self.request,
         )
 
+    def head(self) -> HeadRequestBuilder[HttpIO]:
+        """Send the call as a `HEAD` request, which carries no result back,
+        with its arguments as query parameters. See `count()` to count rows
+        without reading them.
+
+        Returns:
+            This call as a `HEAD` request.
+
+        Raises:
+            ValueError: If PostgREST would read an argument as something
+                else as a query parameter: one named like an option such as
+                `limit`, a `None`, or a value that starts like a filter.
+        """
+        return HeadRequestBuilder(
+            executor=self.executor,
+            base_url=self.base_url,
+            default_headers=self.default_headers,
+            request=_head(self.request),
+        )
+
+    @override
+    def _data(self, request: PostgrestRequest, response: Response) -> JSON:
+        _raise_for_failure(response, dry_run=request.dry_run)
+        try:
+            return _rpc_data(response)
+        except InvalidResponseBodyError as e:
+            raise _invalid_response_error(response) from e
+
     @handle_http_io
     def execute(self) -> HttpMethod[RPCResponse]:
         """Execute the query.
@@ -1499,73 +1962,55 @@ class RPCFilterRequestBuilder[HttpIO: (SyncHttpIO, AsyncHttpIO)](
         Raises:
             APIError: If the API raised an error.
         """
-        r = yield self.request
-        _raise_for_failure(r, dry_run=self.request.dry_run)
-        try:
-            return RPCResponse.from_http_request_response(r)
-        except InvalidResponseBodyError as e:
-            raise _invalid_response_error(r) from e
-
-
-@dataclass(frozen=True, kw_only=True)
-class RPCCountRequestBuilder[HttpIO: (SyncHttpIO, AsyncHttpIO)](
-    BaseRequestClient[HttpIO], BaseRPCRequestBuilder
-):
-    @handle_http_io
-    def execute(self) -> HttpMethod[int | None]:
-        """Execute the query.
-
-        Tip:
-            This is the last method called, after the query is built.
-
-        Returns:
-            `APIResponse`
-
-        Raises:
-            APIError: If the API raised an error.
-        """
         response = yield self.request
-        _raise_for_failure(response, dry_run=self.request.dry_run)
-        return APIResponse._get_count_from_http_request_response(response)
+        return RPCResponse(data=self._data(self.request, response))
 
 
 @dataclass(frozen=True, kw_only=True)
 class SelectRequestBuilder[HttpIO: (SyncHttpIO, AsyncHttpIO)](
     QueryRequestBuilder[HttpIO], BaseSelectRequestBuilder
 ):
-    def text_search(
-        self: Self,
-        column: str,
-        query: str,
-        *,
-        type: TextSearchType | None = None,
-        config: str | None = None,
-    ) -> Self:
-        """A full text search filter.
-
-        Args:
-            column: The name of the column to search
-            query: The text search query
-            type: How PostgreSQL parses `query`. Without it, `query` is
-                parsed by `to_tsquery`
-            config: The text search configuration to use, such as `english`
+    def head(self) -> HeadRequestBuilder[HttpIO]:
+        """Send a `HEAD` request, which carries no rows back. See `count()`
+        to count rows without reading them.
 
         Returns:
-            A copy of this query with the filter added.
+            This query as a `HEAD` request.
         """
-        operator: str = Filters.FTS
-        if type is not None:
-            operator = _TEXT_SEARCH_OPERATORS[TextSearchType(type)]
-        if config:
-            operator = f"{operator}({config})"
-        return self.filter(column, operator, query)
+        return HeadRequestBuilder(
+            executor=self.executor,
+            base_url=self.base_url,
+            default_headers=self.default_headers,
+            request=_head(self.request),
+        )
+
+
+def _all(request: PostgrestRequest) -> PostgrestRequest:
+    return replace(request, filter_required_by=None)
+
+
+@dataclass(frozen=True, kw_only=True)
+class ReturningMutationRequestBuilder[HttpIO: (SyncHttpIO, AsyncHttpIO)](
+    QueryRequestBuilder[HttpIO], BaseSelectRequestBuilder
+):
+    """The query of an `update()` or a `delete()` that returns the rows it
+    affects, see `MutationRequestBuilder.select`.
+
+    It refuses to send until a filter, or `all()`, names the rows it affects.
+    """
+
+    def all(self) -> Self:
+        """Run the request without a filter on purpose, see
+        `MutationRequestBuilder.all`."""
+        return replace(self, request=_all(self.request))
 
 
 @dataclass(frozen=True, kw_only=True)
 class MutationRequestBuilder[HttpIO: (SyncHttpIO, AsyncHttpIO)](
-    SelectRequestBuilder[HttpIO]
+    CountableRequestBuilder[HttpIO, None], BaseSelectRequestBuilder
 ):
-    """The query of an `update()` or a `delete()`.
+    """The query of an `update()` or a `delete()`, which returns no rows
+    until `select()` asks for them.
 
     It refuses to send until a filter, or `all()`, names the rows it affects.
     """
@@ -1577,10 +2022,87 @@ class MutationRequestBuilder[HttpIO: (SyncHttpIO, AsyncHttpIO)](
         instead of being sent, since without a limit it affects every row in
         the table. `all()` states that this is intended. It adds nothing to
         the request, and a filter applied before or after it still applies.
-        It is a method of this builder, so it comes before `single()`,
-        `maybe_single()`, `csv()` and `explain()`.
         """
-        return replace(self, request=replace(self.request, filter_required_by=None))
+        return replace(self, request=_all(self.request))
+
+    def select(self, *columns: str) -> ReturningMutationRequestBuilder[HttpIO]:
+        """Return the rows the write affects, which it does not by default.
+
+        Args:
+            *columns: The names of the columns to return, all of them when
+                none is given.
+
+        Returns:
+            The query, resolving to the affected rows.
+        """
+        return ReturningMutationRequestBuilder(
+            executor=self.executor,
+            base_url=self.base_url,
+            default_headers=self.default_headers,
+            request=_select_returned(self.request, *columns),
+        )
+
+    @override
+    def _data(self, request: PostgrestRequest, response: Response) -> None:
+        _raise_for_failure(response, dry_run=request.dry_run)
+
+    @handle_http_io
+    def execute(self) -> HttpMethod[None]:
+        """Execute the query.
+
+        Returns:
+            `None`, since the request carries no rows back.
+
+        Raises:
+            APIError: If the API raised an error.
+        """
+        response = yield self.request
+        self._data(self.request, response)
+
+
+@dataclass(frozen=True, kw_only=True)
+class WriteRequestBuilder[HttpIO: (SyncHttpIO, AsyncHttpIO)](
+    CountableRequestBuilder[HttpIO, None]
+):
+    """The query of an `insert()` or an `upsert()`, which returns no rows
+    until `select()` asks for them."""
+
+    def select(self, *columns: str) -> QueryRequestBuilder[HttpIO]:
+        """Return the rows the write affects, which it does not by default.
+
+        Args:
+            *columns: The names of the columns to return, all of them when
+                none is given.
+
+        Returns:
+            The query, resolving to the affected rows. PostgREST ignores
+            filters, ordering and limits on an insert, so only the shape of
+            the returned rows can be changed, with `select`, `single`,
+            `maybe_single`, `csv` and `explain`.
+        """
+        return QueryRequestBuilder(
+            executor=self.executor,
+            base_url=self.base_url,
+            default_headers=self.default_headers,
+            request=_select_returned(self.request, *columns),
+        )
+
+    @override
+    def _data(self, request: PostgrestRequest, response: Response) -> None:
+        _raise_for_failure(response, dry_run=request.dry_run)
+
+    @handle_http_io
+    def execute(self) -> HttpMethod[None]:
+        """Execute the query.
+
+        Returns:
+            `None`, since the request carries no rows back.
+
+        Raises:
+            APIError: If the API raised an error.
+        """
+        response = yield self.request
+        self._data(self.request, response)
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -1589,23 +2111,16 @@ class RequestBuilder[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
     base_url: URL
     default_headers: Headers
 
-    def select(
-        self,
-        *columns: str,
-        count: CountMethod | None = None,
-        head: bool | None = None,
-    ) -> SelectRequestBuilder[HttpIO]:
+    def select(self, *columns: str) -> SelectRequestBuilder[HttpIO]:
         """Run a SELECT query.
 
         Args:
             *columns: The names of the columns to fetch.
-            count: The method to use to get the count of rows returned.
-            head: When set to `true`, `data` will not be returned. Useful if you only need the count.
 
         Returns:
             `SelectRequestBuilder`
         """
-        method, params, headers, json = pre_select(*columns, count=count, head=head)
+        method, params, headers, json = pre_select(*columns)
         request = PostgrestRequest(
             path=[],
             query=params,
@@ -1624,12 +2139,11 @@ class RequestBuilder[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
         self,
         json: RequestBody,
         *,
-        count: CountMethod | None = None,
-        returning: ReturnMethod = ReturnMethod.REPRESENTATION,
         upsert: bool = False,
         default_to_null: bool = True,
-    ) -> QueryRequestBuilder[HttpIO]:
-        """Run an INSERT query.
+    ) -> WriteRequestBuilder[HttpIO]:
+        """Run an INSERT query, which returns no rows until `select()` asks
+        for them.
 
         Args:
             json: The row to insert, a mapping of column names to values, or
@@ -1639,107 +2153,78 @@ class RequestBuilder[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
                 the `\\x` hex text PostgreSQL reads for `bytea`. Raises
                 `TypeError` for a value that is neither a row nor a list of
                 rows, or that does not serialize.
-            count: The method to use to get the count of rows returned.
-            returning: Either 'minimal' or 'representation'
             upsert: Whether the query should be an upsert.
             default_to_null: Make missing fields default to `null`.
                 Otherwise, use the default value for the column.
                 Only applies for bulk inserts.
 
         Returns:
-            `QueryRequestBuilder`. PostgREST ignores filters, ordering
-            and limits on an insert, so only the shape of the returned rows
-            can be changed, with `select`, `single`, `maybe_single`, `csv`
-            and `explain`.
+            `WriteRequestBuilder`
         """
         method, params, headers, body = pre_insert(
             _rows_payload(json, "insert"),
-            count=count,
-            returning=returning,
+            count=None,
+            returning=False,
             upsert=upsert,
             default_to_null=default_to_null,
         )
-
-        request = PostgrestRequest(
-            path=[],
-            query=params,
-            method=method,
-            headers=headers,
-            body=body,
-        )
-        return QueryRequestBuilder(
+        return WriteRequestBuilder(
             executor=self.executor,
             base_url=self.base_url,
             default_headers=self.default_headers,
-            request=request,
+            request=PostgrestRequest(
+                path=[], query=params, method=method, headers=headers, body=body
+            ),
         )
 
     def upsert(
         self,
         json: RequestBody,
         *,
-        count: CountMethod | None = None,
-        returning: ReturnMethod = ReturnMethod.REPRESENTATION,
         ignore_duplicates: bool = False,
         on_conflict: str = "",
         default_to_null: bool = True,
-    ) -> QueryRequestBuilder[HttpIO]:
-        """Run an upsert (INSERT ... ON CONFLICT DO UPDATE) query.
+    ) -> WriteRequestBuilder[HttpIO]:
+        """Run an upsert (INSERT ... ON CONFLICT DO UPDATE) query, which
+        returns no rows until `select()` asks for them.
 
         Args:
             json: The row to insert, a mapping of column names to values, or
                 a list of rows, serialized as `insert()` does.
-            count: The method to use to get the count of rows returned.
-            returning: Either 'minimal' or 'representation'
             ignore_duplicates: Whether duplicate rows should be ignored.
             on_conflict: Specified columns to be made to work with UNIQUE constraint.
             default_to_null: Make missing fields default to `null`. Otherwise, use the
                 default value for the column. This only applies when inserting new rows,
-                not when merging with existing rows under `ignoreDuplicates: false`.
+                not when merging with existing rows under `ignore_duplicates=False`.
                 This also only applies when doing bulk upserts.
 
         Returns:
-            `QueryRequestBuilder`. PostgREST ignores filters, ordering
-            and limits on an upsert, so only the shape of the returned rows
-            can be changed, with `select`, `single`, `maybe_single`, `csv`
-            and `explain`.
+            `WriteRequestBuilder`
         """
         method, params, headers, body = pre_upsert(
             _rows_payload(json, "upsert"),
-            count=count,
-            returning=returning,
+            count=None,
+            returning=False,
             ignore_duplicates=ignore_duplicates,
             on_conflict=on_conflict,
             default_to_null=default_to_null,
         )
-        request = PostgrestRequest(
-            path=[],
-            query=params,
-            method=method,
-            headers=headers,
-            body=body,
-        )
-        return QueryRequestBuilder(
+        return WriteRequestBuilder(
             executor=self.executor,
             base_url=self.base_url,
             default_headers=self.default_headers,
-            request=request,
+            request=PostgrestRequest(
+                path=[], query=params, method=method, headers=headers, body=body
+            ),
         )
 
-    def update(
-        self,
-        json: Mapping[str, object],
-        *,
-        count: CountMethod | None = None,
-        returning: ReturnMethod = ReturnMethod.REPRESENTATION,
-    ) -> MutationRequestBuilder[HttpIO]:
-        """Run an UPDATE query.
+    def update(self, json: Mapping[str, object]) -> MutationRequestBuilder[HttpIO]:
+        """Run an UPDATE query, which returns no rows until `select()` asks
+        for them.
 
         Args:
             json: The updated fields, a mapping of column names to values,
                 serialized as `insert()` does.
-            count: The method to use to get the count of rows returned.
-            returning: Either 'minimal' or 'representation'
 
         Returns:
             `MutationRequestBuilder`. Executing it without a filter
@@ -1747,57 +2232,42 @@ class RequestBuilder[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
             update every row in the table. Call `all()` to do so on purpose.
         """
         method, params, headers, body = pre_update(
-            _row_payload(json, "update"),
-            count=count,
-            returning=returning,
-        )
-        request = PostgrestRequest(
-            path=[],
-            query=params,
-            method=method,
-            headers=headers,
-            body=body,
-            filter_required_by=Mutation.UPDATE,
+            _row_payload(json, "update"), count=None, returning=False
         )
         return MutationRequestBuilder(
             executor=self.executor,
             base_url=self.base_url,
             default_headers=self.default_headers,
-            request=request,
+            request=PostgrestRequest(
+                path=[],
+                query=params,
+                method=method,
+                headers=headers,
+                body=body,
+                filter_required_by=Mutation.UPDATE,
+            ),
         )
 
-    def delete(
-        self,
-        *,
-        count: CountMethod | None = None,
-        returning: ReturnMethod = ReturnMethod.REPRESENTATION,
-    ) -> MutationRequestBuilder[HttpIO]:
-        """Run a DELETE query.
-
-        Args:
-            count: The method to use to get the count of rows returned.
-            returning: Either 'minimal' or 'representation'
+    def delete(self) -> MutationRequestBuilder[HttpIO]:
+        """Run a DELETE query, which returns no rows until `select()` asks
+        for them.
 
         Returns:
             `MutationRequestBuilder`. Executing it without a filter
             raises `ValueError` before anything is sent, since it would
             delete every row in the table. Call `all()` to do so on purpose.
         """
-        method, params, headers, json = pre_delete(
-            count=count,
-            returning=returning,
-        )
-        request = PostgrestRequest(
-            path=[],
-            query=params,
-            method=method,
-            headers=headers,
-            body=json,
-            filter_required_by=Mutation.DELETE,
-        )
+        method, params, headers, body = pre_delete(count=None, returning=False)
         return MutationRequestBuilder(
             executor=self.executor,
             base_url=self.base_url,
             default_headers=self.default_headers,
-            request=request,
+            request=PostgrestRequest(
+                path=[],
+                query=params,
+                method=method,
+                headers=headers,
+                body=body,
+                filter_required_by=Mutation.DELETE,
+            ),
         )
