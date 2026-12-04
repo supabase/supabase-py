@@ -18,13 +18,13 @@ from typing_extensions import TypeVar
 
 from ._redact import RedactingLoggerAdapter, describe
 from .exceptions import (
+    RealtimeAPIError,
     RealtimeAuthorizationError,
     RealtimeChannelClosedError,
     RealtimeChannelNotJoinedError,
+    RealtimeError,
     RealtimeNotConnectedError,
     RealtimePushRejectedError,
-    RealtimeAPIError,
-    RealtimeError,
     RealtimeTimeoutError,
     _is_fatal,
     _join_error,
@@ -586,7 +586,11 @@ class RealtimeChannel(Generic[Change]):
     async def __aexit__(self, *args: object) -> None:
         try:
             await self.unsubscribe()
-        except (websockets.ConnectionClosed, OSError, RealtimeNotConnectedError) as error:
+        except (
+            websockets.ConnectionClosed,
+            OSError,
+            RealtimeNotConnectedError,
+        ) as error:
             logger.warning("could not leave channel %s: %r", self.topic, error)
 
     async def subscribe(self) -> ReplyMessage:
@@ -725,7 +729,9 @@ class RealtimeChannel(Generic[Change]):
             if _is_fatal(error) and not retry_authorization:
                 self._fail_rejoin(error)
                 return
-            self._rejoin_authorization_failed = isinstance(error, RealtimeAuthorizationError)
+            self._rejoin_authorization_failed = isinstance(
+                error, RealtimeAuthorizationError
+            )
             self.state = ChannelStates.ERRORED
             logger.warning("could not join channel %s again: %r", self.topic, error)
             return
@@ -1081,7 +1087,9 @@ class RealtimeChannel(Generic[Change]):
         """
         self._check_persist("send_broadcast", persist)
         if not self.joined:
-            raise RealtimeChannelNotJoinedError("RealtimeChannel.send_broadcast", self.topic)
+            raise RealtimeChannelNotJoinedError(
+                "RealtimeChannel.send_broadcast", self.topic
+            )
         if isinstance(data, Buffer):
             data = bytes(data)
         payload: dict[str, JSON | bytes] = {

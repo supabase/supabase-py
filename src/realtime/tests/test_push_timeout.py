@@ -8,13 +8,13 @@ from websockets.asyncio.server import Server, ServerConnection, serve
 from websockets.exceptions import ConnectionClosed
 
 from realtime import (
+    ChannelStates,
     RealtimeAuthorizationError,
     RealtimeChannelClosedError,
     RealtimeChannelJoinError,
-    ChannelStates,
-    RealtimeNotConnectedError,
     RealtimeChannelOptions,
     RealtimeClient,
+    RealtimeNotConnectedError,
     RealtimeTimeoutError,
 )
 from realtime._serializer import decode, encode
@@ -491,7 +491,11 @@ async def test_leaving_on_exit_without_a_reply_does_not_raise(
             RealtimeAuthorizationError,
             "Unauthorized",
         ),
-        ("InvalidJWTToken: Token has expired", RealtimeAuthorizationError, "InvalidJWTToken"),
+        (
+            "InvalidJWTToken: Token has expired",
+            RealtimeAuthorizationError,
+            "InvalidJWTToken",
+        ),
         (
             "ChannelRateLimitReached: Too many channels",
             RealtimeChannelJoinError,
