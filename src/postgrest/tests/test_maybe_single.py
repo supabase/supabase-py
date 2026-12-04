@@ -9,7 +9,6 @@ from supabase_utils.types import JSON
 from postgrest import (
     APIError,
     AsyncPostgrestClient,
-    ReturnMethod,
     RPCResponse,
     SyncPostgrestClient,
 )
@@ -73,7 +72,7 @@ class TestRead:
 
         result = sync_client(transport).from_("t").select("*").maybe_single().execute()
 
-        assert result == SingleAPIResponse(data={"id": 1}, count=None)
+        assert result == SingleAPIResponse(data={"id": 1})
 
     @pytest.mark.parametrize(
         "content_range", ["3-4/*", None], ids=["range", "no header"]
@@ -140,9 +139,16 @@ class TestWrite:
     def test_asks_for_an_object(self) -> None:
         transport = Transport(status=201, body={"id": 1})
 
-        result = sync_client(transport).from_("t").insert({}).maybe_single().execute()
+        result = (
+            sync_client(transport)
+            .from_("t")
+            .insert({})
+            .select()
+            .maybe_single()
+            .execute()
+        )
 
-        assert result == SingleAPIResponse(data={"id": 1}, count=None)
+        assert result == SingleAPIResponse(data={"id": 1})
         assert transport.accept == OBJECT
 
     def test_keeps_stripped_nulls(self) -> None:
@@ -153,6 +159,7 @@ class TestWrite:
             .from_("t")
             .update({"a": 1})
             .eq("id", 1)
+            .select()
             .strip_nulls()
             .maybe_single()
             .execute()
@@ -168,6 +175,7 @@ class TestWrite:
             .from_("t")
             .delete()
             .eq("id", 1)
+            .select()
             .maybe_single()
             .execute()
         )
@@ -181,8 +189,9 @@ class TestWrite:
         result = (
             sync_client(transport)
             .from_("t")
-            .update({"a": 1}, returning=ReturnMethod.MINIMAL)
+            .update({"a": 1})
             .eq("id", 1)
+            .select()
             .maybe_single()
             .execute()
         )
@@ -200,7 +209,7 @@ class TestWrite:
         with pytest.raises(APIError) as error:
             sync_client(transport).from_("t").update(
                 {"a": 1}
-            ).all().maybe_single().execute()
+            ).all().select().maybe_single().execute()
 
         assert error.value.code == "PGRST116"
         assert error.value.details == details
@@ -211,7 +220,9 @@ class TestWrite:
         )
 
         with pytest.raises(APIError) as error:
-            sync_client(transport).from_("t").insert({}).maybe_single().execute()
+            sync_client(transport).from_("t").insert(
+                {}
+            ).select().maybe_single().execute()
 
         assert error.value.code == "PGRST107"
 
@@ -223,7 +234,9 @@ async def test_async_write_with_no_affected_row_is_none() -> None:
         "https://example.com", http_session=AsyncHttpxSession(client=http)
     )
 
-    result = await client.from_("t").delete().eq("id", 1).maybe_single().execute()
+    result = (
+        await client.from_("t").delete().eq("id", 1).select().maybe_single().execute()
+    )
 
     assert result is None
     assert transport.accept == OBJECT

@@ -2,20 +2,18 @@ import pytest
 from httpx import Client, MockTransport, Request, Response
 from supabase_utils.http.adapters.httpx import HttpxSession
 
-from postgrest import SyncPostgrestClient
-from postgrest.request_builder import APIResponse
+from postgrest import APIError, SyncPostgrestClient
+from postgrest.request_builder import _content_range_count
 from postgrest.types import CountMethod
 
 
 @pytest.mark.parametrize("content_range", ["*/*", "0-0/*"])
 def test_unknown_total_is_no_count(content_range: str) -> None:
-    assert APIResponse._get_count_from_content_range_header(content_range) is None
+    assert _content_range_count(content_range) is None
 
 
 @pytest.mark.parametrize("count", [CountMethod.PLANNED, CountMethod.ESTIMATED])
-def test_insert_with_an_unknown_total_returns_its_rows_without_a_count(
-    count: CountMethod,
-) -> None:
+def test_a_count_with_an_unknown_total_raises(count: CountMethod) -> None:
     def handler(request: Request) -> Response:
         return Response(201, json=[{"id": 1}], headers={"Content-Range": "*/*"})
 
@@ -23,7 +21,6 @@ def test_insert_with_an_unknown_total_returns_its_rows_without_a_count(
         client = SyncPostgrestClient(
             "https://example.com", http_session=HttpxSession(client=http)
         )
-        response = client.from_("items").insert({"id": 1}, count=count).execute()
-
-    assert response.data == [{"id": 1}]
-    assert response.count is None
+        query = client.from_("items").insert({"id": 1}).select().count(count)
+        with pytest.raises(APIError, match="no count"):
+            query.execute()

@@ -95,20 +95,20 @@ def test_an_ad_hoc_column_orders() -> None:
 
 class TestEqualsTheStringBuilder:
     @pytest.mark.parametrize("desc", [False, True])
-    @pytest.mark.parametrize("nullsfirst", [None, True, False])
+    @pytest.mark.parametrize("nulls_first", [None, True, False])
     def test_order(
         self,
         select_builder: SelectRequestBuilder[SyncHttpIO],
         desc: bool,
-        nullsfirst: bool | None,
+        nulls_first: bool | None,
     ) -> None:
         expected = select_builder.order(
-            "x", desc=desc, nullsfirst=nullsfirst
+            "x", desc=desc, nulls_first=nulls_first
         ).request.query.get("order")
         ordering = Column("x").desc() if desc else Column("x").asc()
-        if nullsfirst is True:
+        if nulls_first is True:
             ordering = ordering.nulls_first()
-        elif nullsfirst is False:
+        elif nulls_first is False:
             ordering = ordering.nulls_last()
 
         assert ordering.order_key == expected

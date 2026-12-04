@@ -2,7 +2,7 @@ import pytest
 from httpx import Client, MockTransport, Request, Response
 from supabase_utils.http.adapters.httpx import HttpxSession
 
-from postgrest import ResponseShape, SyncPostgrestClient
+from postgrest import ResultShape, SyncPostgrestClient
 from postgrest.request_builder import PostgrestRequest
 
 
@@ -55,7 +55,7 @@ def test_strip_nulls_rejects_explain() -> None:
 def test_strip_nulls_rejects_a_request_built_with_csv() -> None:
     with pytest.raises(ValueError, match=r"cannot be used with csv\(\)"):
         PostgrestRequest(
-            path=[], method="GET", body={}, shape=ResponseShape.CSV, strip_nulls=True
+            path=[], method="GET", body={}, shape=ResultShape.CSV, strip_nulls=True
         )
 
 

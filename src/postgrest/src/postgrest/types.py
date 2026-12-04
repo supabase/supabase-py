@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
 from enum import StrEnum
 
 FilterValue = str | int | float | bool
@@ -23,35 +24,17 @@ class CountMethod(StrEnum):
     ESTIMATED = "estimated"
 
 
-class Filters(StrEnum):
-    NOT = "not"
-    EQ = "eq"
-    NEQ = "neq"
-    GT = "gt"
-    GTE = "gte"
-    LT = "lt"
-    LTE = "lte"
-    IS = "is"
-    IS_DISTINCT = "isdistinct"
-    LIKE = "like"
-    LIKE_ALL = "like(all)"
-    LIKE_ANY = "like(any)"
-    ILIKE = "ilike"
-    ILIKE_ALL = "ilike(all)"
-    ILIKE_ANY = "ilike(any)"
-    FTS = "fts"
-    PLFTS = "plfts"
-    PHFTS = "phfts"
-    WFTS = "wfts"
-    IN = "in"
-    CS = "cs"
-    CD = "cd"
-    OV = "ov"
-    SL = "sl"
-    SR = "sr"
-    NXL = "nxl"
-    NXR = "nxr"
-    ADJ = "adj"
+@dataclass(frozen=True)
+class CountedResponse[T]:
+    """The result of a query that asked for the row count next to its data,
+    see the `count()` of a query builder."""
+
+    data: T
+    """What the query resolves to without the count."""
+
+    count: int
+    """The number of rows the query matches, which `limit()` and `range()`
+    do not reduce."""
 
 
 class Mutation(StrEnum):
@@ -61,22 +44,70 @@ class Mutation(StrEnum):
     DELETE = "delete"
 
 
-class ResponseShape(StrEnum):
-    """The shape of the response a query asks PostgREST for.
+class FilterOperator(StrEnum):
+    """A PostgREST filter operator, whose value is the token it is sent as.
 
-    It decides the `Accept` header of the request.
+    `TEXT_SEARCH` is sent prefixed by the query type and suffixed by the text
+    search configuration when either is given, as in `wfts(english)`.
     """
 
+    EQ = "eq"
+    NEQ = "neq"
+    GT = "gt"
+    GTE = "gte"
+    LT = "lt"
+    LTE = "lte"
+    IS_DISTINCT = "isdistinct"
+    IS = "is"
+    IN = "in"
+    LIKE = "like"
+    ILIKE = "ilike"
+    MATCH_REGEX = "match"
+    IMATCH_REGEX = "imatch"
+    LIKE_ALL_OF = "like(all)"
+    LIKE_ANY_OF = "like(any)"
+    ILIKE_ALL_OF = "ilike(all)"
+    ILIKE_ANY_OF = "ilike(any)"
+    CONTAINS = "cs"
+    CONTAINED_BY = "cd"
+    OVERLAPS = "ov"
+    RANGE_LT = "sl"
+    RANGE_GT = "sr"
+    RANGE_GTE = "nxl"
+    RANGE_LTE = "nxr"
+    RANGE_ADJACENT = "adj"
+    TEXT_SEARCH = "fts"
+
+
+class ResultShape(StrEnum):
+    """The form a `TableRequest` asks its result back in."""
+
     ROWS = "rows"
+    """Every matching row."""
+
     SINGLE = "single"
+    """Exactly one row; anything else is an error."""
+
+    MAYBE_SINGLE = "maybe_single"
+    """At most one row, or nothing."""
+
+    NONE = "none"
+    """No rows; the request runs for its effect only."""
+
+    HEAD = "head"
+    """No rows and no body, a `HEAD` request."""
+
     CSV = "csv"
+    """The rows rendered as csv text."""
+
     GEOJSON = "geojson"
-    PLAN = "plan"
+    """The rows as one GeoJSON object."""
 
+    EXPLAIN = "explain"
+    """The query plan instead of the rows."""
 
-class ReturnMethod(StrEnum):
-    MINIMAL = "minimal"
-    REPRESENTATION = "representation"
+    VALUE = "value"
+    """The response body of a function call as decoded, whatever its shape."""
 
 
 class TextSearchType(StrEnum):
@@ -88,7 +119,7 @@ class TextSearchType(StrEnum):
 
 
 _TEXT_SEARCH_OPERATORS = {
-    TextSearchType.PLAIN: Filters.PLFTS,
-    TextSearchType.PHRASE: Filters.PHFTS,
-    TextSearchType.WEB_SEARCH: Filters.WFTS,
+    TextSearchType.PLAIN: "plfts",
+    TextSearchType.PHRASE: "phfts",
+    TextSearchType.WEB_SEARCH: "wfts",
 }

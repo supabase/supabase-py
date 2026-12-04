@@ -27,12 +27,11 @@ from .table import (
 from .table_executor import _WRITES, AsyncTableExecutor, TableExecutor
 from .table_request import (
     ExplainOptions,
-    ResultShape,
     TableOperation,
     TableRequest,
     TableResult,
 )
-from .types import CountMethod
+from .types import CountedResponse, CountMethod, ResultShape
 
 if TYPE_CHECKING:
     from .column_expression import Column, NullableColumn
@@ -54,19 +53,6 @@ class _ProjectionOf[Row, Model](Protocol):
     def _projected_table(self) -> type[Table[Row, Any, Any]]: ...
 
     def _projected_model(self) -> type[Model]: ...
-
-
-@dataclass(frozen=True)
-class CountedResponse[T]:
-    """The result of a query that asked for the row count next to its data,
-    see `TypedTransformBuilder.count`."""
-
-    data: T
-    """What the query resolves to without the count."""
-
-    count: int
-    """The number of rows the query matches, which `limit()` and `range()`
-    do not reduce."""
 
 
 @dataclass(frozen=True)
