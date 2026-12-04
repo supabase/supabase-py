@@ -310,8 +310,8 @@ raise its level if you log at `INFO` or below.
 
 ## Closing the client
 
-Close the client to stop the session refresh and close its connections. An
-HTTP client you passed in as `http_session` stays yours to close.
+Close the client to stop the session refresh and close its connections. An HTTP
+client you passed in as `http_session` stays yours to close.
 
 ```python
 import os
