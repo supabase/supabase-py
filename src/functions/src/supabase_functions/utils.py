@@ -2,20 +2,20 @@ from collections.abc import Mapping, Sequence
 from enum import StrEnum
 
 from pydantic import BaseModel
+from supabase_utils.types import JSON
 
 type InvokeBody = (
     bytes
     | bytearray
     | memoryview
     | str
-    | Mapping[str, object]
-    | Sequence[object]
+    | Mapping[str, JSON]
+    | Sequence[JSON]
     | BaseModel
 )
 """The body of an invocation. A `str` is sent as text and `bytes` as binary
-data. A mapping, a sequence or a pydantic model is sent as JSON, serialized as
-`model_dump_json()` serializes a model, so a `date`, `datetime` or `UUID` in it
-is sent as its string."""
+data. A mapping or a sequence of JSON values is sent as JSON, and a pydantic
+model as `model_dump_json()` serializes it."""
 
 
 class FunctionRegion(StrEnum):

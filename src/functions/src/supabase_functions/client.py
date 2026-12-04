@@ -161,9 +161,8 @@ class FunctionsClient[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
                 query string, as in `hello?name=bob`, whose parameters are sent
                 with the request. A `#fragment` is dropped.
             body: the request body. A str is sent as text and bytes as binary
-                data. A mapping, a sequence or a pydantic model is sent as JSON,
-                serialized as `model_dump_json()` serializes a model, so a
-                `date`, `datetime` or `UUID` in it is sent as its string.
+                data. A mapping or a sequence of JSON values is sent as JSON,
+                and a pydantic model as `model_dump_json()` serializes it.
             region: the region to invoke the function in, a FunctionRegion or
                 any region name as a string
             headers: extra headers to send with the request
