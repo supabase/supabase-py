@@ -1783,6 +1783,7 @@ features:
     supporting_symbols:
       - StorageAPIErrorMessage
       - StorageError
+      - StorageVectorBucketError
       - parse_api_error
 
   # ── Storage: Vector Buckets ────────────────────────────────────────────────
