@@ -8,12 +8,7 @@ from supabase_utils.http.adapters.httpx import HttpxSession
 from supabase_utils.types import JSON
 
 from supabase_auth import SyncSupabaseAuthClient
-from supabase_auth.types import (
-    AuthChangeEvent,
-    AuthStateChange,
-    VerifyOtp,
-    VerifyOtpParams,
-)
+from supabase_auth.types import AuthChangeEvent, AuthStateChange
 
 USER: dict[str, JSON] = {
     "id": "11111111-1111-1111-1111-111111111111",
@@ -37,9 +32,10 @@ PENDING_EMAIL_CHANGE: dict[str, JSON] = {
     "code": "200",
 }
 
-EMAIL_CHANGE = VerifyOtp.token_hash(
-    token_hash="email-change-token-hash", type="email_change"
-)
+EMAIL_CHANGE: dict[str, Any] = {
+    "token_hash": "email-change-token-hash",
+    "type": "email_change",
+}
 
 
 def mock_client(
@@ -66,27 +62,27 @@ def events(changes: list[AuthStateChange]) -> list[AuthChangeEvent]:
     ("params", "event"),
     [
         pytest.param(
-            VerifyOtp.email(email="a@example.com", token="123456", type="recovery"),
+            {"email": "a@example.com", "token": "123456", "type": "recovery"},
             AuthChangeEvent.PASSWORD_RECOVERY,
             id="email-recovery",
         ),
         pytest.param(
-            VerifyOtp.token_hash(token_hash="token-hash", type="recovery"),
+            {"token_hash": "token-hash", "type": "recovery"},
             AuthChangeEvent.PASSWORD_RECOVERY,
             id="token-hash-recovery",
         ),
         pytest.param(
-            VerifyOtp.email(email="a@example.com", token="123456", type="magiclink"),
+            {"email": "a@example.com", "token": "123456", "type": "magiclink"},
             AuthChangeEvent.SIGNED_IN,
             id="email-magiclink",
         ),
         pytest.param(
-            VerifyOtp.token_hash(token_hash="token-hash", type="email"),
+            {"token_hash": "token-hash", "type": "email"},
             AuthChangeEvent.SIGNED_IN,
             id="token-hash-email",
         ),
         pytest.param(
-            VerifyOtp.mobile(phone="+15555550100", token="123456", type="sms"),
+            {"phone": "+15555550100", "token": "123456", "type": "sms"},
             AuthChangeEvent.SIGNED_IN,
             id="mobile-sms",
         ),
@@ -94,13 +90,13 @@ def events(changes: list[AuthStateChange]) -> list[AuthChangeEvent]:
     ],
 )
 def test_verify_otp_notifies_the_event_of_the_otp_type(
-    params: VerifyOtpParams, event: AuthChangeEvent
+    params: dict[str, Any], event: AuthChangeEvent
 ) -> None:
     client = mock_client()
     changes: list[AuthStateChange] = []
     client.on_auth_state_change(changes.append)
 
-    response = client.verify_otp(params)
+    response = client.verify_otp(**params)
 
     assert events(changes) == [AuthChangeEvent.INITIAL_SESSION, event]
     assert changes[-1].session == response.session
@@ -111,20 +107,20 @@ def test_verify_otp_notifies_the_event_of_the_otp_type(
     "params",
     [
         pytest.param(
-            VerifyOtp.token_hash(token_hash="token-hash", type="recovery"),
+            {"token_hash": "token-hash", "type": "recovery"},
             id="recovery",
         ),
         pytest.param(EMAIL_CHANGE, id="email-change"),
     ],
 )
 def test_verify_otp_without_a_session_notifies_nothing(
-    params: VerifyOtpParams,
+    params: dict[str, Any],
 ) -> None:
     client = mock_client(USER)
     changes: list[AuthStateChange] = []
     client.on_auth_state_change(changes.append)
 
-    response = client.verify_otp(params)
+    response = client.verify_otp(**params)
 
     assert response.user is not None
     assert response.user.email == "new@example.com"
@@ -149,7 +145,7 @@ def test_verify_otp_accepts_a_pending_secure_email_change(
     changes: list[AuthStateChange] = []
     client.on_auth_state_change(changes.append)
 
-    response = client.verify_otp(EMAIL_CHANGE)
+    response = client.verify_otp(**EMAIL_CHANGE)
 
     assert response.user is None
     assert response.session is None
@@ -171,24 +167,24 @@ def test_verify_otp_accepts_a_pending_secure_email_change(
         (EMAIL_CHANGE, {"msg": "Unexpected response", "code": "201"}),
         (EMAIL_CHANGE, {"code": "200"}),
         (
-            VerifyOtp.token_hash(token_hash="token-hash", type="magiclink"),
+            {"token_hash": "token-hash", "type": "magiclink"},
             PENDING_EMAIL_CHANGE,
         ),
         (
-            VerifyOtp.mobile(phone="+15555550100", token="123456", type="sms"),
+            {"phone": "+15555550100", "token": "123456", "type": "sms"},
             PENDING_EMAIL_CHANGE,
         ),
     ],
 )
 def test_verify_otp_rejects_other_bodies_without_a_user(
-    params: VerifyOtpParams, body: dict[str, Any]
+    params: dict[str, Any], body: dict[str, Any]
 ) -> None:
     client = mock_client(body)
     changes: list[AuthStateChange] = []
     client.on_auth_state_change(changes.append)
 
     with pytest.raises(ValidationError):
-        client.verify_otp(params)
+        client.verify_otp(**params)
 
     assert client.get_session() is None
     assert events(changes) == [AuthChangeEvent.INITIAL_SESSION]

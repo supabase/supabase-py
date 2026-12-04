@@ -69,7 +69,7 @@ def mock_client(
 
 
 def start_oauth_flow(client: SyncSupabaseAuthClient) -> str:
-    response = client.sign_in_with_oauth("github")
+    response = client.sign_in_with_oauth(provider="github")
     assert response.flow_id is not None
     return response.flow_id
 

@@ -7,7 +7,6 @@ from typing import TYPE_CHECKING
 
 import pytest
 from supabase import AsyncClient, Client, create_async_client, create_client
-from supabase_auth import SignUpWithPassword
 
 from taskboard.board import Board
 from taskboard.settings import Settings
@@ -40,7 +39,7 @@ async def sign_up(settings: Settings, name: str) -> User:
     password = secrets.token_urlsafe(16)
     client = create_async_client(settings.supabase_url, settings.publishable_key)
     response = await client.auth.sign_up(
-        SignUpWithPassword.email(email, password, data={"username": username})
+        email=email, password=password, data={"username": username}
     )
     assert response.user is not None
     return User(username, email, password, client, Board(client, response.user.id))

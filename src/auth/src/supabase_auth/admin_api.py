@@ -79,8 +79,9 @@ class SupabaseAuthAdminMFA[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
     @handle_http_io
     def delete_factor(
         self,
-        factor_id: UUID | str,
+        *,
         user_id: UUID | str,
+        factor_id: UUID | str,
     ) -> HttpMethod[AuthMFAAdminDeleteFactorResponse]:
         """
         Deletes a factor on a user.
@@ -665,7 +666,7 @@ class SupabaseAuthAdmin[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
 
     @handle_http_io
     def delete_user(
-        self, id: UUID | str, should_soft_delete: bool = False
+        self, user_id: UUID | str, *, should_soft_delete: bool = False
     ) -> HttpMethod[None]:
         """
         Delete a user. Requires a `service_role` key.
@@ -673,10 +674,10 @@ class SupabaseAuthAdmin[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
         This function should only be called on a server.
         Never expose your `service_role` key in the browser.
         """
-        validate_uuid(id)
+        validate_uuid(user_id)
         body = {"should_soft_delete": should_soft_delete}
         response = yield JSONRequest(
-            method="DELETE", path=["admin", "users", str(id)], body=body
+            method="DELETE", path=["admin", "users", str(user_id)], body=body
         )
         if not response.is_success:
             raise _handle_error_response(response)
