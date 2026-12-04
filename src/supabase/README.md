@@ -265,7 +265,7 @@ async with create_async_client(
     os.environ["SUPABASE_URL"], os.environ["SUPABASE_KEY"]
 ) as client:
     async with client.realtime.channel("room") as channel:
-        async for message in channel.messages:
+        async for message in channel.messages():
             if isinstance(message, BroadcastMessage):
                 print(message.payload)
 ```

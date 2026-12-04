@@ -300,7 +300,7 @@ async def test_binary_broadcast_round_trip(
     ):
         reply = await channel.send_broadcast("blob", data)
 
-        message = await channel.messages.__anext__()
+        message = await channel.messages().__anext__()
 
         assert (reply is not None) == ack
         assert isinstance(message, BroadcastMessage)
@@ -323,7 +323,7 @@ async def test_binary_frames_are_logged_without_their_content(
             client.channel("room") as channel,
         ):
             await channel.send_broadcast("blob", b"secret-binary-token")
-            await channel.messages.__anext__()
+            await channel.messages().__anext__()
 
     client_logs = "\n".join(
         record.getMessage()

@@ -132,7 +132,7 @@ async def server() -> AsyncIterator[FakeServer]:
 
 
 async def next_message(channel: RealtimeChannel) -> ChannelMessage:
-    return await asyncio.wait_for(anext(aiter(channel.messages)), timeout=2)
+    return await asyncio.wait_for(anext(aiter(channel.messages())), timeout=2)
 
 
 async def test_a_dropped_connection_is_reopened_and_the_channel_joined_again(

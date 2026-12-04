@@ -64,7 +64,7 @@ async def task_changes(
     async with client.realtime.channel(
         f"project-{project_id}-tasks", options
     ) as channel:
-        yield _decoded(channel.messages)
+        yield _decoded(channel.messages())
 
 
 async def _decoded(

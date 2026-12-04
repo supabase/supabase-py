@@ -473,7 +473,7 @@ channel joined in the meantime reuses it. Pass `0` to close it at once.
 opens a new connection.
 
 Messages queued on a channel, like the close message of `unsubscribe()`, can
-still be read from `channel.messages` after the connection is closed. Reading
+still be read from `channel.messages()` after the connection is closed. Reading
 past them raises `NotConnectedError` instead of waiting.
 
 `AsyncClient.realtime` returns the same `RealtimeClient` every time, so channels
@@ -496,7 +496,7 @@ Each wait is drawn at random between 0 and a backoff that starts at 1 second and
 doubles up to 30 seconds. There is no attempt limit. Every channel that was
 joined is joined again with its options and the current access token. The server
 removes the presence of a channel when its connection drops, so call `track()`
-again once `channel.messages` yields a `ChannelStateChange` with the state
+again once `channel.messages()` yields a `ChannelStateChange` with the state
 `JOINED`.
 
 `automatically_reconnect`, `exponential_delay` and `MaxRetriesExceeded` are
@@ -511,18 +511,18 @@ from realtime import ChannelStateChange, ChannelStates, RealtimeClient
 
 channel = RealtimeClient(url).channel("room")
 await channel.subscribe()
-async for message in channel.messages:
+async for message in channel.messages():
     if isinstance(message, ChannelStateChange):
         lost = message.state == ChannelStates.ERRORED
         print("connection lost" if lost else "joined again")
 ```
 
-`channel.messages` no longer raises the `websockets.ConnectionClosed` or
+`channel.messages()` no longer raises the `websockets.ConnectionClosed` or
 `TimeoutError` that dropped the connection of a joined channel. It yields a
 `ChannelStateChange` with the state `ERRORED` and that error, then one with the
 state `JOINED` once the channel is joined again, and keeps yielding the
 channel's messages. When the server rejects the new join for good, for example
-with an `AuthorizationError`, the channel is closed and `channel.messages`
+with an `AuthorizationError`, the channel is closed and `channel.messages()`
 raises that error. A rejected token is retried once with a fresh one first.
 
 `RealtimeClient.is_connected` is removed. `client.connection_state` is the
@@ -564,7 +564,7 @@ it.
 
 ## Realtime presence events have their own listener
 
-`channel.messages` no longer yields `PresenceJoin` and `PresenceLeave`. Call
+`channel.messages()` no longer yields `PresenceJoin` and `PresenceLeave`. Call
 `channel.presence_events()` before `subscribe()`; it yields `PresenceJoin`,
 `PresenceLeave` and the new `PresenceSync`. A channel with a presence listener
 at subscribe turns presence on, so
@@ -574,7 +574,7 @@ at subscribe turns presence on, so
 ```python skip
 options = RealtimeChannelOptions().presence(enabled=True)
 async with client.channel("room", options) as channel:
-    async for message in channel.messages:
+    async for message in channel.messages():
         if isinstance(message, PresenceJoin):
             print(message.new_presences)
 ```

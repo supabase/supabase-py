@@ -376,7 +376,7 @@ async def received[Change](
         connect_once(URL, transport=transport) as client,
         client.channel("room", options) as channel,
     ):
-        messages: AsyncIterator[ChannelMessage | Change] = channel.messages
+        messages: AsyncIterator[ChannelMessage | Change] = channel.messages()
         return [await anext(messages) for _ in changes]
 
 
@@ -387,7 +387,7 @@ class TestTypes:
             .postgres_changes(INSERT, Books)
             .postgres_changes(INSERT, "notes")
             .postgres_changes(DELETE, Authors)
-            .private(True)
+            .private()
         )
 
         assert_type(
@@ -545,7 +545,7 @@ class TestMessages:
 
         async with connect_once(URL, transport=transport) as client:
             channel = client.channel("room", options)
-            reader = asyncio.create_task(first(channel.messages))
+            reader = asyncio.create_task(first(channel.messages()))
             await asyncio.sleep(0)
             await channel.subscribe()
             message = await reader

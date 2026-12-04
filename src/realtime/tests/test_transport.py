@@ -77,7 +77,7 @@ async def test_the_client_connects_with_the_transport() -> None:
                 payload={"type": "broadcast", "event": "ping", "payload": {}},
             )
         )
-        message = await anext(channel.messages)
+        message = await anext(channel.messages())
 
     assert isinstance(message, BroadcastMessage)
     assert transport.urls == [f"{URL}/websocket?vsn=2.0.0"]
@@ -187,7 +187,7 @@ async def test_unsubscribing_without_a_connection_schedules_no_disconnect() -> N
 
 
 async def read_all(channel: RealtimeChannel) -> None:
-    async for _ in channel.messages:
+    async for _ in channel.messages():
         pass
 
 

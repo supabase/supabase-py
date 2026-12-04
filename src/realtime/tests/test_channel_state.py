@@ -133,7 +133,7 @@ async def test_phx_error_moves_the_channel_to_errored(server: FakeServer) -> Non
     await channel.subscribe()
 
     await server.send(channel.topic, ChannelEvents.error, channel.join_ref)
-    message = await asyncio.wait_for(channel.messages.__anext__(), timeout=1)
+    message = await asyncio.wait_for(channel.messages().__anext__(), timeout=1)
     state = channel.state
     await client.aclose()
 
@@ -147,7 +147,7 @@ async def test_phx_close_moves_the_channel_to_closed(server: FakeServer) -> None
     await channel.subscribe()
 
     await server.send(channel.topic, ChannelEvents.close, channel.join_ref)
-    message = await asyncio.wait_for(channel.messages.__anext__(), timeout=1)
+    message = await asyncio.wait_for(channel.messages().__anext__(), timeout=1)
     state = channel.state
     await client.aclose()
 
@@ -167,7 +167,7 @@ async def test_a_message_for_an_earlier_join_is_dropped(
     await server.send(
         channel.topic, ChannelEvents.broadcast, None, {"event": "a", "payload": {}}
     )
-    message = await asyncio.wait_for(channel.messages.__anext__(), timeout=1)
+    message = await asyncio.wait_for(channel.messages().__anext__(), timeout=1)
     state = channel.state
     await client.aclose()
 
@@ -183,7 +183,7 @@ async def test_phx_error_right_after_the_join_reply_leaves_the_channel_errored(
     channel = client.channel("room")
 
     reply = await channel.subscribe()
-    message = await asyncio.wait_for(channel.messages.__anext__(), timeout=1)
+    message = await asyncio.wait_for(channel.messages().__anext__(), timeout=1)
     state = channel.state
     await client.aclose()
 
@@ -198,7 +198,7 @@ async def test_unsubscribe_after_phx_error_sends_no_leave(server: FakeServer) ->
     channel = client.channel("room")
     await channel.subscribe()
     await server.send(channel.topic, ChannelEvents.error, channel.join_ref)
-    await asyncio.wait_for(channel.messages.__anext__(), timeout=1)
+    await asyncio.wait_for(channel.messages().__anext__(), timeout=1)
 
     await channel.unsubscribe()
 
@@ -211,7 +211,7 @@ async def test_an_errored_channel_can_subscribe_again(server: FakeServer) -> Non
     channel = client.channel("room")
     await channel.subscribe()
     await server.send(channel.topic, ChannelEvents.error, channel.join_ref)
-    await asyncio.wait_for(channel.messages.__anext__(), timeout=1)
+    await asyncio.wait_for(channel.messages().__anext__(), timeout=1)
 
     await channel.subscribe()
     joined = channel.joined

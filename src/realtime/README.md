@@ -42,7 +42,7 @@ async def get_token() -> str:
 async def main() -> None:
     async with connect_once(REALTIME_URL, get_token) as client:
         async with client.channel("test-channel") as channel:
-            async for message in channel.messages:
+            async for message in channel.messages():
                 print(message)
 
 
@@ -72,15 +72,15 @@ The client reconnects on its own, with an exponential backoff up to 30 seconds,
 and joins every channel again. Messages sent while disconnected are lost, and
 the server drops presence, so call `track()` again after a rejoin.
 
-`channel.messages` yields a `ChannelStateChange` when the connection drops
+`channel.messages()` yields a `ChannelStateChange` when the connection drops
 (`ERRORED`) and when the channel is joined again (`JOINED`). If the rejoin is
-rejected for good, `channel.messages` raises the error.
+rejected for good, `channel.messages()` raises the error.
 
 ```python
 from realtime import ChannelStateChange, ChannelStates
 
 async with client.channel("room") as channel:
-    async for message in channel.messages:
+    async for message in channel.messages():
         if isinstance(message, ChannelStateChange):
             if message.state == ChannelStates.ERRORED:
                 print("Connection lost:", message.error)
@@ -110,7 +110,7 @@ options = RealtimeChannelOptions().broadcast(ack=False, listen_self=False)
 
 async with client.channel("broadcast-test", options) as channel:
     await channel.send_broadcast("some-event", {"hello": "world"})
-    async for message in channel.messages:
+    async for message in channel.messages():
         if isinstance(message, BroadcastMessage):
             print(message.payload)
 ```
@@ -121,7 +121,7 @@ async with client.channel("broadcast-test", options) as channel:
   the server rejects the message.
 - With `listen_self=True` the client receives its own messages.
 - A `bytes` payload is sent as a binary frame and received as `bytes`.
-- `RealtimeChannelOptions().private(True)` lets RLS decide who may join.
+- `RealtimeChannelOptions().private()` lets RLS decide who may join.
 
 ### Broadcast without subscribing
 
@@ -202,7 +202,7 @@ options = RealtimeChannelOptions().postgres_changes(
 )
 
 async with client.channel("db-changes", options) as channel:
-    async for message in channel.messages:
+    async for message in channel.messages():
         if isinstance(message, PostgresChangesMessage):
             change = message.payload
             print(change.event, change.record, change.old_record)
@@ -260,7 +260,7 @@ options = (
 )
 
 async with client.channel("tasks", options) as channel:
-    async for message in channel.messages:
+    async for message in channel.messages():
         if isinstance(message, TableChangesMessage):
             change = message.payload
             if change.record is not None:

@@ -136,7 +136,7 @@ async def test_sends_bytes_as_octet_stream() -> None:
 async def test_marks_a_private_channel_in_the_query() -> None:
     session = FakeSession()
     client = RealtimeClient(REALTIME_URL, get_token, http_session=session)
-    channel = client.channel("room", RealtimeChannelOptions().private(True))
+    channel = client.channel("room", RealtimeChannelOptions().private())
 
     await channel.http_send("event", {})
 
@@ -263,7 +263,7 @@ async def test_http_send_sends_persist_in_the_query(
     session = FakeSession()
     client = RealtimeClient(REALTIME_URL, get_token, http_session=session)
 
-    await client.channel("room", RealtimeChannelOptions().private(True)).http_send(
+    await client.channel("room", RealtimeChannelOptions().private()).http_send(
         "event", {"a": 1}, persist=persist
     )
 
@@ -277,7 +277,7 @@ async def test_http_send_sends_no_persist_when_it_is_left_out() -> None:
     session = FakeSession()
     client = RealtimeClient(REALTIME_URL, get_token, http_session=session)
 
-    await client.channel("room", RealtimeChannelOptions().private(True)).http_send(
+    await client.channel("room", RealtimeChannelOptions().private()).http_send(
         "event", {}
     )
 
