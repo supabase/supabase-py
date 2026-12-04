@@ -112,6 +112,7 @@ from .types import (
     JWKSet,
     OAuthResponse,
     OtpChannel,
+    OtpType,
     Provider,
     Session,
     SignOutReason,
@@ -231,10 +232,9 @@ class SupabaseAuthHttpClient[
         redirect_to: str | None,
         pkce_flow: _PKCEFlow | None,
     ) -> HttpMethod[SSOResponse]:
-        body = {
-            **body,
-            "redirect_to": self._redirect_with_flow_id(redirect_to, pkce_flow),
-        }
+        redirect_to = self._redirect_with_flow_id(redirect_to, pkce_flow)
+        if redirect_to is not None:
+            body = {**body, "redirect_to": redirect_to}
         response = yield JSONRequest(
             method="POST",
             path=["sso"],
@@ -358,7 +358,7 @@ class SupabaseAuthHttpClient[
 
     @handle_http_io
     def _verify_otp(
-        self, body: dict[str, JSON], type: str, redirect_to: str | None
+        self, body: dict[str, JSON], otp_type: OtpType, redirect_to: str | None
     ) -> HttpMethod[AuthResponse]:
         response = yield JSONRequest(
             method="POST",
@@ -366,7 +366,7 @@ class SupabaseAuthHttpClient[
             body=body,
             query=_redirect_to_as_query(redirect_to),
         )
-        return _parse_verify_otp_response(response, type)
+        return _parse_verify_otp_response(response, otp_type)
 
     @handle_http_io
     def _reauthenticate(self, session: Session) -> HttpMethod[AuthResponse]:
@@ -1358,7 +1358,7 @@ class AsyncSupabaseAuthClient(
     async def verify_otp(
         self,
         *,
-        type: EmailOtpType | Literal["sms", "phone_change"],
+        type: OtpType,
         email: str | None = None,
         phone: str | None = None,
         token: str | None = None,
@@ -2358,7 +2358,7 @@ class SyncSupabaseAuthClient(SupabaseAuthHttpClient[SyncHttpIO, _SyncSessionMana
     def verify_otp(
         self,
         *,
-        type: EmailOtpType | Literal["sms", "phone_change"],
+        type: OtpType,
         email: str | None = None,
         phone: str | None = None,
         token: str | None = None,

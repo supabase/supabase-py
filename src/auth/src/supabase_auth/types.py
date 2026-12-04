@@ -57,6 +57,9 @@ EmailOtpType = Literal[
     "signup", "invite", "magiclink", "recovery", "email_change", "email"
 ]
 
+OtpType = EmailOtpType | Literal["sms", "phone_change"]
+"""The type of an OTP sent by email or to a phone number."""
+
 AuthFlowType = Literal["pkce", "implicit"]
 
 OtpChannel = Literal["sms", "whatsapp"]
