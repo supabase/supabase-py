@@ -210,7 +210,7 @@ features:
       - AsyncSupabaseAuthClient.link_identity
       - SyncSupabaseAuthClient.link_identity
     supporting_symbols:
-      - LinkIdentityResponse
+      - OAuthResponse
   auth.identities.unlink_identity:
     status: implemented
     symbols:
@@ -492,7 +492,7 @@ features:
       - SupabaseAuthAdminOAuth.get_client
   auth.oauth_admin.list_clients:
     status: implemented
-    note: "Accessible via admin.oauth.list_clients(params); supports pagination via x-total-count and Link headers."
+    note: "Accessible via admin.oauth.list_clients(page, per_page); supports pagination via x-total-count and Link headers."
     symbols:
       - SupabaseAuthAdminOAuth.list_clients
     supporting_symbols:
