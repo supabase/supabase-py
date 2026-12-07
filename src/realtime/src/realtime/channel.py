@@ -678,6 +678,7 @@ class RealtimeChannel(Generic[Change]):
                 "RealtimeChannel.subscribe",
                 f"the connection dropped before the join of {self.topic!r} completed",
             )
+        await self.socket._refresh_token()
 
     async def _join_once(
         self, attempt: object, clear_messages: bool

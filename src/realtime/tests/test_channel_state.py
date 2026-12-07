@@ -428,14 +428,20 @@ async def test_the_rejoin_after_phx_error_joins_with_a_fresh_token(
     server: FakeServer, rejoin_delays: RejoinDelays
 ) -> None:
     rejoin_delays.seconds = 0.01
-    tokens = iter(["first", "second", "third"])
+    calls = 0
+    heartbeat_refreshed = asyncio.Event()
 
     async def get_token() -> str:
-        return next(tokens)
+        nonlocal calls
+        calls += 1
+        if calls == 3:
+            heartbeat_refreshed.set()
+        return f"token-{calls}"
 
     client = RealtimeClient(server.url, get_token)
     channel = client.channel("room")
     await channel.subscribe()
+    await asyncio.wait_for(heartbeat_refreshed.wait(), timeout=1)
     await server.send(channel.topic, ChannelEvents.ERROR, channel.join_ref)
     await next_message(channel)
 
@@ -443,7 +449,7 @@ async def test_the_rejoin_after_phx_error_joins_with_a_fresh_token(
     await client.aclose()
 
     assert joined == ChannelStateChange(ChannelStates.JOINED)
-    assert server.joins()[-1].payload["access_token"] == "third"
+    assert server.joins()[-1].payload["access_token"] == "token-4"
 
 
 def test_the_rejoin_delays() -> None:
