@@ -213,7 +213,7 @@ as a list, as `delete()` does.
 
 Vector `get_bucket` and `get_index` return `None` only when the bucket or the
 index does not exist. Any other error, such as an expired token, raises
-`StorageApiError` instead of returning `None`.
+`StorageAPIError` instead of returning `None`.
 
 `vectors().bucket_pages()`, `from_(bucket).index_pages()` and
 `index(name).pages()` iterate over every page, following `next_token`.

@@ -37,8 +37,8 @@ from yarl import URL
 
 from ._parsing import InvalidResponseBodyError, parse_json, parse_object, parse_rows
 from .exceptions import (
-    PostgrestAPIError,
     APIErrorFromJSON,
+    PostgrestAPIError,
     _decode_body,
     generate_default_error_message,
 )
