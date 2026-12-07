@@ -952,9 +952,9 @@ Every exception the packages raise themselves inherits from
 `supabase_utils.errors.SupabaseError`, re-exported as `supabase.SupabaseError`,
 so `except SupabaseError` catches any failure the SDK reports. The hierarchy is
 described in the [error handling](src/supabase/README.md#error-handling) section
-of the README. A send on a lost realtime connection raises `RealtimeNotConnectedError`,
-with the `websockets.ConnectionClosed` or built-in `TimeoutError` that dropped
-it as the `__cause__`.
+of the README. A send on a lost realtime connection raises
+`RealtimeNotConnectedError`, with the `websockets.ConnectionClosed` or built-in
+`TimeoutError` that dropped it as the `__cause__`.
 
 An invalid argument raises the built-in `ValueError`, or `TypeError` for an
 argument of the wrong type, as in the standard library. The supabase client
@@ -965,23 +965,23 @@ HTTP status as `status_code`, with the `response` next to it. The `status`
 attributes are renamed and the constructors take the status as a keyword
 argument.
 
-| Package              | Before                                                      | After                                                                                                                                |
-| -------------------- | ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| `supabase_auth`      | `AuthApiError.status`                                       | `AuthAPIError.status_code`                                                                                                           |
-| `supabase_auth`      | `AuthUnknownError.status`, `AuthUnknownError.data`          | `AuthUnknownError.status_code`, `AuthUnknownError.response.content`, a subclass of `AuthAPIError`                                    |
-| `supabase_auth`      | `AuthImplicitGrantRedirectError(message, details)`          | `AuthImplicitGrantRedirectError(message, error=..., code=...)`. `details` is replaced by `.error` and `.code`                        |
-| `supabase_auth`      | `AuthRetryableError(message, status)`                       | `AuthRetryableError(message, status_code=...)`, a subclass of `AuthAPIError`                                                         |
-| `supabase_auth`      | `AuthWeakPasswordError(message, status, reasons)`           | `AuthWeakPasswordError(message, status_code=..., reasons=...)`, a subclass of `AuthAPIError`                                         |
-| `supabase_auth`      | `CustomAuthError`, `.status` on its subclasses              | Removed. `AuthSessionMissingError` and the other errors the client raises on its own inherit `AuthError` directly and have no status |
-| `postgrest`          | `APIError(error)`                                           | `PostgrestAPIError(error, status_code=..., response=...)`, with `status_code` and `response` attributes                                       |
-| `postgrest`          | `str(error)` was the error dictionary                       | `str(error)` is the error message, `error.json()` is the dictionary                                                                  |
-| `storage3`           | `StorageApiError(message=..., code=..., status=...)`        | `StorageAPIError(message, status_code=..., code=..., response=...)`                                                                  |
-| `storage3`           | `StorageApiError.status`                                    | `StorageAPIError.status_code`                                                                                                        |
-| `supabase_functions` | `FunctionsError(message, name, status)`, `.name`, `.status` | `FunctionsError(message)`. Use `type(error).__name__` for the name; the status lives on the response errors                          |
-| `supabase_functions` | `FunctionsHttpError(message, code)`, `.status`              | `FunctionsHTTPError(message, status_code=..., response=...)`, `.status_code`                                                         |
-| `supabase_functions` | `FunctionsRelayError(message, code)`, `.status`             | `FunctionsRelayError(message, status_code=..., response=...)`, `.status_code`                                                        |
-| `realtime`           | `realtime.client.MaxRetriesExceeded`, an `Exception`        | Removed. `RealtimeClient` reconnects on its own                                                                                      |
-| `realtime`           | A failed `subscribe()` raised `Exception`                   | It raises a `RealtimeError`: `RealtimeChannelJoinError`, `RealtimeAuthorizationError`, `RealtimeTimeoutError` or `RealtimeNotConnectedError`                 |
+| Package              | Before                                                      | After                                                                                                                                                |
+| -------------------- | ----------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `supabase_auth`      | `AuthApiError.status`                                       | `AuthAPIError.status_code`                                                                                                                           |
+| `supabase_auth`      | `AuthUnknownError.status`, `AuthUnknownError.data`          | `AuthUnknownError.status_code`, `AuthUnknownError.response.content`, a subclass of `AuthAPIError`                                                    |
+| `supabase_auth`      | `AuthImplicitGrantRedirectError(message, details)`          | `AuthImplicitGrantRedirectError(message, error=..., code=...)`. `details` is replaced by `.error` and `.code`                                        |
+| `supabase_auth`      | `AuthRetryableError(message, status)`                       | `AuthRetryableError(message, status_code=...)`, a subclass of `AuthAPIError`                                                                         |
+| `supabase_auth`      | `AuthWeakPasswordError(message, status, reasons)`           | `AuthWeakPasswordError(message, status_code=..., reasons=...)`, a subclass of `AuthAPIError`                                                         |
+| `supabase_auth`      | `CustomAuthError`, `.status` on its subclasses              | Removed. `AuthSessionMissingError` and the other errors the client raises on its own inherit `AuthError` directly and have no status                 |
+| `postgrest`          | `APIError(error)`                                           | `PostgrestAPIError(error, status_code=..., response=...)`, with `status_code` and `response` attributes                                              |
+| `postgrest`          | `str(error)` was the error dictionary                       | `str(error)` is the error message, `error.json()` is the dictionary                                                                                  |
+| `storage3`           | `StorageApiError(message=..., code=..., status=...)`        | `StorageAPIError(message, status_code=..., code=..., response=...)`                                                                                  |
+| `storage3`           | `StorageApiError.status`                                    | `StorageAPIError.status_code`                                                                                                                        |
+| `supabase_functions` | `FunctionsError(message, name, status)`, `.name`, `.status` | `FunctionsError(message)`. Use `type(error).__name__` for the name; the status lives on the response errors                                          |
+| `supabase_functions` | `FunctionsHttpError(message, code)`, `.status`              | `FunctionsHTTPError(message, status_code=..., response=...)`, `.status_code`                                                                         |
+| `supabase_functions` | `FunctionsRelayError(message, code)`, `.status`             | `FunctionsRelayError(message, status_code=..., response=...)`, `.status_code`                                                                        |
+| `realtime`           | `realtime.client.MaxRetriesExceeded`, an `Exception`        | Removed. `RealtimeClient` reconnects on its own                                                                                                      |
+| `realtime`           | A failed `subscribe()` raised `Exception`                   | It raises a `RealtimeError`: `RealtimeChannelJoinError`, `RealtimeAuthorizationError`, `RealtimeTimeoutError` or `RealtimeNotConnectedError`         |
 | `realtime`           | `AuthorizationError(message)`, never raised                 | `RealtimeAuthorizationError(topic, reason)`, a `RealtimeChannelJoinError` raised when the server rejects the token or the RLS policies deny the join |
 
 The auth errors are no longer dataclasses. `str(error)` returns the message for

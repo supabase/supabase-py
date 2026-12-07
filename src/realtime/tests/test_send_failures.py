@@ -10,9 +10,9 @@ from websockets.exceptions import ConnectionClosed, ConnectionClosedError
 
 from realtime import (
     RealtimeChannelNotJoinedError,
+    RealtimeError,
     RealtimeNotConnectedError,
     RealtimePushRejectedError,
-    RealtimeError,
     RealtimeTimeoutError,
 )
 from realtime._serializer import decode, encode
