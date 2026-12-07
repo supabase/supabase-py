@@ -1761,15 +1761,14 @@ features:
 
   storage.configuration.auto_retry:
     status: implemented
-    note: "max_attempts (an int, 3 by default, the first attempt included, 1 turns retries off) on the storage client constructors and on StorageClientOptions. Only requests that read are retried: GET and HEAD, and the POST of list(), which lists the objects of a bucket. The statuses are 408, 429, 500, 502, 503, 504 and Cloudflare 52x, and a 429 only with a usable Retry-After. The wait is the Retry-After of the response up to 20 seconds, a longer one ends the retries, and otherwise a random duration from 0 to min(20 seconds, 500 milliseconds * 2^(n-1)). A resumable upload retries with the RetryPolicy of its own, not max_attempts. Nothing else is configurable."
+    note: "max_retries (an int, 2 by default, the retries after the first attempt, 0 turns retries off) on the storage client constructors and on StorageClientOptions. Only requests that read are retried: GET and HEAD, and the POST of list(), which lists the objects of a bucket. The statuses are 408, 429, 500, 502, 503, 504 and Cloudflare 52x, and a 429 only with a usable Retry-After. The wait is the Retry-After of the response up to 20 seconds, a longer one ends the retries, and otherwise a random duration from 0 to min(20 seconds, 500 milliseconds * 2^(n-1)). A resumable upload retries with the RetryPolicy of its own, not max_retries. Nothing else is configurable."
     symbols:
       - AsyncStorageClient
       - SyncStorageClient
     supporting_symbols:
       - StorageRetry
-      - StorageRetry.max_retries
       - StorageRetry.for_request
-      - validate_max_attempts
+      - validate_max_retries
       - StorageClientOptions
       - AsyncClient
       - Client

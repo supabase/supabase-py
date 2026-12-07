@@ -96,6 +96,7 @@ def test_sets_are_frozen_and_the_policy_hashable() -> None:
     [
         ({"max_retries": -1}, "max_retries must be a non-negative integer"),
         ({"max_retries": 2.5}, "max_retries must be a non-negative integer"),
+        ({"max_retries": True}, "max_retries must be a non-negative integer"),
         ({"max_retries": float("nan")}, "max_retries must be a non-negative integer"),
         ({"max_retries": float("inf")}, "max_retries must be a non-negative integer"),
         ({"base_delay": -1}, "base_delay must be a non-negative number"),
@@ -465,15 +466,15 @@ def test_storage_backs_off_with_full_jitter_from_half_a_second() -> None:
 
 
 @pytest.mark.usefixtures("upper_bound")
-def test_storage_attempts_count_the_first_one() -> None:
-    assert StorageRetry(max_attempts=1).delay(make_response(503), 0) is None
-    assert StorageRetry(max_attempts=5).max_retries == 4
+def test_storage_retries_exclude_the_first_attempt() -> None:
+    assert StorageRetry(max_retries=0).delay(make_response(503), 0) is None
+    assert StorageRetry().max_retries == 2
 
 
-@pytest.mark.parametrize("max_attempts", [0, -1, 2.5, True])
-def test_storage_rejects_an_invalid_attempt_count(max_attempts: Any) -> None:
-    with pytest.raises(ValueError, match="max_attempts must be a positive integer"):
-        StorageRetry(max_attempts=max_attempts)
+@pytest.mark.parametrize("max_retries", [-1, 2.5, True])
+def test_storage_rejects_an_invalid_retry_count(max_retries: Any) -> None:
+    with pytest.raises(ValueError, match="max_retries must be a non-negative integer"):
+        StorageRetry(max_retries=max_retries)
 
 
 @pytest.mark.usefixtures("upper_bound")

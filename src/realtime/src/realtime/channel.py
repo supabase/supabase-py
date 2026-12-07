@@ -12,7 +12,7 @@ import websockets
 from postgrest import Column, Filter, NullableColumn, Table, TableDefinition
 from pydantic import ValidationError
 from supabase_utils._logging import get_logger
-from supabase_utils.http.request import Request, validate_request_timeout
+from supabase_utils.http.request import Request
 from supabase_utils.types import JSONParser
 from typing_extensions import TypeVar
 
@@ -1117,7 +1117,6 @@ class RealtimeChannel(Generic[Change]):
         data: Mapping[str, JSON] | Buffer,
         *,
         persist: BroadcastPersistence | None = None,
-        request_timeout: float | None = None,
     ) -> None:
         """
         Send a broadcast message through the Realtime REST API.
@@ -1126,7 +1125,8 @@ class RealtimeChannel(Generic[Change]):
         connection is not used, so this suits fire and forget broadcasts from
         server code. The request is never retried, since a retry could
         deliver the broadcast twice. Returning means the server accepted the
-        broadcast.
+        broadcast. The call may take the ``timeout`` of the client. Wrap it
+        in ``asyncio.timeout()`` to give it less.
 
         Args:
             event: The name of the broadcast event
@@ -1135,8 +1135,6 @@ class RealtimeChannel(Generic[Change]):
             persist: Asks the server to store the message so that it can be
                 replayed. The server stores it after it answers, so returning does
                 not mean the message was stored.
-            request_timeout: Seconds the whole call may take. None uses the
-                ``timeout`` of the client.
 
         Raises:
             ValueError: If ``persist`` is set on a channel that is not
@@ -1144,18 +1142,18 @@ class RealtimeChannel(Generic[Change]):
             RealtimeError: If the client has no ``http_session``.
             RealtimeAPIError: If the server answers with a status other
                 than 202.
-            RealtimeTimeoutError: If the call takes longer than the timeout.
+            RealtimeTimeoutError: If the call takes longer than the
+                ``timeout`` of the client.
             SupabaseTransportError: If the request fails before a response
                 is read.
         """
-        validate_request_timeout(request_timeout)
         self._check_persist("http_send", persist)
         session = self.socket.http_session
         if session is None:
             raise RealtimeError(
                 "RealtimeChannel.http_send() needs the http_session of the RealtimeClient"
             )
-        seconds = self.socket.timeout if request_timeout is None else request_timeout
+        seconds = self.socket.timeout
         deadline = asyncio.timeout(seconds)
         try:
             async with deadline:

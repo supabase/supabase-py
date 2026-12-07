@@ -94,7 +94,7 @@ Each service retries failed reads as it specifies. Writes are never retried.
 
 - Database: `PostgrestClientOptions(retry=False)` turns retries off, and
   `.retry(False)` does so for one query.
-- Storage: `StorageClientOptions(max_attempts=1)` turns retries off.
+- Storage: `StorageClientOptions(max_retries=0)` turns retries off.
 - Auth and edge functions: the global `retry` sets the `RetryPolicy`, and
   `RetryPolicy(max_retries=0)` turns retries off.
 
