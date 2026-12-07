@@ -1271,7 +1271,7 @@ features:
 
   realtime.channel.subscribe:
     status: implemented
-    note: "subscribe() waits for the join reply at most the client's timeout (10 seconds by default), or longer with wait_for_postgres_changes() (see postgres_changes_wait), then raises RealtimeTimeoutError and leaves the join. A rejected join raises ChannelJoinError with the server's reason and code, or AuthorizationError for a rejected token or an RLS denial; a dropped connection raises NotConnectedError."
+    note: "subscribe() waits for each join reply at most the client's timeout (10 seconds by default), or longer with wait_for_postgres_changes() (see postgres_changes_wait), then raises RealtimeTimeoutError and leaves the join. A rejected join raises ChannelJoinError with the server's reason and code, or AuthorizationError for a rejected token or an RLS denial; a dropped connection raises NotConnectedError, and a phx_close before the reply raises ChannelClosedError. A phx_error on a joined channel yields a ChannelErrorMessage and joins the channel again after 1, 2, 5 and then every 10 seconds while the socket is open, yielding a ChannelStateChange once joined. A phx_error on a join in flight retries the join with the same delays, and subscribe() waits for the later join, without a limit on the attempts. A phx_close during a rejoin delay ends the rejoin."
     symbols:
       - RealtimeChannel.subscribe
     supporting_symbols:

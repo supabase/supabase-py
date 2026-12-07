@@ -73,6 +73,13 @@ if TYPE_CHECKING:
 
 logger = RedactingLoggerAdapter(get_logger("realtime.channel"))
 
+_REJOIN_DELAYS = (1.0, 2.0, 5.0, 10.0)
+
+
+def _rejoin_delay(attempt: int) -> float:
+    return _REJOIN_DELAYS[min(attempt, len(_REJOIN_DELAYS)) - 1]
+
+
 _SERVER_POSTGRES_CHANGES_WAIT_TIMEOUT = 15.0
 _POSTGRES_CHANGES_WAIT_GRACE = 10.0
 
@@ -379,7 +386,8 @@ class ChannelStateChange:
     Yielded by `RealtimeChannel.messages()` when the connection of a joined
     channel drops, with the state `ERRORED` and the error that dropped it, or
     when `RealtimeClient.aclose()` closes it, with the state `ERRORED` and no
-    error, and when the client joined the channel again, with the state
+    error, and when the client joined the channel again, after a dropped
+    connection or a `ChannelErrorMessage` on a joined channel, with the state
     `JOINED`.
     """
 
@@ -438,6 +446,8 @@ class RealtimeChannel(Generic[Change]):
         self._subscribe_attempt: object | None = None
         self._rejoin_pending = False
         self._rejoin_authorization_failed = False
+        self._rejoin_attempt = 0
+        self._rejoin_task: asyncio.Task[None] | None = None
         self._presence_enabled = False
         self._presence_on = False
         self._presence_listeners: dict[asyncio.Queue[QueuedPresenceEvent], bool] = {}
@@ -463,11 +473,12 @@ class RealtimeChannel(Generic[Change]):
             if message.join_ref is not None and message.join_ref != self.join_ref:
                 logger.debug("Ignoring %s of an earlier join", describe(message))
                 return
-            self._fail_pending_pushes()
-            if message.event == ChannelEvents.ERROR:
-                self._on_error()
-            else:
+            if message.event == ChannelEvents.CLOSE:
+                self._fail_pending_pushes()
                 self._on_close()
+            elif self.state != ChannelStates.ERRORED:
+                self._fail_pending_pushes()
+                self._on_error()
         if message.event in (ChannelEvents.PRESENCE_STATE, ChannelEvents.PRESENCE_DIFF):
             self._apply_presence(message)
             return
@@ -559,7 +570,7 @@ class RealtimeChannel(Generic[Change]):
         return False
 
     def _on_client_stopped(self) -> None:
-        if self.state == ChannelStates.JOINING:
+        if self.state in (ChannelStates.JOINING, ChannelStates.ERRORED):
             self._subscribe_attempt = None
         self._fail_pending_pushes()
         if self._wait_for_rejoin(None):
@@ -571,13 +582,18 @@ class RealtimeChannel(Generic[Change]):
         if self.state in (ChannelStates.LEAVING, ChannelStates.CLOSED):
             return
         logger.info("channel %s errored", self.topic)
+        joined = self.state == ChannelStates.JOINED
         self.state = ChannelStates.ERRORED
+        if joined:
+            self._rejoin_pending = True
+            self._rejoin_task = asyncio.create_task(self._rejoin(wait_first=True))
 
     def _on_close(self) -> None:
         if self.state == ChannelStates.LEAVING:
             return
         logger.info("channel %s was closed by the server", self.topic)
         self.state = ChannelStates.CLOSED
+        self._rejoin_pending = False
 
     async def __aenter__(self) -> Self:
         await self.subscribe()
@@ -595,7 +611,11 @@ class RealtimeChannel(Generic[Change]):
 
         When the connection of the joined channel drops, the client joins it
         again on its own once it reconnected. After `RealtimeClient.aclose()`,
-        it joins it again on the next connect.
+        it joins it again on the next connect. When the server reports an
+        error of the channel with a `ChannelErrorMessage`, the client joins it
+        again after 1, 2, 5 and then every 10 seconds, until a join succeeds.
+        A join in flight that gets such an error is retried the same way, and
+        this call keeps waiting for the later join.
 
         Returns:
             The server's reply to the join.
@@ -612,6 +632,8 @@ class RealtimeChannel(Generic[Change]):
                 `RealtimeChannelOptions.wait_for_postgres_changes()`.
             NotConnectedError: If the connection drops before the server
                 replies.
+            ChannelClosedError: If the server closes the channel before it
+                replies to the join.
             RealtimeError: If the ``postgres_changes`` bindings in the
                 server's reply do not match the requested ones (the channel is left
                 first), or if `unsubscribe()` or `RealtimeClient.aclose()` is called
@@ -620,6 +642,7 @@ class RealtimeChannel(Generic[Change]):
         attempt = object()
         self._subscribe_attempt = attempt
         self._rejoin_pending = False
+        self._rejoin_attempt = 0
         self._raise_if_topic_is_taken()
         self._presence_enabled = self.options.presence_enabled or bool(
             self._presence_listeners
@@ -629,6 +652,55 @@ class RealtimeChannel(Generic[Change]):
         return await self._join(attempt, clear_messages=True)
 
     async def _join(self, attempt: object, *, clear_messages: bool) -> ReplyMessage:
+        while (reply := await self._join_once(attempt, clear_messages)) is None:
+            await self._wait_before_rejoin(attempt)
+            clear_messages = False
+        return reply
+
+    async def _wait_before_rejoin(self, attempt: object) -> None:
+        while True:
+            failure = self.socket._connection_failure
+            if failure is not None and not failure.done():
+                self._rejoin_attempt += 1
+                delay = _rejoin_delay(self._rejoin_attempt)
+                logger.info(
+                    "joining channel %s again in %.0f seconds", self.topic, delay
+                )
+                stopped = asyncio.get_running_loop().create_future()
+                self._closed = stopped
+                await asyncio.wait(
+                    (stopped, failure),
+                    timeout=delay,
+                    return_when=asyncio.FIRST_COMPLETED,
+                )
+            self._raise_if_rejoin_ended(attempt, failure)
+            try:
+                await self.socket._refresh_token()
+            except Exception as exception:
+                logger.warning(
+                    "could not refresh the access token to join %s again: %s",
+                    self.topic,
+                    type(exception).__name__,
+                )
+                continue
+            self._raise_if_rejoin_ended(attempt, failure)
+            return
+
+    def _raise_if_rejoin_ended(
+        self, attempt: object, failure: asyncio.Future[Message] | None
+    ) -> None:
+        self._raise_if_join_was_stopped(attempt)
+        if self.state == ChannelStates.CLOSED:
+            raise ChannelClosedError(self.topic, self._system_error)
+        if failure is None or failure.done():
+            raise NotConnectedError(
+                "RealtimeChannel.subscribe",
+                f"the connection dropped before the join of {self.topic!r} completed",
+            )
+
+    async def _join_once(
+        self, attempt: object, clear_messages: bool
+    ) -> ReplyMessage | None:
         self._raise_if_join_was_stopped(attempt)
         self._raise_if_topic_is_taken()
         self.socket.channels[self.topic] = self
@@ -662,28 +734,35 @@ class RealtimeChannel(Generic[Change]):
         failure = self.socket._connection_failure
         try:
             msg = await self.socket._send(
-                message, reply_timeout=options._join_timeout(self.socket.timeout)
+                message,
+                reply_timeout=options._join_timeout(self.socket.timeout),
+                channel_closed=self._closed,
             )
         except asyncio.CancelledError:
             await self._stop_cancelled_join(attempt, join_ref, failure)
             raise
         except Exception as exc:
             self._raise_if_join_was_stopped(attempt)
-            self.state = ChannelStates.CLOSED
             connection_failed = failure is not None and failure.done()
+            if self.state == ChannelStates.ERRORED and not connection_failed:
+                return None
+            self.state = ChannelStates.CLOSED
             if isinstance(exc, RealtimeTimeoutError) and not connection_failed:
                 await self._leave_cancelled_join(join_ref, failure)
                 raise
             if connection_failed or isinstance(
                 exc, (websockets.ConnectionClosed, OSError)
             ):
+                cause = exc.__cause__ if isinstance(exc, ChannelClosedError) else None
                 raise NotConnectedError(
                     "RealtimeChannel.subscribe",
                     f"the connection dropped before the join of {self.topic!r} completed",
-                ) from exc
+                ) from cause or exc
             raise
         logger.debug("join reply on %s: %s", self.topic, msg.payload.status)
         self._raise_if_join_was_stopped(attempt)
+        if self.state == ChannelStates.ERRORED:
+            return None
         if not isinstance(msg.payload, SuccessReplyMessage):
             self.state = ChannelStates.CLOSED
             reason = msg.payload.response.get("reason")
@@ -701,6 +780,7 @@ class RealtimeChannel(Generic[Change]):
         self._map_binding_ids(server_bindings or ())
         if self.state == ChannelStates.JOINING:
             self.state = ChannelStates.JOINED
+            self._rejoin_attempt = 0
         try:
             await self.socket._send_token_if_changed(self, payload.access_token)
         except asyncio.CancelledError:
@@ -708,33 +788,44 @@ class RealtimeChannel(Generic[Change]):
             raise
         return msg
 
-    async def _rejoin(self) -> None:
-        if not self._rejoin_pending:
-            return
-        attempt = object()
-        self._subscribe_attempt = attempt
-        try:
-            await self._join(attempt, clear_messages=False)
-        except Exception as error:
-            if self._subscribe_attempt is not attempt or not self._rejoin_pending:
+    async def _rejoin(self, *, wait_first: bool = False) -> None:
+        if not wait_first:
+            self._rejoin_attempt = 0
+        while self._rejoin_pending:
+            attempt = object()
+            self._subscribe_attempt = attempt
+            try:
+                if wait_first:
+                    await self._wait_before_rejoin(attempt)
+                await self._join(attempt, clear_messages=False)
+            except Exception as error:
+                if self._subscribe_attempt is not attempt or not self._rejoin_pending:
+                    return
+                retry_authorization = (
+                    isinstance(error, AuthorizationError)
+                    and not self._rejoin_authorization_failed
+                )
+                if _is_fatal(error) and not retry_authorization:
+                    self._fail_rejoin(error)
+                    return
+                self._rejoin_authorization_failed = isinstance(
+                    error, AuthorizationError
+                )
+                self.state = ChannelStates.ERRORED
+                logger.warning("could not join channel %s again: %r", self.topic, error)
+                if wait_first and self.socket._is_connected():
+                    continue
                 return
-            retry_authorization = (
-                isinstance(error, AuthorizationError)
-                and not self._rejoin_authorization_failed
-            )
-            if _is_fatal(error) and not retry_authorization:
-                self._fail_rejoin(error)
+            if (
+                self._subscribe_attempt is not attempt
+                or self.state != ChannelStates.JOINED
+            ):
                 return
-            self._rejoin_authorization_failed = isinstance(error, AuthorizationError)
-            self.state = ChannelStates.ERRORED
-            logger.warning("could not join channel %s again: %r", self.topic, error)
+            self._rejoin_pending = False
+            self._rejoin_authorization_failed = False
+            logger.info("joined channel %s again", self.topic)
+            self._enqueue(ChannelStateChange(ChannelStates.JOINED))
             return
-        if self._subscribe_attempt is not attempt or self.state != ChannelStates.JOINED:
-            return
-        self._rejoin_pending = False
-        self._rejoin_authorization_failed = False
-        logger.info("joined channel %s again", self.topic)
-        self._enqueue(ChannelStateChange(ChannelStates.JOINED))
 
     def _fail_rejoin(self, error: Exception) -> None:
         logger.error("gave up joining channel %s again: %r", self.topic, error)
