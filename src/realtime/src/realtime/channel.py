@@ -670,6 +670,7 @@ class RealtimeChannel(Generic[Change]):
                 timeout=delay,
                 return_when=asyncio.FIRST_COMPLETED,
             )
+            await self.socket._refresh_token()
         self._raise_if_join_was_stopped(attempt)
         if self.state == ChannelStates.CLOSED:
             raise ChannelClosedError(self.topic, self._system_error)
@@ -678,7 +679,6 @@ class RealtimeChannel(Generic[Change]):
                 "RealtimeChannel.subscribe",
                 f"the connection dropped before the join of {self.topic!r} completed",
             )
-        await self.socket._refresh_token()
 
     async def _join_once(
         self, attempt: object, clear_messages: bool
