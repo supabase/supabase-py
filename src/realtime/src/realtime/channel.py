@@ -670,7 +670,14 @@ class RealtimeChannel(Generic[Change]):
                 timeout=delay,
                 return_when=asyncio.FIRST_COMPLETED,
             )
-            await self.socket._refresh_token()
+            try:
+                await self.socket._refresh_token()
+            except Exception as exception:
+                logger.warning(
+                    "could not refresh the access token to join %s again: %s",
+                    self.topic,
+                    type(exception).__name__,
+                )
         self._raise_if_join_was_stopped(attempt)
         if self.state == ChannelStates.CLOSED:
             raise ChannelClosedError(self.topic, self._system_error)
