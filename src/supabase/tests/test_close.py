@@ -186,7 +186,7 @@ def test_closing_a_service_leaves_the_http_session_open() -> None:
 
 
 async def test_aclosing_a_service_leaves_the_http_session_open() -> None:
-    client = supabase.httpx.create_async_client(URL, KEY)
+    client = await supabase.httpx.create_async_client(URL, KEY)
     assert isinstance(client.http_session, AsyncHttpxSession)
 
     await client.postgrest.aclose()
