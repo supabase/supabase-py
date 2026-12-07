@@ -507,17 +507,19 @@ class RealtimeClient:
                         type(error).__name__,
                     )
                     continue
-                fut = (
-                    self.message_refs.get(message.ref)
-                    if message.ref is not None
-                    else None
-                )
-                if fut is not None and not fut.done():
-                    fut.set_result(message)
-                elif message.event == ChannelEvents.REPLY:
-                    logger.debug(
-                        "Ignoring a reply nobody is waiting on: %s", describe(message)
+                if message.event == ChannelEvents.REPLY:
+                    fut = (
+                        self.message_refs.get(message.ref)
+                        if message.ref is not None
+                        else None
                     )
+                    if fut is not None and not fut.done():
+                        fut.set_result(message)
+                    else:
+                        logger.debug(
+                            "Ignoring a reply nobody is waiting on: %s",
+                            describe(message),
+                        )
                 elif channel := self.channels.get(message.topic):
                     channel._receive(message)
                 else:

@@ -6,8 +6,16 @@ from supabase_utils.types import JSON
 from websockets.asyncio.server import Server, ServerConnection, serve
 from websockets.exceptions import ConnectionClosed
 
-from realtime import ChannelStateChange, ChannelStates, RealtimeClient
+from realtime import (
+    ChannelStateChange,
+    ChannelStates,
+    NotConnectedError,
+    RealtimeChannel,
+    RealtimeClient,
+    RealtimeError,
+)
 from realtime._serializer import decode, encode
+from realtime.channel import _rejoin_delay
 from realtime.message import (
     BroadcastMessage,
     ChannelCloseMessage,
@@ -26,7 +34,8 @@ class FakeServer:
         self.connections: list[ServerConnection] = []
         self.received: list[Message] = []
         self.reply_heartbeats = True
-        self.error_after_join = False
+        self.errors_after_join = 0
+        self.errors_instead_of_reply = 0
 
     async def __aenter__(self) -> "FakeServer":
         self.ws_server = await serve(self.handler, HOST, 0)
@@ -55,15 +64,19 @@ class FakeServer:
                 ref=message.ref,
                 payload={"status": "ok", "response": {"postgres_changes": []}},
             )
+            error = Message(
+                event=ChannelEvents.ERROR,
+                topic=message.topic,
+                ref=message.ref,
+                join_ref=message.ref,
+                payload={},
+            )
             frames = [encode(reply)]
-            if message.event == ChannelEvents.JOIN and self.error_after_join:
-                error = Message(
-                    event=ChannelEvents.ERROR,
-                    topic=message.topic,
-                    ref=message.ref,
-                    join_ref=message.ref,
-                    payload={},
-                )
+            if message.event == ChannelEvents.JOIN and self.errors_instead_of_reply:
+                self.errors_instead_of_reply -= 1
+                frames = [encode(error)]
+            elif message.event == ChannelEvents.JOIN and self.errors_after_join:
+                self.errors_after_join -= 1
                 frames.append(encode(error))
             try:
                 for frame in frames:
@@ -108,9 +121,34 @@ def wait_an_hour(attempt: int) -> float:
     return 3600.0
 
 
+def reconnect_at_once(attempt: int) -> float:
+    return 0.01
+
+
+class RejoinDelays:
+    def __init__(self) -> None:
+        self.seconds = 3600.0
+        self.attempts: list[int] = []
+
+    def __call__(self, attempt: int) -> float:
+        self.attempts.append(attempt)
+        return self.seconds
+
+
 @pytest.fixture(autouse=True)
 def no_reconnect(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr("realtime.client.reconnect_delay", wait_an_hour)
+
+
+@pytest.fixture(autouse=True)
+def rejoin_delays(monkeypatch: pytest.MonkeyPatch) -> RejoinDelays:
+    delays = RejoinDelays()
+    monkeypatch.setattr("realtime.channel._rejoin_delay", delays)
+    return delays
+
+
+async def next_message(channel: RealtimeChannel) -> object:
+    return await asyncio.wait_for(channel.messages().__anext__(), timeout=1)
 
 
 @pytest.fixture
@@ -175,22 +213,187 @@ async def test_a_message_for_an_earlier_join_is_dropped(
     assert state == ChannelStates.JOINED
 
 
-async def test_phx_error_right_after_the_join_reply_leaves_the_channel_errored(
-    server: FakeServer,
+async def test_phx_error_on_a_joined_channel_joins_it_again(
+    server: FakeServer, rejoin_delays: RejoinDelays
 ) -> None:
-    server.error_after_join = True
+    rejoin_delays.seconds = 0.01
+    client = RealtimeClient(server.url)
+    channel = client.channel("room")
+    await channel.subscribe()
+
+    await server.send(channel.topic, ChannelEvents.ERROR, channel.join_ref)
+    error = await next_message(channel)
+    joined = await next_message(channel)
+    state = channel.state
+    await client.aclose()
+
+    assert isinstance(error, ChannelErrorMessage)
+    assert joined == ChannelStateChange(ChannelStates.JOINED)
+    assert state == ChannelStates.JOINED
+    assert len(server.joins()) == 2
+    assert rejoin_delays.attempts == [1]
+
+
+async def test_the_rejoin_waits_longer_while_the_server_keeps_failing(
+    server: FakeServer, rejoin_delays: RejoinDelays
+) -> None:
+    rejoin_delays.seconds = 0.01
+    client = RealtimeClient(server.url)
+    channel = client.channel("room")
+    await channel.subscribe()
+    server.errors_instead_of_reply = 3
+
+    await server.send(channel.topic, ChannelEvents.ERROR, channel.join_ref)
+    messages = [await next_message(channel) for _ in range(5)]
+    await client.aclose()
+
+    assert all(isinstance(message, ChannelErrorMessage) for message in messages[:4])
+    assert messages[4] == ChannelStateChange(ChannelStates.JOINED)
+    assert len(server.joins()) == 5
+    assert rejoin_delays.attempts == [1, 2, 3, 4]
+
+
+async def test_a_confirmed_rejoin_resets_the_rejoin_delay(
+    server: FakeServer, rejoin_delays: RejoinDelays
+) -> None:
+    rejoin_delays.seconds = 0.01
+    client = RealtimeClient(server.url)
+    channel = client.channel("room")
+    await channel.subscribe()
+
+    for _ in range(2):
+        await server.send(channel.topic, ChannelEvents.ERROR, channel.join_ref)
+        await next_message(channel)
+        await next_message(channel)
+    await client.aclose()
+
+    assert rejoin_delays.attempts == [1, 1]
+
+
+@pytest.mark.parametrize("errors_after_join", [0, 1])
+async def test_phx_error_on_a_join_in_flight_retries_the_join(
+    server: FakeServer, rejoin_delays: RejoinDelays, errors_after_join: int
+) -> None:
+    rejoin_delays.seconds = 0.01
+    server.errors_instead_of_reply = 1 - errors_after_join
+    server.errors_after_join = errors_after_join
     client = RealtimeClient(server.url)
     channel = client.channel("room")
 
     reply = await channel.subscribe()
-    message = await asyncio.wait_for(channel.messages().__anext__(), timeout=1)
-    state = channel.state
+    error = await next_message(channel)
+    if len(server.joins()) < 2:
+        assert await next_message(channel) == ChannelStateChange(ChannelStates.JOINED)
+    joined = channel.joined
     await client.aclose()
 
     assert reply.payload.status == "ok"
-    assert isinstance(message, ChannelErrorMessage)
-    assert state == ChannelStates.ERRORED
+    assert isinstance(error, ChannelErrorMessage)
+    assert joined
+    assert len(server.joins()) == 2
     assert client.get_channels() == [channel]
+
+
+async def test_unsubscribe_stops_a_waiting_subscribe(server: FakeServer) -> None:
+    server.errors_instead_of_reply = 1
+    client = RealtimeClient(server.url)
+    channel = client.channel("room")
+    await client.connect()
+    subscribe = asyncio.create_task(channel.subscribe())
+    await next_message(channel)
+
+    await channel.unsubscribe()
+
+    with pytest.raises(RealtimeError, match="stopped by unsubscribe"):
+        await asyncio.wait_for(subscribe, timeout=1)
+    assert len(server.joins()) == 1
+
+
+async def test_a_dropped_connection_ends_a_waiting_subscribe(
+    server: FakeServer,
+) -> None:
+    server.errors_instead_of_reply = 1
+    client = RealtimeClient(server.url)
+    channel = client.channel("room")
+    await client.connect()
+    subscribe = asyncio.create_task(channel.subscribe())
+    await next_message(channel)
+
+    await server.drop_connections()
+
+    with pytest.raises(NotConnectedError):
+        await asyncio.wait_for(subscribe, timeout=1)
+    await client.aclose()
+    assert len(server.joins()) == 1
+
+
+async def test_unsubscribe_stops_the_rejoin_after_phx_error(
+    server: FakeServer,
+) -> None:
+    client = RealtimeClient(server.url)
+    channel = client.channel("room")
+    await channel.subscribe()
+    await server.send(channel.topic, ChannelEvents.ERROR, channel.join_ref)
+    await next_message(channel)
+
+    await channel.unsubscribe()
+
+    assert channel._rejoin_task is not None
+    await asyncio.wait_for(channel._rejoin_task, timeout=1)
+    assert channel.state == ChannelStates.CLOSED
+    assert len(server.joins()) == 1
+
+
+async def test_a_dropped_connection_during_the_rejoin_delay_rejoins_on_reconnect(
+    server: FakeServer, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("realtime.client.reconnect_delay", reconnect_at_once)
+    client = RealtimeClient(server.url)
+    channel = client.channel("room")
+    await channel.subscribe()
+    await server.send(channel.topic, ChannelEvents.ERROR, channel.join_ref)
+    await next_message(channel)
+
+    await server.drop_connections()
+    joined = await next_message(channel)
+    await client.aclose()
+
+    assert joined == ChannelStateChange(ChannelStates.JOINED)
+    assert len(server.connections) == 2
+    assert len(server.joins()) == 2
+
+
+async def test_aclose_during_the_rejoin_delay_rejoins_on_the_next_connect(
+    server: FakeServer,
+) -> None:
+    client = RealtimeClient(server.url)
+    channel = client.channel("room")
+    await channel.subscribe()
+    await server.send(channel.topic, ChannelEvents.ERROR, channel.join_ref)
+    await next_message(channel)
+
+    await client.aclose()
+    assert channel._rejoin_task is not None
+    await asyncio.wait_for(channel._rejoin_task, timeout=1)
+    errored = channel.state
+    await client.connect()
+    joined = await next_message(channel)
+    await client.aclose()
+
+    assert errored == ChannelStates.ERRORED
+    assert joined == ChannelStateChange(ChannelStates.JOINED)
+    assert len(server.joins()) == 2
+
+
+def test_the_rejoin_delays() -> None:
+    assert [_rejoin_delay(attempt) for attempt in range(1, 7)] == [
+        1.0,
+        2.0,
+        5.0,
+        10.0,
+        10.0,
+        10.0,
+    ]
 
 
 async def test_unsubscribe_after_phx_error_sends_no_leave(server: FakeServer) -> None:
@@ -317,7 +520,7 @@ async def test_set_auth_skips_the_channels_of_a_dropped_connection(
         (ChannelEvents.CLOSE, ChannelStates.LEAVING, ChannelStates.LEAVING),
     ],
 )
-def test_state_transitions(
+async def test_state_transitions(
     event: ChannelEvents, state: ChannelStates, expected: ChannelStates
 ) -> None:
     channel = RealtimeClient("ws://localhost").channel("room")

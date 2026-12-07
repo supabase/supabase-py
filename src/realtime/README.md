@@ -72,6 +72,10 @@ The client reconnects on its own, with an exponential backoff up to 30 seconds,
 and joins every channel again. Messages sent while disconnected are lost, and
 the server drops presence, so call `track()` again after a rejoin.
 
+When the server reports an error of a channel, `channel.messages()` yields a
+`ChannelErrorMessage` and the client joins the channel again after 1, 2, 5 and
+then every 10 seconds.
+
 `channel.messages()` yields a `ChannelStateChange` when the connection drops
 (`ERRORED`) and when the channel is joined again (`JOINED`). If the rejoin is
 rejected for good, `channel.messages()` raises the error.
