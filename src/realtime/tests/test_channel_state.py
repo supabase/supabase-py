@@ -452,7 +452,7 @@ async def test_the_rejoin_after_phx_error_joins_with_a_fresh_token(
     assert server.joins()[-1].payload["access_token"] == "token-4"
 
 
-async def test_a_failing_token_callback_does_not_stop_the_retry(
+async def test_a_failing_token_callback_delays_the_retry(
     server: FakeServer, rejoin_delays: RejoinDelays
 ) -> None:
     rejoin_delays.seconds = 0.01
@@ -462,7 +462,7 @@ async def test_a_failing_token_callback_does_not_stop_the_retry(
     async def get_token() -> str:
         nonlocal calls
         calls += 1
-        if calls > 2:
+        if calls in (3, 4):
             raise RuntimeError("token service down")
         return "token"
 
@@ -474,6 +474,7 @@ async def test_a_failing_token_callback_does_not_stop_the_retry(
 
     assert reply.payload.status == "ok"
     assert len(server.joins()) == 2
+    assert len(rejoin_delays.attempts) >= 2
 
 
 def test_the_rejoin_delays() -> None:

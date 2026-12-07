@@ -658,18 +658,22 @@ class RealtimeChannel(Generic[Change]):
         return reply
 
     async def _wait_before_rejoin(self, attempt: object) -> None:
-        failure = self.socket._connection_failure
-        if failure is not None and not failure.done():
-            self._rejoin_attempt += 1
-            delay = _rejoin_delay(self._rejoin_attempt)
-            logger.info("joining channel %s again in %.0f seconds", self.topic, delay)
-            stopped = asyncio.get_running_loop().create_future()
-            self._closed = stopped
-            await asyncio.wait(
-                (stopped, failure),
-                timeout=delay,
-                return_when=asyncio.FIRST_COMPLETED,
-            )
+        while True:
+            failure = self.socket._connection_failure
+            if failure is not None and not failure.done():
+                self._rejoin_attempt += 1
+                delay = _rejoin_delay(self._rejoin_attempt)
+                logger.info(
+                    "joining channel %s again in %.0f seconds", self.topic, delay
+                )
+                stopped = asyncio.get_running_loop().create_future()
+                self._closed = stopped
+                await asyncio.wait(
+                    (stopped, failure),
+                    timeout=delay,
+                    return_when=asyncio.FIRST_COMPLETED,
+                )
+            self._raise_if_rejoin_ended(attempt, failure)
             try:
                 await self.socket._refresh_token()
             except Exception as exception:
@@ -678,6 +682,13 @@ class RealtimeChannel(Generic[Change]):
                     self.topic,
                     type(exception).__name__,
                 )
+                continue
+            self._raise_if_rejoin_ended(attempt, failure)
+            return
+
+    def _raise_if_rejoin_ended(
+        self, attempt: object, failure: asyncio.Future[Message] | None
+    ) -> None:
         self._raise_if_join_was_stopped(attempt)
         if self.state == ChannelStates.CLOSED:
             raise ChannelClosedError(self.topic, self._system_error)
