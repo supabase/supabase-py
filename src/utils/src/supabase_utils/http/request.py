@@ -45,16 +45,16 @@ class Request:
 class Response:
     headers: Headers
     content: bytes
-    status: int
+    status_code: int
     request: Request
 
     @property
     def is_success(self) -> bool:
-        return 200 <= self.status < 300
+        return 200 <= self.status_code < 300
 
     @property
     def is_error(self) -> bool:
-        return 400 <= self.status <= 599
+        return 400 <= self.status_code <= 599
 
     def json(self) -> JSON:
         """Decodes the body as JSON.
@@ -75,20 +75,20 @@ class StreamedResponse:
     and raises a `SupabaseTransportError` when the transfer fails."""
 
     headers: Headers
-    status: int
+    status_code: int
     request: Request
     body: Iterator[bytes]
 
     @property
     def is_success(self) -> bool:
-        return 200 <= self.status < 300
+        return 200 <= self.status_code < 300
 
     def read(self) -> Response:
         """Reads the rest of the body into a `Response`."""
         return Response(
             headers=self.headers,
             content=b"".join(self.body),
-            status=self.status,
+            status_code=self.status_code,
             request=self.request,
         )
 
@@ -99,20 +99,20 @@ class AsyncStreamedResponse:
     and raises a `SupabaseTransportError` when the transfer fails."""
 
     headers: Headers
-    status: int
+    status_code: int
     request: Request
     body: AsyncIterator[bytes]
 
     @property
     def is_success(self) -> bool:
-        return 200 <= self.status < 300
+        return 200 <= self.status_code < 300
 
     async def read(self) -> Response:
         """Reads the rest of the body into a `Response`."""
         return Response(
             headers=self.headers,
             content=b"".join([chunk async for chunk in self.body]),
-            status=self.status,
+            status_code=self.status_code,
             request=self.request,
         )
 

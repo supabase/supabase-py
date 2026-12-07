@@ -38,7 +38,7 @@ def make_response(status: int, content: bytes = b"") -> Response:
         delay=None,
     )
     return Response(
-        headers=Headers.empty(), content=content, status=status, request=request
+        headers=Headers.empty(), content=content, status_code=status, request=request
     )
 
 

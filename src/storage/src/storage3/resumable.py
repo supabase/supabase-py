@@ -121,11 +121,11 @@ def _status_phrase(status: int) -> str | None:
 
 
 def _error_code(response: Response, message: str) -> str:
-    if response.status == HTTPStatus.CONFLICT and "already exists" in message:
+    if response.status_code == HTTPStatus.CONFLICT and "already exists" in message:
         return "Duplicate"
-    if response.status == HTTPStatus.REQUEST_ENTITY_TOO_LARGE:
+    if response.status_code == HTTPStatus.REQUEST_ENTITY_TOO_LARGE:
         return "EntityTooLarge"
-    phrase = _status_phrase(response.status)
+    phrase = _status_phrase(response.status_code)
     return "InternalError" if phrase is None else "".join(phrase.split())
 
 
@@ -136,10 +136,14 @@ def _tus_error(response: Response) -> StorageApiError:
     if content_type.startswith("application/json"):
         return parse_api_error(response)
     message = response.content.decode("utf-8", errors="replace").strip()
-    message = message or _status_phrase(response.status) or f"HTTP {response.status}"
+    message = (
+        message
+        or _status_phrase(response.status_code)
+        or f"HTTP {response.status_code}"
+    )
     return StorageApiError(
         message,
-        status_code=response.status,
+        status_code=response.status_code,
         code=_error_code(response, message),
         response=response,
     )
@@ -454,7 +458,7 @@ class BaseResumableUpload[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
         elapsed = time.monotonic() - failing_since
         if (
             not isinstance(outcome, SupabaseTransportError)
-            and outcome.status == HTTPStatus.CONFLICT
+            and outcome.status_code == HTTPStatus.CONFLICT
             and method == "PATCH"
         ):
             if _tus_error(outcome).code in _FINAL_CODES:
@@ -516,7 +520,7 @@ class BaseResumableUpload[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
             if not response.is_success:
                 if (
                     request.method != "POST"
-                    and response.status in (HTTPStatus.NOT_FOUND, HTTPStatus.GONE)
+                    and response.status_code in (HTTPStatus.NOT_FOUND, HTTPStatus.GONE)
                     and not restarted
                 ):
                     restarted = True
@@ -542,7 +546,7 @@ class BaseResumableUpload[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
                 url = self._created(request, response)
                 if self._cancelled:
                     deleted = yield self._delete_request(url)
-                    if not deleted.is_success and deleted.status not in (404, 410):
+                    if not deleted.is_success and deleted.status_code not in (404, 410):
                         raise _tus_error(deleted)
                     self._forget()
                 offset = 0
@@ -663,7 +667,7 @@ class ResumableUpload(BaseResumableUpload[SyncHttpIO]):
                 self._bucket.default_headers,
                 _once(self._delete_request(url)),
             )
-            if not response.is_success and response.status not in (404, 410):
+            if not response.is_success and response.status_code not in (404, 410):
                 raise _tus_error(response)
         self._forget()
 
@@ -725,6 +729,6 @@ class AsyncResumableUpload(BaseResumableUpload[AsyncHttpIO]):
                 self._bucket.default_headers,
                 _once(self._delete_request(url)),
             )
-            if not response.is_success and response.status not in (404, 410):
+            if not response.is_success and response.status_code not in (404, 410):
                 raise _tus_error(response)
         self._forget()

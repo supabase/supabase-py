@@ -135,7 +135,7 @@ class _SessionManagerCommon[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
         if session is None:
             raise AuthUnknownError(
                 "Unexpected error: the refreshed session is missing",
-                status_code=response.status,
+                status_code=response.status_code,
                 response=response,
             )
         return session

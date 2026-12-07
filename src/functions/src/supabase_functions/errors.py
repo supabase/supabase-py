@@ -52,13 +52,13 @@ def _on_error_response(response: Response) -> FunctionsHttpError | FunctionsRela
     if _is_relay_error(response):
         return FunctionsRelayError(
             response.content.decode("utf-8", errors="replace"),
-            status_code=response.status,
+            status_code=response.status_code,
             response=response,
         )
     return FunctionsHttpError(
         _error_message_from(response)
         or "An error occurred while requesting your edge function at "
         f"{str(response.request.url)!r}.",
-        status_code=response.status,
+        status_code=response.status_code,
         response=response,
     )

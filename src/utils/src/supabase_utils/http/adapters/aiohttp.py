@@ -22,7 +22,7 @@ from ..request import AsyncStreamedResponse, Request, Response
 
 async def to_supabase_response(req: Request, resp: AioResponse) -> Response:
     return Response(
-        status=resp.status,
+        status_code=resp.status,
         content=await resp.read(),
         headers=Headers.from_mapping(resp.headers),
         request=req,
@@ -100,7 +100,7 @@ class AsyncAiohttpSession:
         try:
             yield AsyncStreamedResponse(
                 headers=Headers.from_mapping(response.headers),
-                status=response.status,
+                status_code=response.status,
                 request=request,
                 body=_body(request, response),
             )

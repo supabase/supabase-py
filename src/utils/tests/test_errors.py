@@ -27,7 +27,7 @@ def make_response(status: int = 404) -> Response:
     return Response(
         headers=Headers.from_mapping({"sb-request-id": "req-1"}),
         content=b'{"message":"missing"}',
-        status=status,
+        status_code=status,
         request=make_request(),
     )
 
@@ -116,5 +116,5 @@ def test_pickled_api_error_keeps_the_response() -> None:
     clone = pickle.loads(pickle.dumps(error))
     assert clone.status_code == 404
     assert clone.response is not None
-    assert clone.response.status == 404
+    assert clone.response.status_code == 404
     assert clone.response.content == b'{"message":"missing"}'

@@ -49,7 +49,7 @@ def valid_request() -> Request:
 def test_parse_link_identity_response() -> None:
     resp = Response(
         content=f'{{"url": "{TEST_URL}/hello-world"}}'.encode(),
-        status=200,
+        status_code=200,
         headers=Headers.empty(),
         request=valid_request(),
     )
@@ -220,7 +220,7 @@ def error_response(status: int, body: Any) -> Response:
     return Response(
         headers=Headers.empty(),
         content=json.dumps(body).encode(),
-        status=status,
+        status_code=status,
         request=valid_request(),
     )
 
@@ -287,7 +287,7 @@ def test_handle_error_response_weak_password_with_error_code() -> None:
 def test_handle_error_response_parses_a_known_error_code() -> None:
     response = Response(
         content=b'{"code": 400, "error_code": "refresh_token_not_found", "msg": "gone"}',
-        status=400,
+        status_code=400,
         headers=Headers.empty(),
         request=valid_request(),
     )
@@ -302,7 +302,7 @@ def test_handle_error_response_parses_a_known_error_code() -> None:
 def test_handle_error_response_passes_an_unknown_error_code_through() -> None:
     response = Response(
         content=b'{"code": 400, "error_code": "brand_new_code", "msg": "new"}',
-        status=400,
+        status_code=400,
         headers=Headers.empty(),
         request=valid_request(),
     )
@@ -321,7 +321,7 @@ def test_handle_error_response_retries_a_retryable_status_whatever_the_body(
 ) -> None:
     response = Response(
         content=content,
-        status=status,
+        status_code=status,
         headers=Headers.empty(),
         request=valid_request(),
     )
@@ -336,7 +336,7 @@ def test_handle_error_response_retries_a_retryable_status_whatever_the_body(
 def test_handle_error_response_keeps_the_message_of_a_retryable_error() -> None:
     response = Response(
         content=b'{"msg": "upstream unavailable"}',
-        status=503,
+        status_code=503,
         headers=Headers.empty(),
         request=valid_request(),
     )
@@ -352,7 +352,7 @@ def test_handle_error_response_keeps_the_message_of_a_retryable_error() -> None:
 def test_handle_error_response_keeps_an_unparsable_client_error_unknown() -> None:
     response = Response(
         content=b"<html>404 Not Found</html>",
-        status=404,
+        status_code=404,
         headers=Headers.empty(),
         request=valid_request(),
     )

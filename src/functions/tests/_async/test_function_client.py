@@ -37,7 +37,7 @@ class MockHttpClient:
     async def send(self, request: Request) -> Response:
         return Response(
             headers=self.headers,
-            status=self.status,
+            status_code=self.status,
             content=self.content,
             request=request,
         )
@@ -51,7 +51,7 @@ class MockHttpClient:
 
         yield AsyncStreamedResponse(
             headers=response.headers,
-            status=response.status,
+            status_code=response.status_code,
             request=request,
             body=body(),
         )
@@ -460,7 +460,7 @@ async def test_invoke_stream_gives_the_events_of_the_body() -> None:
     async with client.invoke_stream(
         "chat?model=small", body={"prompt": "Hi"}, region=FunctionRegion.US_EAST_1
     ) as response:
-        assert response.status == 200
+        assert response.status_code == 200
         assert response.headers.get("content-type") == "text/event-stream"
         events = [event async for event in response.iter_events()]
     assert [(event.event, event.data) for event in events] == [

@@ -33,14 +33,14 @@ class StorageRangeIgnoredError(StorageException):
     with the whole object instead, as a cache that ignores the `Range` header
     does. Use `download_stream` to accept the whole object in that case."""
 
-    def __init__(self, byte_range: str, status: int) -> None:
+    def __init__(self, byte_range: str, status_code: int) -> None:
         super().__init__(
-            f"The server answered the request for {byte_range} with HTTP {status}"
+            f"The server answered the request for {byte_range} with HTTP {status_code}"
             " and the whole object instead of HTTP 206 and the range"
         )
         self.byte_range = byte_range
         """The `Range` header that was sent, such as `bytes=0-99`."""
-        self.status = status
+        self.status_code = status_code
         """The HTTP status the server answered with."""
 
 
@@ -110,7 +110,7 @@ def parse_api_error(response: Response) -> StorageApiError:
         message = f"Unable to parse error message: {body}"
         return StorageApiError(
             message,
-            status_code=response.status,
+            status_code=response.status_code,
             code="InternalError",
             response=response,
         )
@@ -122,7 +122,7 @@ def parse_api_error(response: Response) -> StorageApiError:
             code = parsed.error.type or "InternalError"
     return StorageApiError(
         message,
-        status_code=response.status,
+        status_code=response.status_code,
         code=code,
         response=response,
     )

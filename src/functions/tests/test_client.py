@@ -178,7 +178,7 @@ class RecordingSession:
     def send(self, request: Request) -> Response:
         self.requests.append(request)
         return Response(
-            headers=Headers.empty(), content=b"", status=200, request=request
+            headers=Headers.empty(), content=b"", status_code=200, request=request
         )
 
     @contextmanager
@@ -186,7 +186,7 @@ class RecordingSession:
         response = self.send(request)
         yield StreamedResponse(
             headers=response.headers,
-            status=response.status,
+            status_code=response.status_code,
             request=request,
             body=iter([response.content]),
         )
@@ -248,7 +248,7 @@ class FlakySession(RecordingSession):
         response = super().send(request)
         if len(self.requests) <= self.failures:
             return Response(
-                headers=Headers.empty(), content=b"", status=503, request=request
+                headers=Headers.empty(), content=b"", status_code=503, request=request
             )
         return response
 
@@ -308,7 +308,7 @@ def test_get_invocation_is_retried(valid_url: str, sleeps: list[float]) -> None:
         url=valid_url, headers={}, http_session=session, retry=RetryPolicy(jitter=0)
     )
     response = client.invoke("hello", method="GET")
-    assert response.status == 200
+    assert response.status_code == 200
     assert [r.headers.get("X-Retry-Count") for r in session.requests] == [
         None,
         "1",

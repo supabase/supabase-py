@@ -551,7 +551,7 @@ def _maybe_single(request: PostgrestRequest) -> PostgrestRequest:
 def _affected_no_row(response: Response) -> bool:
     """Whether `response` is the 406 `PGRST116` PostgREST answers a write
     that asked for a JSON object and affected no row with."""
-    if response.status != 406:
+    if response.status_code != 406:
         return False
     error = _api_error(response)
     return (
@@ -1114,7 +1114,7 @@ def _api_error(response: Response) -> APIError:
         error = generate_default_error_message(response)
     else:
         error = dict(json_obj)
-    return APIError(error, status_code=response.status, response=response)
+    return APIError(error, status_code=response.status_code, response=response)
 
 
 def _rolled_back(response: Response) -> bool:
@@ -1126,11 +1126,11 @@ def _committed_dry_run_error(response: Response) -> APIError:
     return APIError(
         {
             "message": "The dry run was committed: PostgREST applied no tx=rollback",
-            "code": str(response.status),
+            "code": str(response.status_code),
             "hint": "A rollback needs db-tx-end = commit-allow-override on the server",
             "details": response.headers.get("Preference-Applied"),
         },
-        status_code=response.status,
+        status_code=response.status_code,
         response=response,
     )
 
@@ -1152,11 +1152,11 @@ def _invalid_response_error(response: Response) -> APIError:
     return APIError(
         {
             "message": "The response body is not the JSON the query asked for",
-            "code": str(response.status),
+            "code": str(response.status_code),
             "hint": None,
             "details": _decode_body(response),
         },
-        status_code=response.status,
+        status_code=response.status_code,
         response=response,
     )
 

@@ -75,7 +75,7 @@ def test_to_supabase_response() -> None:
         request,
         httpx.Response(404, headers={"Content-Type": "text/plain"}, content=b"nope"),
     )
-    assert response.status == 404
+    assert response.status_code == 404
     assert response.content == b"nope"
     assert response.headers.get("content-type") == "text/plain"
     assert response.request is request
@@ -88,7 +88,7 @@ def test_sync_session_round_trip() -> None:
             BASE_URL, Headers.from_mapping({"apikey": "key"}), create_item()
         )
     assert client.is_closed
-    assert response.status == 201
+    assert response.status_code == 201
     assert response.content == b'{"name":"x"}'
     assert response.headers.get("x-method") == "POST"
     assert response.headers.get("x-url") == "https://example.com/api/items?select=id"
@@ -101,7 +101,7 @@ async def test_async_session_round_trip() -> None:
             BASE_URL, Headers.empty(), create_item()
         )
     assert client.is_closed
-    assert response.status == 201
+    assert response.status_code == 201
     assert response.content == b'{"name":"x"}'
 
 
@@ -160,7 +160,7 @@ def test_sync_session_drops_credentials_on_cross_origin_redirect(
     )
     with HttpxSession(client) as session:
         response = session.send(make_credential_request())
-    assert response.status == 200
+    assert response.status_code == 200
     assert str(seen[1].url) == location
     assert "apikey" not in seen[1].headers
     assert "authorization" not in seen[1].headers
@@ -177,7 +177,7 @@ async def test_async_session_drops_credentials_on_cross_origin_redirect(
     )
     async with AsyncHttpxSession(client) as session:
         response = await session.send(make_credential_request())
-    assert response.status == 200
+    assert response.status_code == 200
     assert str(seen[1].url) == location
     assert "apikey" not in seen[1].headers
     assert "authorization" not in seen[1].headers
@@ -229,7 +229,7 @@ def test_sync_session_returns_redirect_when_client_does_not_follow() -> None:
     )
     with HttpxSession(client) as session:
         response = session.send(make_credential_request())
-    assert response.status == 302
+    assert response.status_code == 302
     assert len(seen) == 1
 
 

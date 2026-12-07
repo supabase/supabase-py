@@ -688,7 +688,10 @@ def test_get_retry_503(postgrest_client: SyncPostgrestClient) -> None:
         if retry_count < 3:
             retry_count += 1
             return Response(
-                content=b"error", status=503, headers=Headers.empty(), request=request
+                content=b"error",
+                status_code=503,
+                headers=Headers.empty(),
+                request=request,
             )
         return original_send(request)
 
@@ -727,7 +730,10 @@ def test_get_retry_503_does_not_retry_when_disabled(
         if retry_count < 3:
             retry_count += 1
             return Response(
-                content=b"error", status=503, headers=Headers.empty(), request=request
+                content=b"error",
+                status_code=503,
+                headers=Headers.empty(),
+                request=request,
             )
         return original_send(request)
 
@@ -764,7 +770,7 @@ def test_order_retry_400_doesnt_retry(postgrest_client: SyncPostgrestClient) -> 
         if retry_count < 3:
             retry_count += 1
             return Response(
-                status=400,
+                status_code=400,
                 content=b'{"message": "JSON could not be generated", "code": "400", "hint": "Refer to full message for details", "details": ""}',
                 headers=Headers.empty(),
                 request=request,

@@ -192,24 +192,24 @@ def _handle_error_response(response: Response) -> AuthError:
     except ValidationError:
         # A gateway or rate limiter answers with its own page, not with an
         # auth error. The status still says the request may succeed later.
-        if _is_retryable_status(response.status):
+        if _is_retryable_status(response.status_code):
             return AuthRetryableError(
                 "Unexpected error: Unable to parse API error",
-                status_code=response.status,
+                status_code=response.status_code,
                 code=ErrorCode.UNEXPECTED_FAILURE,
                 response=response,
             )
         return AuthUnknownError(
             "Unexpected error: Unable to parse API error",
-            status_code=response.status,
+            status_code=response.status_code,
             code=ErrorCode.UNEXPECTED_FAILURE,
             response=response,
         )
     error_code = _parse_error_code(raw_error.error_code)
-    if not response.is_error or _is_retryable_status(response.status):
+    if not response.is_error or _is_retryable_status(response.status_code):
         return AuthRetryableError(
             raw_error.get_error_message(),
-            status_code=response.status,
+            status_code=response.status_code,
             code=error_code,
             response=response,
         )
@@ -221,21 +221,21 @@ def _handle_error_response(response: Response) -> AuthError:
     ):
         return AuthWeakPasswordError(
             raw_error.get_error_message(),
-            status_code=response.status,
+            status_code=response.status_code,
             reasons=raw_error.weak_password.reasons,
             response=response,
         )
     if error_code is ErrorCode.WEAK_PASSWORD:
         return AuthWeakPasswordError(
             raw_error.get_error_message(),
-            status_code=response.status,
+            status_code=response.status_code,
             reasons=raw_error.weak_password.reasons if raw_error.weak_password else [],
             response=response,
         )
 
     return AuthApiError(
         raw_error.get_error_message(),
-        status_code=response.status or 500,
+        status_code=response.status_code or 500,
         code=error_code,
         response=response,
     )

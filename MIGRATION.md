@@ -507,6 +507,26 @@ header, so a function returning an array, such as `int[]`, resolves to the whole
 array instead of raising, and a function returning a scalar or a single row
 resolves to it.
 
+## PostgREST `auth()` is `set_auth()` and `set_auth_with_password()`
+
+`auth(token, username=..., password=...)` of the PostgREST client is split in
+two. `set_auth(token)` sends a bearer token and
+`set_auth_with_password(username, password)` sends basic authentication. Both
+change the client in place and return `None` instead of the client, as
+`set_auth()` of the functions client does, so call them on their own line
+instead of chaining from them.
+
+```python skip
+client.auth(token).from_("countries").select("*").execute()
+client.auth(None, username="user", password="secret")
+```
+
+```python skip
+client.set_auth(token)
+client.from_("countries").select("*").execute()
+client.set_auth_with_password("user", "secret")
+```
+
 ## Plain `http` URLs need a loopback host
 
 The supabase client raises `ValueError` for a `supabase_url` that is not

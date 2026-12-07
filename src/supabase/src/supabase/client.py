@@ -224,8 +224,8 @@ class SupabaseClient[
 
         The returned client shares the HTTP session, the headers and the
         options of this client, and does no I/O, so creating one per request
-        is cheap. Leaving it or its services with `with` or `async with` does
-        not close the shared HTTP session.
+        is cheap. Closing it or its services, or leaving them with `with` or
+        `async with`, does not close the shared HTTP session.
 
         `access_token` is sent as the `Authorization` header and is never
         refreshed or replaced. The returned client has no auth client, so
@@ -809,7 +809,7 @@ class AsyncClient(SupabaseClient[AsyncHttpIO, AsyncSupportedStorage]):
         )
         auth_client = AsyncSupabaseAuthClient(
             url=str(self.auth_url),
-            http_session=self.http_session,
+            http_session=_SharedAsyncHttpSession(self.http_session),
             headers=self._headers,
             auto_refresh_token=self._auth_options.auto_refresh_token,
             storage=self._auth_options.session_storage,
@@ -934,7 +934,7 @@ class AsyncClient(SupabaseClient[AsyncHttpIO, AsyncSupportedStorage]):
     def postgrest(self) -> AsyncPostgrestClient:
         return AsyncPostgrestClient(
             str(self.rest_url),
-            http_session=self.http_session,
+            http_session=_SharedAsyncHttpSession(self.http_session),
             headers=self._headers,
             schema=self._postgrest_options.schema,
             request_timeout=self._timeout_for(self._postgrest_options),
@@ -947,7 +947,7 @@ class AsyncClient(SupabaseClient[AsyncHttpIO, AsyncSupportedStorage]):
         return AsyncStorageClient(
             url=str(self.storage_url),
             headers=self._headers,
-            http_session=self.http_session,
+            http_session=_SharedAsyncHttpSession(self.http_session),
             request_timeout=self._timeout_for(self._storage_options),
             max_attempts=self._storage_options.max_attempts,
         )
@@ -958,7 +958,7 @@ class AsyncClient(SupabaseClient[AsyncHttpIO, AsyncSupportedStorage]):
         return AsyncFunctionsClient(
             url=str(self.functions_url),
             headers=self._functions_headers(),
-            http_session=self.http_session,
+            http_session=_SharedAsyncHttpSession(self.http_session),
             request_timeout=self._timeout_for(self._functions_options),
             retry=self._retry_for(self._functions_options.retry),
         )
@@ -1068,7 +1068,7 @@ class Client(SupabaseClient[SyncHttpIO, SyncSupportedStorage]):
         )
         auth_client = SyncSupabaseAuthClient(
             url=str(self.auth_url),
-            http_session=self.http_session,
+            http_session=_SharedHttpSession(self.http_session),
             headers=self._headers,
             auto_refresh_token=self._auth_options.auto_refresh_token,
             storage=self._auth_options.session_storage,
@@ -1183,7 +1183,7 @@ class Client(SupabaseClient[SyncHttpIO, SyncSupportedStorage]):
     def postgrest(self) -> SyncPostgrestClient:
         return SyncPostgrestClient(
             str(self.rest_url),
-            http_session=self.http_session,
+            http_session=_SharedHttpSession(self.http_session),
             headers=self._headers,
             schema=self._postgrest_options.schema,
             request_timeout=self._timeout_for(self._postgrest_options),
@@ -1196,7 +1196,7 @@ class Client(SupabaseClient[SyncHttpIO, SyncSupportedStorage]):
         return SyncStorageClient(
             url=str(self.storage_url),
             headers=self._headers,
-            http_session=self.http_session,
+            http_session=_SharedHttpSession(self.http_session),
             request_timeout=self._timeout_for(self._storage_options),
             max_attempts=self._storage_options.max_attempts,
         )
@@ -1207,7 +1207,7 @@ class Client(SupabaseClient[SyncHttpIO, SyncSupportedStorage]):
         return SyncFunctionsClient(
             url=str(self.functions_url),
             headers=self._functions_headers(),
-            http_session=self.http_session,
+            http_session=_SharedHttpSession(self.http_session),
             request_timeout=self._timeout_for(self._functions_options),
             retry=self._retry_for(self._functions_options.retry),
         )

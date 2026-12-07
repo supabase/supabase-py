@@ -48,7 +48,7 @@ class Responder:
         return Response(
             headers=self.headers,
             content=str(len(self.requests)).encode(),
-            status=outcome,
+            status_code=outcome,
             request=request,
         )
 
@@ -62,7 +62,7 @@ class FakeSession(Responder):
         response = self.respond(request)
         yield StreamedResponse(
             headers=response.headers,
-            status=response.status,
+            status_code=response.status_code,
             request=request,
             body=iter([response.content]),
         )
@@ -92,7 +92,7 @@ class AsyncFakeSession(Responder):
 
         yield AsyncStreamedResponse(
             headers=response.headers,
-            status=response.status,
+            status_code=response.status_code,
             request=request,
             body=body(),
         )
@@ -115,7 +115,7 @@ def retry_until_success(attempts: int) -> HttpMethod[list[int]]:
         response = yield EmptyRequest(
             path=["items"], method="GET", delay=0.5 if attempt else None
         )
-        statuses.append(response.status)
+        statuses.append(response.status_code)
         if response.is_success:
             break
     return statuses
@@ -129,7 +129,7 @@ def no_requests(cached: bool = True) -> HttpMethod[str]:
 
 def failing_method() -> HttpMethod[None]:
     response = yield EmptyRequest(path=["items"], method="GET")
-    raise ValueError(f"status {response.status}")
+    raise ValueError(f"status {response.status_code}")
 
 
 def test_sync_communicate_sends_requests_until_return(
@@ -318,14 +318,14 @@ NO_JITTER = RetryPolicy(jitter=0)
 
 def get_items(retry: RetryPolicy | bool | None = None) -> HttpMethod[int]:
     response = yield EmptyRequest(path=["items"], method="GET", retry=retry)
-    return response.status
+    return response.status_code
 
 
 def create_item(retry: RetryPolicy | bool | None = None) -> HttpMethod[int]:
     response = yield JSONRequest(
         path=["items"], method="POST", body={"name": "x"}, retry=retry
     )
-    return response.status
+    return response.status_code
 
 
 def retry_counts(session: Responder) -> list[str | None]:
@@ -550,7 +550,7 @@ def test_the_request_delay_is_waited_once_before_the_first_attempt(
 ) -> None:
     def delayed_get() -> HttpMethod[int]:
         response = yield EmptyRequest(path=["items"], method="GET", delay=0.3)
-        return response.status
+        return response.status_code
 
     session = FakeSession([503, 200])
     executor = SyncHttpIO(session, retry=NO_JITTER)
