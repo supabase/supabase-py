@@ -424,6 +424,28 @@ async def test_a_repeated_phx_error_does_not_cut_the_rejoin_delay(
     assert len(server.joins()) == 1
 
 
+async def test_the_rejoin_after_phx_error_joins_with_a_fresh_token(
+    server: FakeServer, rejoin_delays: RejoinDelays
+) -> None:
+    rejoin_delays.seconds = 0.01
+    tokens = iter(["first", "second", "third"])
+
+    async def get_token() -> str:
+        return next(tokens)
+
+    client = RealtimeClient(server.url, get_token)
+    channel = client.channel("room")
+    await channel.subscribe()
+    await server.send(channel.topic, ChannelEvents.ERROR, channel.join_ref)
+    await next_message(channel)
+
+    joined = await next_message(channel)
+    await client.aclose()
+
+    assert joined == ChannelStateChange(ChannelStates.JOINED)
+    assert server.joins()[-1].payload["access_token"] == "third"
+
+
 def test_the_rejoin_delays() -> None:
     assert [_rejoin_delay(attempt) for attempt in range(1, 7)] == [
         1.0,
