@@ -387,7 +387,8 @@ class ChannelStateChange:
     channel drops, with the state `ERRORED` and the error that dropped it, or
     when `RealtimeClient.aclose()` closes it, with the state `ERRORED` and no
     error, and when the client joined the channel again, after a dropped
-    connection or a `ChannelErrorMessage`, with the state `JOINED`.
+    connection or a `ChannelErrorMessage` on a joined channel, with the state
+    `JOINED`.
     """
 
     state: ChannelStates
@@ -472,11 +473,12 @@ class RealtimeChannel(Generic[Change]):
             if message.join_ref is not None and message.join_ref != self.join_ref:
                 logger.debug("Ignoring %s of an earlier join", describe(message))
                 return
-            self._fail_pending_pushes()
-            if message.event == ChannelEvents.ERROR:
-                self._on_error()
-            else:
+            if message.event == ChannelEvents.CLOSE:
+                self._fail_pending_pushes()
                 self._on_close()
+            elif self.state != ChannelStates.ERRORED:
+                self._fail_pending_pushes()
+                self._on_error()
         if message.event in (ChannelEvents.PRESENCE_STATE, ChannelEvents.PRESENCE_DIFF):
             self._apply_presence(message)
             return
@@ -591,6 +593,7 @@ class RealtimeChannel(Generic[Change]):
             return
         logger.info("channel %s was closed by the server", self.topic)
         self.state = ChannelStates.CLOSED
+        self._rejoin_pending = False
 
     async def __aenter__(self) -> Self:
         await self.subscribe()
@@ -668,6 +671,8 @@ class RealtimeChannel(Generic[Change]):
                 return_when=asyncio.FIRST_COMPLETED,
             )
         self._raise_if_join_was_stopped(attempt)
+        if self.state == ChannelStates.CLOSED:
+            raise ChannelClosedError(self.topic, self._system_error)
         if failure is None or failure.done():
             raise NotConnectedError(
                 "RealtimeChannel.subscribe",
@@ -729,10 +734,11 @@ class RealtimeChannel(Generic[Change]):
             if connection_failed or isinstance(
                 exc, (websockets.ConnectionClosed, OSError)
             ):
+                cause = exc.__cause__ if isinstance(exc, ChannelClosedError) else None
                 raise NotConnectedError(
                     "RealtimeChannel.subscribe",
                     f"the connection dropped before the join of {self.topic!r} completed",
-                ) from (exc.__cause__ if isinstance(exc, ChannelClosedError) else exc)
+                ) from cause or exc
             raise
         logger.debug("join reply on %s: %s", self.topic, msg.payload.status)
         self._raise_if_join_was_stopped(attempt)

@@ -385,6 +385,45 @@ async def test_aclose_during_the_rejoin_delay_rejoins_on_the_next_connect(
     assert len(server.joins()) == 2
 
 
+async def test_phx_close_during_the_rejoin_delay_ends_the_rejoin(
+    server: FakeServer,
+) -> None:
+    client = RealtimeClient(server.url)
+    channel = client.channel("room")
+    await channel.subscribe()
+    await server.send(channel.topic, ChannelEvents.ERROR, channel.join_ref)
+    await next_message(channel)
+
+    await server.send(channel.topic, ChannelEvents.CLOSE, channel.join_ref)
+    closed = await next_message(channel)
+    assert channel._rejoin_task is not None
+    await asyncio.wait_for(channel._rejoin_task, timeout=1)
+    state = channel.state
+    await client.aclose()
+
+    assert isinstance(closed, ChannelCloseMessage)
+    assert state == ChannelStates.CLOSED
+    assert len(server.joins()) == 1
+
+
+async def test_a_repeated_phx_error_does_not_cut_the_rejoin_delay(
+    server: FakeServer,
+) -> None:
+    client = RealtimeClient(server.url)
+    channel = client.channel("room")
+    await channel.subscribe()
+    await server.send(channel.topic, ChannelEvents.ERROR, channel.join_ref)
+    await next_message(channel)
+
+    await server.send(channel.topic, ChannelEvents.ERROR, channel.join_ref)
+    await next_message(channel)
+    state = channel.state
+    await client.aclose()
+
+    assert state == ChannelStates.ERRORED
+    assert len(server.joins()) == 1
+
+
 def test_the_rejoin_delays() -> None:
     assert [_rejoin_delay(attempt) for attempt in range(1, 7)] == [
         1.0,
@@ -527,6 +566,8 @@ async def test_state_transitions(
     channel.state = state
 
     channel._receive(Message(event=event, topic=channel.topic, payload={}))
+    if channel._rejoin_task is not None:
+        await channel._rejoin_task
 
     assert channel.state == expected
     queued = channel.message_stream.get_nowait()
