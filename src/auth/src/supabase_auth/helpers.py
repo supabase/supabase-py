@@ -324,7 +324,7 @@ def _validate_not_before(not_before: float | None) -> None:
 
 
 _LOCALLY_VERIFIABLE_ALGORITHMS = frozenset(
-    {"RS256", "ES256", "EdDSA", "Ed25519", "Ed448"}
+    {"RS256", "ES256", "ES384", "ES512", "EdDSA", "Ed25519", "Ed448"}
 )
 _EDDSA_CURVES = frozenset({"Ed25519", "Ed448"})
 
@@ -344,6 +344,10 @@ def _bind_algorithm(jwk: JWK) -> str | None:
             return "RS256"
         case "EC", "P-256", None | "ES256":
             return "ES256"
+        case "EC", "P-384", None | "ES384":
+            return "ES384"
+        case "EC", "P-521", None | "ES512":
+            return "ES512"
         case "OKP", "Ed25519" | "Ed448" as curve, None | "EdDSA":
             return curve
         case "OKP", "Ed25519" | "Ed448" as curve, alg if alg == curve:
