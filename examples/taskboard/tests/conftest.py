@@ -38,7 +38,7 @@ async def sign_up(settings: Settings, name: str) -> User:
     username = f"{name}_{secrets.token_hex(4)}"
     email = f"{username}@example.com"
     password = secrets.token_urlsafe(16)
-    client = create_async_client(settings.supabase_url, settings.publishable_key)
+    client = await create_async_client(settings.supabase_url, settings.publishable_key)
     response = await client.auth.sign_up(
         SignUpWithPassword.email(email, password, data={"username": username})
     )

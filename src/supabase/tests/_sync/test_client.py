@@ -119,7 +119,7 @@ def test_auth_events_with_a_session_use_its_access_token(
         postgrest = client.postgrest
         storage = client.storage
         functions = client.functions
-        session = MagicMock(access_token="secretuserjwt")
+        session = MagicMock(access_token="secretuserjwt", expires_at=None)
 
         client.auth._session_manager.notify_all_subscribers(
             AuthStateChange(event, session)
@@ -160,7 +160,7 @@ def test_auth_events_without_a_session_use_the_key(
 
 
 def test_create_uses_the_stored_session_token() -> None:
-    session = MagicMock(access_token="secretuserjwt")
+    session = MagicMock(access_token="secretuserjwt", expires_at=None)
     with SyncHttpxClient() as http_client:
         with patch.object(
             SyncSupabaseAuthClient, "get_session", MagicMock(return_value=session)

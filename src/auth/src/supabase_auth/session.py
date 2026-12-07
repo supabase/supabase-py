@@ -345,9 +345,14 @@ class _AsyncSessionManager(_SessionManagerCommon[AsyncHttpIO]):
             return
         self._current_session = session
         await self.storage.set_item(self.storage_key, session.model_dump_json())
-        self._schedule_refresh(
-            self._refresh_delay(session.expires_at), session.refresh_token
-        )
+        self.schedule_refresh(session)
+
+    def schedule_refresh(self, session: Session) -> None:
+        """Refresh `session` before it expires, as for a session just saved."""
+        if session.expires_at is not None:
+            self._schedule_refresh(
+                self._refresh_delay(session.expires_at), session.refresh_token
+            )
 
     async def remove_session(self) -> None:
         await self.storage.remove_item(self.storage_key)
@@ -599,9 +604,14 @@ class _SyncSessionManager(_SessionManagerCommon[SyncHttpIO]):
             return
         self._current_session = session
         self.storage.set_item(self.storage_key, session.model_dump_json())
-        self._schedule_refresh(
-            self._refresh_delay(session.expires_at), session.refresh_token
-        )
+        self.schedule_refresh(session)
+
+    def schedule_refresh(self, session: Session) -> None:
+        """Refresh `session` before it expires, as for a session just saved."""
+        if session.expires_at is not None:
+            self._schedule_refresh(
+                self._refresh_delay(session.expires_at), session.refresh_token
+            )
 
     def remove_session(self) -> None:
         self.storage.remove_item(self.storage_key)

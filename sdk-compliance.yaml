@@ -576,7 +576,7 @@ features:
 
   client.request_configuration.custom_http_client:
     status: implemented
-    note: "create_client/create_async_client accept an http_client (httpx or aiohttp); the client classes accept any http_session."
+    note: "create_client/create_async_client take an httpx or aiohttp client as http_session; the client classes take any HttpSession adapter as http_session."
     symbols:
       - create_client
       - create_async_client
