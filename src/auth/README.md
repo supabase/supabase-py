@@ -112,7 +112,8 @@ client.mfa.unenroll(factor.id)
 
 Recovery codes are single-use backup codes that let a user reach `aal2` without
 their other factors. They are experimental and must be enabled on the Supabase
-Auth server. Generate them once the user has another verified factor.
+Auth server. Generate and regenerate them from an `aal2` session, once the user
+has another verified factor.
 
 ```python
 generated = client.mfa.recovery_codes.generate()
@@ -121,7 +122,12 @@ print(generated.codes)  # Shown only this once
 status = client.mfa.recovery_codes.get_status()
 if status.remaining == 0:
     generated = client.mfa.recovery_codes.regenerate()
+```
 
+A user who lost their other factors signs in and verifies one of the codes to
+reach `aal2`. Each code works once.
+
+```python
 client.mfa.recovery_codes.verify("K4M9-X7QP-2AB8-HT3Z")
 ```
 

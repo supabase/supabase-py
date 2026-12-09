@@ -303,9 +303,10 @@ class AsyncSupabaseAuthMFARecoveryCodesClient(
 
         Raises:
             AuthAPIError: With the code `insufficient_aal`,
-                `mfa_recovery_codes_sole_factor`, `mfa_verified_factor_exists`
-                or `mfa_recovery_codes_enroll_not_enabled` if the codes cannot
-                be generated.
+                `mfa_recovery_codes_sole_factor`, `mfa_verified_factor_exists`,
+                `mfa_factor_name_conflict` or
+                `mfa_recovery_codes_enroll_not_enabled` if the codes cannot be
+                generated.
             AuthSessionMissingError: If there is no session.
         """
         session = await self._session_manager.get_session_or_raise()
@@ -322,7 +323,8 @@ class AsyncSupabaseAuthMFARecoveryCodesClient(
                 case, whitespace and `-` separators.
 
         Returns:
-            The upgraded session.
+            The tokens of the upgraded session. `get_session` returns the
+            saved session.
 
         Raises:
             AuthAPIError: With the code `mfa_verification_failed` for a wrong
@@ -351,7 +353,10 @@ class AsyncSupabaseAuthMFARecoveryCodesClient(
 
         Raises:
             AuthAPIError: With the code `mfa_factor_not_found` if the user has
-                no recovery codes, use `generate` instead.
+                no recovery codes, use `generate` instead. With
+                `insufficient_aal` below `aal2`, or
+                `mfa_recovery_codes_enroll_not_enabled` if the server does not
+                allow it.
             AuthSessionMissingError: If there is no session.
         """
         session = await self._session_manager.get_session_or_raise()
@@ -367,7 +372,9 @@ class AsyncSupabaseAuthMFARecoveryCodesClient(
 
         Raises:
             AuthAPIError: With the code `mfa_factor_not_found` if the user has
-                no recovery codes.
+                no recovery codes, `insufficient_aal` below `aal2`, or
+                `mfa_recovery_codes_in_use` if the session reached `aal2` with
+                a recovery code. Verify another factor first.
             AuthSessionMissingError: If there is no session.
         """
         session = await self._session_manager.get_session_or_raise()
@@ -424,9 +431,10 @@ class SyncSupabaseAuthMFARecoveryCodesClient(
 
         Raises:
             AuthAPIError: With the code `insufficient_aal`,
-                `mfa_recovery_codes_sole_factor`, `mfa_verified_factor_exists`
-                or `mfa_recovery_codes_enroll_not_enabled` if the codes cannot
-                be generated.
+                `mfa_recovery_codes_sole_factor`, `mfa_verified_factor_exists`,
+                `mfa_factor_name_conflict` or
+                `mfa_recovery_codes_enroll_not_enabled` if the codes cannot be
+                generated.
             AuthSessionMissingError: If there is no session.
         """
         session = self._session_manager.get_session_or_raise()
@@ -443,7 +451,8 @@ class SyncSupabaseAuthMFARecoveryCodesClient(
                 case, whitespace and `-` separators.
 
         Returns:
-            The upgraded session.
+            The tokens of the upgraded session. `get_session` returns the
+            saved session.
 
         Raises:
             AuthAPIError: With the code `mfa_verification_failed` for a wrong
@@ -472,7 +481,10 @@ class SyncSupabaseAuthMFARecoveryCodesClient(
 
         Raises:
             AuthAPIError: With the code `mfa_factor_not_found` if the user has
-                no recovery codes, use `generate` instead.
+                no recovery codes, use `generate` instead. With
+                `insufficient_aal` below `aal2`, or
+                `mfa_recovery_codes_enroll_not_enabled` if the server does not
+                allow it.
             AuthSessionMissingError: If there is no session.
         """
         session = self._session_manager.get_session_or_raise()
@@ -488,7 +500,9 @@ class SyncSupabaseAuthMFARecoveryCodesClient(
 
         Raises:
             AuthAPIError: With the code `mfa_factor_not_found` if the user has
-                no recovery codes.
+                no recovery codes, `insufficient_aal` below `aal2`, or
+                `mfa_recovery_codes_in_use` if the session reached `aal2` with
+                a recovery code. Verify another factor first.
             AuthSessionMissingError: If there is no session.
         """
         session = self._session_manager.get_session_or_raise()
