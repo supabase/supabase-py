@@ -2059,6 +2059,7 @@ supporting_symbols:
   - AsyncAiohttpSession.stream
   - to_async_httpx_request
   - URLQuery.override
+  - PostgrestError
   - PostgrestAPIError
   - PostgrestAPIError.json
   - APIErrorFromJSON
