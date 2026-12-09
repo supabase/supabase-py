@@ -61,6 +61,13 @@ def _opentelemetry_inject() -> Callable[[dict[str, str]], None]:
     return propagate.inject
 
 
+def require_opentelemetry(options: TracePropagationOptions | None) -> None:
+    """Raise `ImportError` when `options` turn on trace propagation without
+    the opentelemetry-api package installed."""
+    if options is not None:
+        _opentelemetry_inject()
+
+
 class TracePropagation:
     """Adds the active W3C trace context to the requests sent to a Supabase
     host, as `TracePropagationOptions` describes."""

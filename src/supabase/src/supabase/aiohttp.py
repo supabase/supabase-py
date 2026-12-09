@@ -8,6 +8,7 @@ from supabase_utils.http.retry import RetryPolicy
 
 from ._defaults import DEFAULT_REQUEST_TIMEOUT
 from ._keys import _validate_string_argument
+from ._tracing import require_opentelemetry
 from .client import AsyncClient, _parse_supabase_url
 from .types import (
     AuthClientOptions,
@@ -57,6 +58,7 @@ async def create_async_client(
     _parse_supabase_url(supabase_url, allow_insecure_http=allow_insecure_http)
     _validate_string_argument("supabase_key", supabase_key)
     validate_request_timeout(request_timeout)
+    require_opentelemetry(trace_propagation)
     client = AsyncClient(
         supabase_url,
         supabase_key,

@@ -43,8 +43,10 @@ def active_span(*, sampled: bool) -> Generator[None]:
             trace_state=TraceState([("vendor", "value")]),
         )
     )
-    ctx = baggage.set_baggage("user", "alice", context=trace.set_span_in_context(span))
-    token = context.attach(ctx)
+    active_context = baggage.set_baggage(
+        "user", "alice", context=trace.set_span_in_context(span)
+    )
+    token = context.attach(active_context)
     try:
         yield
     finally:
@@ -341,3 +343,29 @@ async def test_realtime_broadcasts_go_through_trace_propagation() -> None:
     ) as client:
         assert isinstance(client.realtime.http_session, TracingAsyncHttpSession)
         assert client.realtime.http_session.session is client.http_session
+
+
+def test_without_opentelemetry_no_http_client_is_created(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setitem(sys.modules, "opentelemetry", None)
+    created: list[object] = []
+
+    def record(**kwargs: object) -> None:
+        created.append(kwargs)
+
+    monkeypatch.setattr("supabase.httpx.SyncHttpxClient", record)
+
+    with pytest.raises(ImportError):
+        create_client(PROJECT_URL, KEY, trace_propagation=TracePropagationOptions())
+
+    assert created == []
+
+
+def test_with_token_shares_the_trace_propagation_of_its_client() -> None:
+    with create_client(
+        PROJECT_URL, KEY, trace_propagation=TracePropagationOptions()
+    ) as client:
+        derived = client.with_token("user-jwt")
+
+        assert derived._trace_propagation is client._trace_propagation

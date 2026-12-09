@@ -957,10 +957,12 @@ class AsyncClient(SupabaseClient[AsyncHttpIO, AsyncSupportedStorage]):
             storage=self._storage_options,
             functions=self._functions_options,
             realtime=self._realtime_options,
-            trace_propagation=self._trace_propagation_options,
             allow_insecure_http=self._allow_insecure_http,
             originate_traces=self._originate_traces,
         )
+        client._trace_propagation_options = self._trace_propagation_options
+        client._trace_propagation = self._trace_propagation
+        client._service_session = self._service_session
         client._auth = None
         return client
 
@@ -1232,10 +1234,12 @@ class Client(SupabaseClient[SyncHttpIO, SyncSupportedStorage]):
             auth=self._auth_options,
             storage=self._storage_options,
             functions=self._functions_options,
-            trace_propagation=self._trace_propagation_options,
             allow_insecure_http=self._allow_insecure_http,
             originate_traces=self._originate_traces,
         )
+        client._trace_propagation_options = self._trace_propagation_options
+        client._trace_propagation = self._trace_propagation
+        client._service_session = self._service_session
         client._auth = None
         return client
 

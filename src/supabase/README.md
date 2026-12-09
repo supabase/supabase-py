@@ -333,8 +333,9 @@ with trace.get_tracer(__name__).start_as_current_span("load countries"):
     supabase.table("countries").select("*").execute()
 ```
 
-Only Supabase hosts and `localhost` receive the headers. A trace that is not
-sampled sends only its `traceparent`, unless you pass
+Only the project host, `*.supabase.co`, `*.supabase.in`, `localhost`,
+`127.0.0.1` and `::1` receive the headers. A trace that is not sampled sends
+only its `traceparent`, unless you pass
 `TracePropagationOptions(respect_sampling_decision=False)`.
 
 ## Closing the client
