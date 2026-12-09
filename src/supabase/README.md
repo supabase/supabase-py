@@ -129,6 +129,34 @@ async def list_todos(access_token: str) -> object:
 
 To verify the token, use `await shared.auth.get_claims(access_token)`.
 
+### Third-party auth
+
+With a
+[third-party auth provider](https://supabase.com/docs/guides/auth/third-party/overview),
+such as Clerk, Firebase Auth, Auth0, AWS Cognito or WorkOS, pass `access_token`.
+The client calls it before every request and sends the JWT it returns, or the
+API key when it returns `None`. The async client also uses it for realtime. Such
+a client has no auth client, so using `client.auth` raises `SupabaseClientError`.
+
+```python
+import os
+
+from supabase import create_async_client
+
+
+async def provider_token() -> str | None:
+    return os.environ.get("PROVIDER_JWT")
+
+
+client = await create_async_client(
+    os.environ["SUPABASE_URL"],
+    os.environ["SUPABASE_KEY"],
+    access_token=provider_token,
+)
+```
+
+The sync client takes a function that returns the token instead.
+
 ## Auth
 
 ```python

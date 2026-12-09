@@ -1,4 +1,4 @@
-from collections.abc import Mapping
+from collections.abc import Awaitable, Callable, Mapping
 
 from aiohttp import ClientSession, ClientTimeout
 from supabase_auth import AsyncSupportedStorage
@@ -47,6 +47,7 @@ async def create_async_client(
     trace_propagation: TracePropagationOptions | None = None,
     allow_insecure_http: bool = False,
     originate_traces: bool = True,
+    access_token: Callable[[], Awaitable[str | None]] | None = None,
 ) -> AsyncClient:
     """Create an async client that sends its requests with aiohttp.
 
@@ -76,6 +77,7 @@ async def create_async_client(
         trace_propagation=trace_propagation,
         allow_insecure_http=allow_insecure_http,
         originate_traces=originate_traces,
+        access_token=access_token,
     )
     client._owns_http_session = http_session is None
     try:
