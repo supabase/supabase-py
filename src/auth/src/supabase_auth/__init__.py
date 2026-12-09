@@ -28,7 +28,12 @@ from .errors import (
     AuthWeakPasswordError,
     ErrorCode,
 )
-from .mfa import AsyncSupabaseAuthMFAClient, SyncSupabaseAuthMFAClient
+from .mfa import (
+    AsyncSupabaseAuthMFAClient,
+    AsyncSupabaseAuthMFARecoveryCodesClient,
+    SyncSupabaseAuthMFAClient,
+    SyncSupabaseAuthMFARecoveryCodesClient,
+)
 from .oauth_server import (
     AsyncSupabaseAuthOAuthServerClient,
     SyncSupabaseAuthOAuthServerClient,
@@ -54,6 +59,8 @@ from .types import (
     AuthMFAEnrollResponseTotp,
     AuthMFAGetAuthenticatorAssuranceLevelResponse,
     AuthMFAListFactorsResponse,
+    AuthMFARecoveryCodesGenerateResponse,
+    AuthMFARecoveryCodesStatusResponse,
     AuthMFAUnenrollResponse,
     AuthMFAVerifyResponse,
     AuthOtpResponse,
@@ -129,6 +136,7 @@ __all__ = [
     "AsyncSupabaseAuthAdmin",
     "AsyncSupabaseAuthClient",
     "AsyncSupabaseAuthMFAClient",
+    "AsyncSupabaseAuthMFARecoveryCodesClient",
     "AsyncSupabaseAuthOAuthServerClient",
     "AsyncSupportedStorage",
     "AuthAPIError",
@@ -147,6 +155,8 @@ __all__ = [
     "AuthMFAEnrollResponseTotp",
     "AuthMFAGetAuthenticatorAssuranceLevelResponse",
     "AuthMFAListFactorsResponse",
+    "AuthMFARecoveryCodesGenerateResponse",
+    "AuthMFARecoveryCodesStatusResponse",
     "AuthMFAUnenrollResponse",
     "AuthMFAVerifyResponse",
     "AuthOtpResponse",
@@ -220,6 +230,7 @@ __all__ = [
     "SyncSupabaseAuthAdmin",
     "SyncSupabaseAuthClient",
     "SyncSupabaseAuthMFAClient",
+    "SyncSupabaseAuthMFARecoveryCodesClient",
     "SyncSupabaseAuthOAuthServerClient",
     "SyncSupportedStorage",
     "UpdateCustomProviderParams",

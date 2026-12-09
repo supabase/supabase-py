@@ -101,7 +101,7 @@ class AMREntry(BaseModel):
     identity and at what time.
     """
 
-    method: Literal["password", "otp", "oauth", "mfa/totp"] | str  # noqa: PYI051
+    method: Literal["password", "otp", "oauth", "mfa/totp", "mfa/recovery_code"] | str  # noqa: PYI051
     """
     Authentication method name.
     """
@@ -248,10 +248,10 @@ class Factor(BaseModel):
     """
     Phone number of a phone factor.
     """
-    factor_type: Literal["totp", "phone"] | str  # noqa: PYI051
+    factor_type: Literal["totp", "phone", "recovery_code"] | str  # noqa: PYI051
     """
-    Type of factor. `totp` and `phone` are supported with this version but
-    more may come in future versions.
+    Type of factor. `totp`, `phone` and `recovery_code` are supported with
+    this version but more may come in future versions.
     """
     status: Literal["verified", "unverified"] | str  # noqa: PYI051
     """
@@ -637,6 +637,11 @@ class AuthMFAListFactorsResponse(BaseModel):
     """
     Only verified Phone factors. (A subset of `all`.)
     """
+    recovery_code: list[Factor]
+    """
+    Only verified recovery codes factors. (A subset of `all`.) A user has at
+    most one.
+    """
 
 
 AuthenticatorAssuranceLevels = Literal["aal1", "aal2"]
@@ -657,6 +662,45 @@ class AuthMFAGetAuthenticatorAssuranceLevelResponse(BaseModel):
     A list of all authentication methods attached to this session. Use
     the information here to detect the last time a user verified a
     factor, for example if implementing a step-up scenario.
+    """
+
+
+class AuthMFARecoveryCodesStatusResponse(BaseModel):
+    """The status of the user's recovery codes. Never contains the codes."""
+
+    id: UUID
+    """
+    ID of the recovery codes factor, as it appears in `User.factors`.
+    """
+    total: int
+    """
+    Number of codes in the current set.
+    """
+    remaining: int
+    """
+    Number of codes in the current set that have not been used yet.
+    """
+
+
+class AuthMFARecoveryCodesGenerateResponse(BaseModel):
+    """A new set of recovery codes. The codes are returned only this once."""
+
+    id: UUID
+    """
+    ID of the recovery codes factor.
+    """
+    friendly_name: str | None = None
+    """
+    Friendly name of the recovery codes factor.
+    """
+    total: int
+    """
+    Number of codes in the set.
+    """
+    codes: list[str]
+    """
+    The plaintext recovery codes. They cannot be retrieved again, so show them
+    to the user and ask them to store the codes safely. Avoid logging them.
     """
 
 
