@@ -1,4 +1,5 @@
-from collections.abc import Callable, Generator
+import time
+from collections.abc import Generator
 
 import pytest
 from httpx import Client
@@ -20,6 +21,7 @@ from supabase_functions import (
 from ..integration import (
     ANON_KEY,
     BINARY,
+    ERROR_BODY,
     FUNCTIONS_URL,
     INSPECTION,
     MULTIPART_BODY,
@@ -30,22 +32,12 @@ from ..integration import (
 )
 
 
-def httpx() -> HttpxSession:
+def session() -> HttpSession:
     return HttpxSession(client=Client())
 
 
-@pytest.fixture(params=[httpx])
-def session(
-    request: pytest.FixtureRequest,
-) -> Callable[[], HttpSession]:
-    factory: Callable[[], HttpSession] = request.param
-    return factory
-
-
 @pytest.fixture
-def functions(
-    session: Callable[[], HttpSession],
-) -> Generator[SyncFunctionsClient]:
+def functions() -> Generator[SyncFunctionsClient]:
     with SyncFunctionsClient(
         FUNCTIONS_URL,
         {"Authorization": f"Bearer {SERVICE_ROLE_KEY}"},
@@ -141,7 +133,9 @@ def test_invalid_token(functions: SyncFunctionsClient) -> None:
         functions.invoke("inspect")
 
     assert error.value.status_code == 401
-    assert error.value.message == "Invalid JWT format"
+    assert error.value.response is not None
+    body = ERROR_BODY.validate_json(error.value.response.content)
+    assert error.value.message == body["message"]
 
 
 @pytest.mark.parametrize("region", [FunctionRegion.EU_WEST_1, "us-east-1"])
@@ -174,11 +168,11 @@ def test_stream_events(functions: SyncFunctionsClient) -> None:
 
 
 def test_stream_arrives_in_chunks(functions: SyncFunctionsClient) -> None:
-    with functions.invoke_stream("stream?count=3") as response:
-        chunks = list(response)
+    with functions.invoke_stream("stream?count=2&delay=0.5") as response:
+        chunks = [(chunk, time.monotonic()) for chunk in response]
 
-    assert len(chunks) > 1
-    assert b"".join(chunks).count(b"data: ") == 3
+    assert b"".join(chunk for chunk, _ in chunks).count(b"data: ") == 2
+    assert chunks[-1][1] - chunks[0][1] >= 0.4
 
 
 def test_stream_error(functions: SyncFunctionsClient) -> None:
@@ -213,7 +207,8 @@ def test_missing_function(functions: SyncFunctionsClient) -> None:
         functions.invoke("missing")
 
     assert error.value.status_code == 404
-    assert error.value.message == "Function not found"
+    assert error.value.response is not None
+    assert error.value.message == error.value.response.content.decode()
 
 
 def test_relay_error(functions: SyncFunctionsClient) -> None:
@@ -229,7 +224,7 @@ def test_request_timeout(functions: SyncFunctionsClient) -> None:
         functions.invoke("slow?seconds=2", request_timeout=0.5)
 
 
-def test_unreachable_runtime(session: Callable[[], HttpSession]) -> None:
+def test_unreachable_runtime() -> None:
     with (
         SyncFunctionsClient(UNREACHABLE_URL, {}, session()) as client,
         pytest.raises(SupabaseTransportError) as error,

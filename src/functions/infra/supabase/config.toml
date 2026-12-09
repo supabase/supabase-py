@@ -38,4 +38,4 @@ vector_port = 59328
 [edge_runtime]
 enabled = true
 policy = "per_worker"
-inspector_port = 59383
+inspector_port = 59326

@@ -34,3 +34,12 @@ class Inspection(TypedDict):
 
 
 INSPECTION: TypeAdapter[Inspection] = TypeAdapter(Inspection)
+
+
+class ErrorBody(TypedDict):
+    """The JSON body of an error the edge runtime answers with itself."""
+
+    message: str
+
+
+ERROR_BODY: TypeAdapter[ErrorBody] = TypeAdapter(ErrorBody)
