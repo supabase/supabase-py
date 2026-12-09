@@ -163,7 +163,7 @@ jobs:
     env:
       PYTHON_VERSION: ${{ matrix.python-version }}
       UV_RESOLUTION: ${{ matrix.resolution }}
-      USES_SUPABASE_CLI: ${{ contains(fromJSON('["realtime", "storage", "auth", "postgrest", "functions"]'), matrix.package) }}
+      USES_SUPABASE_CLI: ${{ contains(fromJSON('["realtime", "storage", "auth", "postgrest", "functions", "supabase"]'), matrix.package) }}
       INFRA_EXCLUDED_SERVICES: studio
     steps:
       - name: Clone Repository

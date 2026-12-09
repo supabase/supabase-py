@@ -36,10 +36,10 @@ Setup and commands:
 ## Checks
 
 - `make <pkg>.tests` runs pyrefly and pytest. For `auth`, `functions`,
-  `postgrest`, `storage` and `realtime`, pytest first starts the one local
-  Supabase stack in `supabase/`, which every package and the examples share;
-  `make stop-infra` when done. Test objects of a package live in their own
-  schema, like `postgrest_tests`, so they stay out of the example types.
+  `postgrest`, `storage`, `realtime` and `supabase`, pytest first starts the
+  one local Supabase stack in `supabase/`, which every package and the examples
+  share; `make stop-infra` when done. Test objects of a package live in their
+  own schema, like `postgrest_tests`, so they stay out of the example types.
 - The stack publishes host ports below 32768, outside the Linux ephemeral range,
   so an outgoing connection on the runner can never hold one. Keep them there.
 - Fast loop for tests that need no infra: from `src/<pkg>`,
