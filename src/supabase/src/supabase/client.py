@@ -843,6 +843,9 @@ class AsyncClient(SupabaseClient[AsyncHttpIO, AsyncSupportedStorage]):
         key, or the `Authorization` of `headers`. A client with `access_token`
         has no auth client, so using its `auth` raises `SupabaseClientError`,
         and passing `auth` with it raises `TypeError`.
+
+        Raises:
+            TypeError: If `access_token` is passed together with `auth`.
         """
         self.http_session = http_session
         self._owns_http_session = False
@@ -1140,6 +1143,9 @@ class Client(SupabaseClient[SyncHttpIO, SyncSupportedStorage]):
         `headers`. A client with `access_token` has no auth client, so using
         its `auth` raises `SupabaseClientError`, and passing `auth` with it
         raises `TypeError`.
+
+        Raises:
+            TypeError: If `access_token` is passed together with `auth`.
         """
         self.http_session = http_session
         self._owns_http_session = False

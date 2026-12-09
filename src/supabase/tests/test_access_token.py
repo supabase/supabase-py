@@ -276,6 +276,23 @@ def test_sync_with_token_replaces_access_token() -> None:
     assert tokens.calls == 0
 
 
+async def test_async_with_token_replaces_access_token() -> None:
+    requests: list[httpx.Request] = []
+    tokens = AsyncTokens("rotating")
+    async with AsyncHttpxClient(transport=recording_transport(requests)) as http_client:
+        client = AsyncClient(
+            URL, KEY, AsyncHttpxSession(client=http_client), access_token=tokens
+        )
+        scoped = client.with_token(TOKEN)
+        await scoped.table("todos").select("*").execute()
+        token_callback = scoped.realtime.get_access_token
+        assert token_callback is not None
+        assert await token_callback() == TOKEN
+
+    assert authorizations(requests) == [f"Bearer {TOKEN}"]
+    assert tokens.calls == 0
+
+
 def test_sync_client_without_access_token_is_unchanged() -> None:
     requests: list[httpx.Request] = []
     with SyncHttpxClient(transport=recording_transport(requests)) as http_client:
