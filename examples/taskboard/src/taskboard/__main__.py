@@ -22,7 +22,6 @@ from supabase import (
     create_async_client,
     create_client,
 )
-from supabase_auth import SignInWithPassword, SignUpWithPassword
 
 from .admin import report
 from .board import Board, NewTask
@@ -42,15 +41,13 @@ async def sign_in(client: AsyncClient, username: str) -> uuid.UUID:
     email = f"{username}@example.com"
     try:
         response = await client.auth.sign_in_with_password(
-            SignInWithPassword.email(email, DEMO_PASSWORD)
+            email=email, password=DEMO_PASSWORD
         )
     except AuthAPIError:
         response = await client.auth.sign_up(
-            SignUpWithPassword.email(
-                email,
-                DEMO_PASSWORD,
-                data={"username": username, "display_name": username.title()},
-            )
+            email=email,
+            password=DEMO_PASSWORD,
+            data={"username": username, "display_name": username.title()},
         )
     if response.user is None:
         raise RuntimeError(f"Could not sign in as {username}")

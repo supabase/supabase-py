@@ -12,11 +12,6 @@ from supabase_auth.types import (
     AuthChangeEvent,
     AuthStateChange,
     Session,
-    SignInWithPassword,
-    SignInWithPasswordless,
-    SignInWithSSO,
-    SignUpWithPassword,
-    VerifyOtp,
 )
 
 USER: dict[str, JSON] = {
@@ -56,38 +51,34 @@ async def sign_in_anonymously(client: AsyncSupabaseAuthClient) -> Any:
 
 
 async def sign_up(client: AsyncSupabaseAuthClient) -> Any:
-    return await client.sign_up(
-        SignUpWithPassword.email(email="user@example.com", password="secret")
-    )
+    return await client.sign_up(email="user@example.com", password="secret")
 
 
 async def sign_in_with_password(client: AsyncSupabaseAuthClient) -> Any:
     return await client.sign_in_with_password(
-        SignInWithPassword.email(email="user@example.com", password="secret")
+        email="user@example.com", password="secret"
     )
 
 
 async def sign_in_with_id_token(client: AsyncSupabaseAuthClient) -> Any:
-    return await client.sign_in_with_id_token("google", "id-token")
+    return await client.sign_in_with_id_token(provider="google", token="id-token")
 
 
 async def sign_in_with_sso(client: AsyncSupabaseAuthClient) -> Any:
-    return await client.sign_in_with_sso(SignInWithSSO.domain(domain="example.com"))
+    return await client.sign_in_with_sso(domain="example.com")
 
 
 async def sign_in_with_otp(client: AsyncSupabaseAuthClient) -> Any:
-    return await client.sign_in_with_otp(
-        SignInWithPasswordless.email(email="user@example.com")
-    )
+    return await client.sign_in_with_otp(email="user@example.com")
 
 
 async def sign_in_with_oauth(client: AsyncSupabaseAuthClient) -> Any:
-    return await client.sign_in_with_oauth("github")
+    return await client.sign_in_with_oauth(provider="github")
 
 
 async def verify_otp(client: AsyncSupabaseAuthClient) -> Any:
     return await client.verify_otp(
-        VerifyOtp.email(email="user@example.com", token="123456", type="email")
+        email="user@example.com", token="123456", type="email"
     )
 
 
