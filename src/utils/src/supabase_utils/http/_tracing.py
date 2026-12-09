@@ -60,15 +60,6 @@ def is_trace_host(host: str | None, project_host: str | None) -> bool:
     )
 
 
-def originate_trace(request: Request, project_url: URL) -> tuple[Request, str | None]:
-    """`request` with a `traceparent` the SDK originated, and its trace id.
-
-    A request that carries a `traceparent` already, or goes to a host that
-    `is_trace_host` rejects, is returned as it is, with None.
-    """
-    return trace_request(request, project_url, propagator=None, originate=True)
-
-
 def with_traceparent(request: Request, trace_id: str) -> Request:
     """`request` with a `traceparent` in `trace_id` and a new parent id."""
     return replace(

@@ -5,7 +5,6 @@ from supabase_utils.http._tracing import (
     TracePropagator,
     is_trace_host,
     new_trace_id,
-    originate_trace,
     originated_traceparent,
     trace_id_of,
     trace_request,
@@ -218,9 +217,12 @@ def test_originated_traceparent_has_the_trace_id() -> None:
     )
 
 
-def test_originate_trace_returns_the_trace_id() -> None:
-    request, trace_id = originate_trace(
-        make_request("https://project.supabase.co/x"), BASE_URL
+def test_trace_request_returns_the_originated_trace_id() -> None:
+    request, trace_id = trace_request(
+        make_request("https://project.supabase.co/x"),
+        BASE_URL,
+        propagator=None,
+        originate=True,
     )
     assert trace_id is not None
     assert trace_id_of(request.headers) == trace_id
@@ -250,8 +252,11 @@ def test_trace_id_of_a_later_version_with_more_fields() -> None:
 
 
 def test_api_error_has_the_trace_id_of_its_request() -> None:
-    request, trace_id = originate_trace(
-        make_request("https://project.supabase.co/x"), BASE_URL
+    request, trace_id = trace_request(
+        make_request("https://project.supabase.co/x"),
+        BASE_URL,
+        propagator=None,
+        originate=True,
     )
     response = Response(
         headers=Headers.empty(), content=b"", status_code=500, request=request

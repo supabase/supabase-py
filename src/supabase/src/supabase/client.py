@@ -189,7 +189,6 @@ class SupabaseClient[
         self._auth_options: AuthClientOptions[Storage] = auth or AuthClientOptions()
         self._storage_options = storage or StorageClientOptions()
         self._functions_options = functions or FunctionsClientOptions()
-        self._trace_propagation_options = trace_propagation
         self._trace_propagator = trace_propagator(trace_propagation)
 
         custom_headers = {
@@ -949,7 +948,6 @@ class AsyncClient(SupabaseClient[AsyncHttpIO, AsyncSupportedStorage]):
             storage=self._storage_options,
             functions=self._functions_options,
             realtime=self._realtime_options,
-            trace_propagation=self._trace_propagation_options,
             allow_insecure_http=self._allow_insecure_http,
             originate_traces=self._originate_traces,
         )
@@ -1225,7 +1223,6 @@ class Client(SupabaseClient[SyncHttpIO, SyncSupportedStorage]):
             auth=self._auth_options,
             storage=self._storage_options,
             functions=self._functions_options,
-            trace_propagation=self._trace_propagation_options,
             allow_insecure_http=self._allow_insecure_http,
             originate_traces=self._originate_traces,
         )
