@@ -138,12 +138,18 @@ def make_credential_request() -> Request:
         url=URL("https://project.supabase.co/api/items"),
         method="GET",
         headers=Headers.from_mapping(
-            {"apikey": "service-role-key", "Authorization": "Bearer jwt"}
+            {
+                "apikey": "service-role-key",
+                "Authorization": "Bearer jwt",
+                "traceparent": TRACEPARENT,
+            }
         ),
         content=None,
         delay=None,
     )
 
+
+TRACEPARENT = "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-00"
 
 CROSS_ORIGIN_LOCATIONS = [
     "https://attacker.example/final",
@@ -167,6 +173,8 @@ def test_sync_session_drops_credentials_on_cross_origin_redirect(
     assert str(seen[1].url) == location
     assert "apikey" not in seen[1].headers
     assert "authorization" not in seen[1].headers
+    keeps_host = location != "https://attacker.example/final"
+    assert ("traceparent" in seen[1].headers) == keeps_host
 
 
 @pytest.mark.parametrize("location", CROSS_ORIGIN_LOCATIONS)

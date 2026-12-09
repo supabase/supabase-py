@@ -428,6 +428,7 @@ class AsyncStorageClient(StorageClient[AsyncHttpIO]):
         *,
         request_timeout: float | None = None,
         max_retries: int = 2,
+        originate_traces: bool = True,
     ) -> None:
         """Create a storage client.
 
@@ -443,6 +444,10 @@ class AsyncStorageClient(StorageClient[AsyncHttpIO]):
                 request once. A request that writes, like an upload, is always
                 sent once. Only the count can be tuned, since the storage
                 service fixes the rest of the rule.
+            originate_traces: Whether a request without a `traceparent` gets
+                one with a new trace id, flagged as not sampled, so the
+                Supabase logs of every request have a trace id. The error of
+                a failed request has it as `trace_id`.
         """
         super().__init__(
             url=url,
@@ -451,6 +456,7 @@ class AsyncStorageClient(StorageClient[AsyncHttpIO]):
                 session=http_session,
                 request_timeout=request_timeout,
                 retry=StorageRetry(max_retries=max_retries),
+                originate_traces=originate_traces,
             ),
         )
 
@@ -480,6 +486,7 @@ class SyncStorageClient(StorageClient[SyncHttpIO]):
         *,
         request_timeout: float | None = None,
         max_retries: int = 2,
+        originate_traces: bool = True,
     ) -> None:
         """Create a storage client.
 
@@ -495,6 +502,10 @@ class SyncStorageClient(StorageClient[SyncHttpIO]):
                 request once. A request that writes, like an upload, is always
                 sent once. Only the count can be tuned, since the storage
                 service fixes the rest of the rule.
+            originate_traces: Whether a request without a `traceparent` gets
+                one with a new trace id, flagged as not sampled, so the
+                Supabase logs of every request have a trace id. The error of
+                a failed request has it as `trace_id`.
         """
         super().__init__(
             url=url,
@@ -503,6 +514,7 @@ class SyncStorageClient(StorageClient[SyncHttpIO]):
                 session=http_session,
                 request_timeout=request_timeout,
                 retry=StorageRetry(max_retries=max_retries),
+                originate_traces=originate_traces,
             ),
         )
 

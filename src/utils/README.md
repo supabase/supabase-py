@@ -96,6 +96,18 @@ rules:
 - `StorageRetry`, for storage. A read is retried up to `max_retries` times,
   twice by default, on a `SupabaseTransportError` or a transient status.
 
+### Tracing
+
+Every request the executor sends to the host of its base URL, a `*.supabase.co`
+or `*.supabase.in` host or a loopback host carries a W3C `traceparent`, so the
+Supabase logs of the request have a trace id. When the request has no
+`traceparent` of its own, the executor originates one with a random trace id,
+flagged as not sampled. The attempts of a retried request share its trace id,
+each with a parent id of its own. Pass `originate_traces=False` to an executor
+to send no `traceparent` the request does not carry already.
+`SupabaseAPIError.trace_id` and `SupabaseTransportError.trace_id` give the trace
+id a failed request was sent with.
+
 ### Modules
 
 | Module                          | Contents                                                    |
@@ -109,7 +121,7 @@ rules:
 | `supabase_utils.http.sse`       | `ServerSentEvent` and `ServerSentEventDecoder`              |
 | `supabase_utils.errors`         | `SupabaseError`, the base of every exception                |
 | `supabase_utils.http.errors`    | `SupabaseAPIError`, `SupabaseTransportError` and timeouts   |
-| `supabase_utils.http.redirects` | `keeps_credentials` and `CREDENTIAL_HEADERS`                |
+| `supabase_utils.http.redirects` | `dropped_headers`, `keeps_credentials` and their headers    |
 | `supabase_utils.http.adapters`  | The httpx and aiohttp adapters                              |
 
 ## Writing an adapter
@@ -139,8 +151,8 @@ Rules for an adapter:
 - Wrap every other transport error in `SupabaseTransportError` with
   `raise ... from error`. Do not copy its message, since it can hold a signed
   URL.
-- Do not follow redirects. If you must, drop `CREDENTIAL_HEADERS` once
-  `keeps_credentials(request.url, target)` is false.
+- Do not follow redirects. If you must, drop the headers
+  `dropped_headers(request.url, target)` returns.
 - Close the underlying client when the context manager exits.
 
 A minimal adapter for `requests`:

@@ -115,6 +115,7 @@ async def record_credentials(request: web.Request) -> web.Response:
         headers={
             "X-Apikey": request.headers.get("apikey", ""),
             "X-Authorization": request.headers.get("Authorization", ""),
+            "X-Traceparent": request.headers.get("traceparent", ""),
         },
     )
 
@@ -148,10 +149,14 @@ async def redirect_server(other_origin: TestServer) -> AsyncIterator[TestServer]
     async def bounce_back(request: web.Request) -> web.Response:
         raise web.HTTPFound(other_origin.make_url("/bounce"))
 
+    async def other_host(request: web.Request) -> web.Response:
+        raise web.HTTPFound(other_origin.make_url("/final").with_host("localhost"))
+
     app = web.Application()
     app.router.add_route("*", "/cross-origin", cross_origin)
     app.router.add_route("*", "/same-origin", same_origin)
     app.router.add_route("*", "/bounce-back", bounce_back)
+    app.router.add_route("*", "/other-host", other_host)
     app.router.add_route("*", "/final", record_credentials)
     test_server = TestServer(app)
     await test_server.start_server()
@@ -160,12 +165,19 @@ async def redirect_server(other_origin: TestServer) -> AsyncIterator[TestServer]
     await test_server.close()
 
 
+TRACEPARENT = "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-00"
+
+
 def credential_request(server: TestServer, path: str) -> Request:
     return Request(
         url=server.make_url(path),
         method="GET",
         headers=Headers.from_mapping(
-            {"apikey": "service-role-key", "Authorization": "Bearer jwt"}
+            {
+                "apikey": "service-role-key",
+                "Authorization": "Bearer jwt",
+                "traceparent": TRACEPARENT,
+            }
         ),
         content=None,
         delay=None,
@@ -182,6 +194,19 @@ async def test_drops_credentials_on_cross_origin_redirect(
     assert response.status_code == 200
     assert response.headers.get("x-apikey") == ""
     assert response.headers.get("x-authorization") == ""
+    assert response.headers.get("x-traceparent") == TRACEPARENT
+
+
+async def test_drops_trace_headers_on_redirect_to_another_host(
+    redirect_server: TestServer,
+) -> None:
+    async with AsyncAiohttpSession(aiohttp.ClientSession()) as session:
+        response = await session.send(
+            credential_request(redirect_server, "/other-host")
+        )
+    assert response.status_code == 200
+    assert response.headers.get("x-apikey") == ""
+    assert response.headers.get("x-traceparent") == ""
 
 
 async def test_keeps_credentials_on_same_origin_redirect(
@@ -194,6 +219,7 @@ async def test_keeps_credentials_on_same_origin_redirect(
     assert response.status_code == 200
     assert response.headers.get("x-apikey") == "service-role-key"
     assert response.headers.get("x-authorization") == "Bearer jwt"
+    assert response.headers.get("x-traceparent") == TRACEPARENT
 
 
 async def test_keeps_session_middlewares(redirect_server: TestServer) -> None:

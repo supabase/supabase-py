@@ -1,5 +1,6 @@
 import asyncio
 import json
+import re
 from collections.abc import AsyncGenerator, AsyncIterator
 from contextlib import asynccontextmanager
 from types import MappingProxyType, TracebackType
@@ -236,6 +237,46 @@ async def test_does_not_retry_a_transport_error() -> None:
         await client.channel("room").http_send("event", {})
 
     assert len(session.requests) == 1
+
+
+async def test_originates_an_unsampled_trace() -> None:
+    session = FakeSession()
+    client = RealtimeClient(REALTIME_URL, get_token, http_session=session)
+
+    await client.channel("room").http_send("event", {})
+
+    [request] = session.requests
+    assert re.fullmatch(
+        r"00-[0-9a-f]{32}-[0-9a-f]{16}-00", request.headers["traceparent"]
+    )
+
+
+async def test_keeps_a_configured_traceparent() -> None:
+    traceparent = "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01"
+    session = FakeSession()
+    client = RealtimeClient(
+        REALTIME_URL,
+        get_token,
+        http_session=session,
+        headers={"traceparent": traceparent},
+    )
+
+    await client.channel("room").http_send("event", {})
+
+    [request] = session.requests
+    assert request.headers["traceparent"] == traceparent
+
+
+async def test_originates_no_trace_when_turned_off() -> None:
+    session = FakeSession()
+    client = RealtimeClient(
+        REALTIME_URL, get_token, http_session=session, originate_traces=False
+    )
+
+    await client.channel("room").http_send("event", {})
+
+    [request] = session.requests
+    assert "traceparent" not in request.headers
 
 
 async def test_raises_without_an_http_session() -> None:

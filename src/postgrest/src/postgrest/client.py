@@ -570,6 +570,7 @@ class AsyncPostgrestClient(PostgrestClient[AsyncHttpIO]):
         *,
         request_timeout: float | None = None,
         retry: bool = True,
+        originate_traces: bool = True,
     ) -> None:
         """Create a PostgREST client.
 
@@ -585,6 +586,10 @@ class AsyncPostgrestClient(PostgrestClient[AsyncHttpIO]):
             retry: Whether GET and HEAD requests are sent up to three more
                 times after a network error or a 503 or 520 response. Use
                 `retry()` on a query to override it for that query.
+            originate_traces: Whether a request without a `traceparent` gets
+                one with a new trace id, flagged as not sampled, so the
+                Supabase logs of every request have a trace id. The error of
+                a failed request has it as `trace_id`.
         """
         user_headers = Headers.from_mapping(headers) if headers else Headers.empty()
         self._retry = retry
@@ -593,6 +598,7 @@ class AsyncPostgrestClient(PostgrestClient[AsyncHttpIO]):
                 session=http_session,
                 request_timeout=request_timeout,
                 retry=DatabaseRetry(enabled=retry),
+                originate_traces=originate_traces,
             ),
             base_url=URL(base_url),
             default_headers=user_headers,
@@ -612,6 +618,7 @@ class AsyncPostgrestClient(PostgrestClient[AsyncHttpIO]):
             schema=schema,
             request_timeout=self.executor.request_timeout,
             retry=self._retry,
+            originate_traces=self.executor.originate_traces,
         )
 
     async def aclose(self) -> None:
@@ -641,6 +648,7 @@ class SyncPostgrestClient(PostgrestClient[SyncHttpIO]):
         schema: str = "public",
         request_timeout: float | None = None,
         retry: bool = True,
+        originate_traces: bool = True,
     ) -> None:
         """Create a PostgREST client.
 
@@ -656,6 +664,10 @@ class SyncPostgrestClient(PostgrestClient[SyncHttpIO]):
             retry: Whether GET and HEAD requests are sent up to three more
                 times after a network error or a 503 or 520 response. Use
                 `retry()` on a query to override it for that query.
+            originate_traces: Whether a request without a `traceparent` gets
+                one with a new trace id, flagged as not sampled, so the
+                Supabase logs of every request have a trace id. The error of
+                a failed request has it as `trace_id`.
         """
         user_headers = Headers.from_mapping(headers) if headers else Headers.empty()
         self._retry = retry
@@ -664,6 +676,7 @@ class SyncPostgrestClient(PostgrestClient[SyncHttpIO]):
                 session=http_session,
                 request_timeout=request_timeout,
                 retry=DatabaseRetry(enabled=retry),
+                originate_traces=originate_traces,
             ),
             base_url=URL(base_url),
             default_headers=user_headers,
@@ -699,4 +712,5 @@ class SyncPostgrestClient(PostgrestClient[SyncHttpIO]):
             http_session=_SharedHttpSession(self.executor.session),
             request_timeout=self.executor.request_timeout,
             retry=self._retry,
+            originate_traces=self.executor.originate_traces,
         )

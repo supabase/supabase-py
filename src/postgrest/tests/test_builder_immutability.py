@@ -144,7 +144,10 @@ def test_executing_one_builder_twice_sends_identical_requests(
     assert "x-retry-count" not in first_attempt.headers
     assert second_execution.method == first_attempt.method
     assert second_execution.url == first_attempt.url
-    assert dict(second_execution.headers) == dict(first_attempt.headers)
+    second_headers = dict(second_execution.headers)
+    first_headers = dict(first_attempt.headers)
+    assert second_headers.pop("traceparent") != first_headers.pop("traceparent")
+    assert second_headers == first_headers
     assert "x-retry-count" not in query.request.headers
     assert query.request.delay is None
     assert sleeps == [1]

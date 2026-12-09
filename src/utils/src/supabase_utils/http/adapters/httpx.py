@@ -25,7 +25,7 @@ from yarl import URL
 from ..body import async_chunks
 from ..errors import SupabaseRequestTimeoutError, SupabaseTransportError
 from ..headers import Headers
-from ..redirects import CREDENTIAL_HEADERS, keeps_credentials
+from ..redirects import dropped_headers
 from ..request import AsyncStreamedResponse, Request, Response, StreamedResponse
 from ..retry import _is_replayable
 
@@ -121,9 +121,8 @@ def redirect_request(
 ) -> HttpxRequest:
     if redirects > max_redirects:
         raise TooManyRedirects("Exceeded maximum allowed redirects.", request=request)
-    if not keeps_credentials(origin, URL(str(request.url))):
-        for name in CREDENTIAL_HEADERS:
-            request.headers.pop(name, None)
+    for name in dropped_headers(origin, URL(str(request.url))):
+        request.headers.pop(name, None)
     return request
 
 

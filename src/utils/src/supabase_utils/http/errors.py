@@ -3,6 +3,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from ..errors import SupabaseError
+from ._tracing import trace_id_of
 
 if TYPE_CHECKING:
     from .request import Request, Response
@@ -38,6 +39,16 @@ class SupabaseAPIError(SupabaseError):
         quote when asking for support. None when the error was built without
         a response, as a client-side check does."""
 
+    @property
+    def trace_id(self) -> str | None:
+        """The trace id of the `traceparent` the request was sent with, to
+        find the request in the Supabase logs. The SDK originates one when
+        the request carries none of its own. None without a response, or
+        when the request was sent without a `traceparent`."""
+        if self.response is None:
+            return None
+        return trace_id_of(self.response.request.headers)
+
 
 class SupabaseTransportError(SupabaseError):
     """Raised when a request to a Supabase service failed before a response
@@ -61,6 +72,14 @@ class SupabaseTransportError(SupabaseError):
         self.request = request
         """The request that was sent."""
         super().__init__(f"{request.method} {request.url.with_query(None)} {reason}")
+
+    @property
+    def trace_id(self) -> str | None:
+        """The trace id of the `traceparent` the request was sent with, to
+        find the request in the Supabase logs. The SDK originates one when
+        the request carries none of its own. None when the request was sent
+        without a `traceparent`."""
+        return trace_id_of(self.request.headers)
 
 
 class SupabaseRequestTimeoutError(SupabaseTransportError, TimeoutError):

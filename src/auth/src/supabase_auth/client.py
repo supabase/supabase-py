@@ -684,13 +684,17 @@ class AsyncSupabaseAuthClient(
         append_flow_id_to_redirects: bool = False,
         request_timeout: float | None = None,
         retry: RetryPolicy | None = None,
+        originate_traces: bool = True,
     ) -> None:
         self.base_url = URL(url)
         supabase_headers = Headers.supabase_client_headers("supabase_auth", __version__)
         user_headers = Headers.from_mapping(headers) if headers else Headers.empty()
         default_headers = supabase_headers.update(user_headers)
         executor = AsyncHttpIO(
-            session=http_session, request_timeout=request_timeout, retry=retry
+            session=http_session,
+            request_timeout=request_timeout,
+            retry=retry,
+            originate_traces=originate_traces,
         )
         self._session_manager = _AsyncSessionManager(
             base_url=self.base_url,
@@ -1403,13 +1407,17 @@ class SyncSupabaseAuthClient(SupabaseAuthHttpClient[SyncHttpIO, _SyncSessionMana
         append_flow_id_to_redirects: bool = False,
         request_timeout: float | None = None,
         retry: RetryPolicy | None = None,
+        originate_traces: bool = True,
     ) -> None:
         self.base_url = URL(url)
         supabase_headers = Headers.supabase_client_headers("supabase_auth", __version__)
         user_headers = Headers.from_mapping(headers) if headers else Headers.empty()
         default_headers = supabase_headers.update(user_headers)
         executor = SyncHttpIO(
-            session=http_session, request_timeout=request_timeout, retry=retry
+            session=http_session,
+            request_timeout=request_timeout,
+            retry=retry,
+            originate_traces=originate_traces,
         )
         self._session_manager = _SyncSessionManager(
             base_url=self.base_url,

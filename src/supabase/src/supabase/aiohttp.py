@@ -43,6 +43,7 @@ async def create_async_client(
     functions: FunctionsClientOptions | None = None,
     realtime: RealtimeClientOptions | None = None,
     allow_insecure_http: bool = False,
+    originate_traces: bool = True,
 ) -> AsyncClient:
     """Create an async client that sends its requests with aiohttp.
 
@@ -69,6 +70,7 @@ async def create_async_client(
         functions=functions,
         realtime=realtime,
         allow_insecure_http=allow_insecure_http,
+        originate_traces=originate_traces,
     )
     client._owns_http_session = http_session is None
     try:

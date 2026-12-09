@@ -1010,9 +1010,10 @@ class TestSends:
         typed_request, untyped_request = transport.seen
         assert typed_request.method == untyped_request.method
         assert typed_request.url == untyped_request.url
+        per_request = ("x-client-info", "traceparent")
         assert {
-            k: v for k, v in typed_request.headers.items() if k != "x-client-info"
-        } == {k: v for k, v in untyped_request.headers.items() if k != "x-client-info"}
+            k: v for k, v in typed_request.headers.items() if k not in per_request
+        } == {k: v for k, v in untyped_request.headers.items() if k not in per_request}
 
     def test_lists_typed_api_in_x_client_info_unlike_the_string_builder(self) -> None:
         transport = Transport()

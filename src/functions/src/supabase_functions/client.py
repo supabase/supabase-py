@@ -322,6 +322,7 @@ class AsyncFunctionsClient(FunctionsClient[AsyncHttpIO]):
         *,
         request_timeout: float | None = None,
         retry: RetryPolicy | None = None,
+        originate_traces: bool = True,
     ) -> None:
         """Create a functions client.
 
@@ -336,11 +337,18 @@ class AsyncFunctionsClient(FunctionsClient[AsyncHttpIO]):
                 repeating are retried. None uses the default `RetryPolicy`. Use
                 the `retry` argument of `invoke()` to override it for one
                 invocation.
+            originate_traces: Whether a request without a `traceparent` gets
+                one with a new trace id, flagged as not sampled, so the
+                Supabase logs of every request have a trace id. The error of
+                a failed request has it as `trace_id`.
         """
         super().__init__(
             url=URL(url),
             executor=AsyncHttpIO(
-                session=http_session, request_timeout=request_timeout, retry=retry
+                session=http_session,
+                request_timeout=request_timeout,
+                retry=retry,
+                originate_traces=originate_traces,
             ),
             headers=headers,
         )
@@ -371,6 +379,7 @@ class SyncFunctionsClient(FunctionsClient[SyncHttpIO]):
         *,
         request_timeout: float | None = None,
         retry: RetryPolicy | None = None,
+        originate_traces: bool = True,
     ) -> None:
         """Create a functions client.
 
@@ -385,11 +394,18 @@ class SyncFunctionsClient(FunctionsClient[SyncHttpIO]):
                 repeating are retried. None uses the default `RetryPolicy`. Use
                 the `retry` argument of `invoke()` to override it for one
                 invocation.
+            originate_traces: Whether a request without a `traceparent` gets
+                one with a new trace id, flagged as not sampled, so the
+                Supabase logs of every request have a trace id. The error of
+                a failed request has it as `trace_id`.
         """
         super().__init__(
             url=URL(url),
             executor=SyncHttpIO(
-                session=http_session, request_timeout=request_timeout, retry=retry
+                session=http_session,
+                request_timeout=request_timeout,
+                retry=retry,
+                originate_traces=originate_traces,
             ),
             headers=headers,
         )

@@ -468,6 +468,61 @@ def test_sync_client_passes_request_timeouts_to_sub_clients() -> None:
         assert client.functions.executor.request_timeout == 10
 
 
+def test_sync_client_originates_traces_by_default() -> None:
+    with SyncHttpxClient() as http_client:
+        client = Client(URL, KEY, HttpxSession(client=http_client))
+        assert client.postgrest.executor.originate_traces
+        assert client.storage.executor.originate_traces
+        assert client.auth.executor.originate_traces
+        assert client.functions.executor.originate_traces
+
+
+def test_sync_client_passes_originate_traces_to_sub_clients() -> None:
+    with SyncHttpxClient() as http_client:
+        client = Client(
+            URL, KEY, HttpxSession(client=http_client), originate_traces=False
+        )
+        scoped = client.with_token("user-token")
+        assert not client.postgrest.executor.originate_traces
+        assert not client.postgrest.schema("private").executor.originate_traces
+        assert not client.storage.executor.originate_traces
+        assert not client.auth.executor.originate_traces
+        assert not client.functions.executor.originate_traces
+        assert not scoped.postgrest.executor.originate_traces
+
+
+async def test_async_client_passes_originate_traces_to_sub_clients() -> None:
+    async with AsyncHttpxClient() as http_client:
+        client = AsyncClient(
+            URL, KEY, AsyncHttpxSession(client=http_client), originate_traces=False
+        )
+        scoped = client.with_token("user-token")
+        assert not client.postgrest.executor.originate_traces
+        assert not client.storage.executor.originate_traces
+        assert not client.auth.executor.originate_traces
+        assert not client.functions.executor.originate_traces
+        assert not client.realtime.originate_traces
+        assert not scoped.functions.executor.originate_traces
+
+
+def test_sync_client_sends_an_originated_traceparent() -> None:
+    requests: list[httpx.Request] = []
+    with SyncHttpxClient(transport=recording_transport(requests)) as http_client:
+        client = Client(URL, KEY, HttpxSession(client=http_client))
+        client.functions.invoke("hello")
+    assert re.fullmatch(
+        r"00-[0-9a-f]{32}-[0-9a-f]{16}-00", requests[0].headers["traceparent"]
+    )
+
+
+async def test_create_async_client_passes_originate_traces() -> None:
+    client = await supabase.httpx.create_async_client(URL, KEY, originate_traces=False)
+    try:
+        assert not client.postgrest.executor.originate_traces
+    finally:
+        await client.aclose()
+
+
 async def test_async_client_passes_request_timeouts_to_sub_clients() -> None:
     async with AsyncHttpxClient() as http_client:
         client = AsyncClient(
