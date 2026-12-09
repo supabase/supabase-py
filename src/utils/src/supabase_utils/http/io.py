@@ -33,7 +33,7 @@ from typing import (
 from yarl import URL
 
 from .._logging import get_logger
-from ._tracing import originate_trace, with_traceparent
+from ._tracing import TracePropagator, trace_request, with_traceparent
 from .errors import SupabaseTransportError
 from .headers import Headers
 from .request import (
@@ -275,6 +275,7 @@ class _HttpIO[Session]:
         self.request_timeout = request_timeout
         self.retry_policy: RetryRule = retry if retry is not None else RetryPolicy()
         self.originate_traces = originate_traces
+        self.trace_propagator: TracePropagator | None = None
 
     def _finalize(
         self, http_request: ToRequest, base_url: URL, default_headers: Headers
@@ -287,12 +288,16 @@ class _HttpIO[Session]:
     def _prepare(
         self, http_request: ToRequest, base_url: URL, default_headers: Headers
     ) -> tuple[Request, str | None]:
-        """The request to send, with the trace the SDK originates for it,
-        and the id of that trace."""
+        """The request to send, with the active trace of `trace_propagator`
+        or else the trace the SDK originates for it, and the id of an
+        originated trace."""
         request = self._finalize(http_request, base_url, default_headers)
-        if not self.originate_traces:
-            return request, None
-        return originate_trace(request, base_url)
+        return trace_request(
+            request,
+            base_url,
+            propagator=self.trace_propagator,
+            originate=self.originate_traces,
+        )
 
     def _retries(self, request: Request, trace_id: str | None) -> _Retries | None:
         policy = _retry_rule_for(request, self.retry_policy)

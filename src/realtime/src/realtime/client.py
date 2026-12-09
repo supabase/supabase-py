@@ -1,7 +1,7 @@
 import asyncio
 from collections.abc import AsyncGenerator, Awaitable, Callable, Generator, Mapping
 from types import TracebackType
-from typing import Any, overload
+from typing import TYPE_CHECKING, Any, overload
 from warnings import warn
 
 import websockets
@@ -38,6 +38,9 @@ from .types import (
     validate_push_options,
 )
 from .version import __version__
+
+if TYPE_CHECKING:
+    from supabase_utils.http._tracing import TracePropagator
 
 logger = RedactingLoggerAdapter(get_logger("realtime"))
 websockets_logger = RedactingLoggerAdapter(get_logger("realtime.websockets"))
@@ -272,6 +275,7 @@ class RealtimeClient:
         self._transport = transport or self._connect_websockets
         self.disconnect_on_empty_channels_after = disconnect_on_empty_channels_after
         self.originate_traces = originate_traces
+        self.trace_propagator: TracePropagator | None = None
         self._disconnect_task: asyncio.Task[None] | None = None
 
         self._ws_connection: WebSocketConnection | None = None

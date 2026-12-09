@@ -12,7 +12,7 @@ import websockets
 from postgrest import Column, Filter, NullableColumn, Table, TableDefinition
 from pydantic import ValidationError
 from supabase_utils._logging import get_logger
-from supabase_utils.http._tracing import originate_trace
+from supabase_utils.http._tracing import trace_request
 from supabase_utils.http.request import Request
 from supabase_utils.types import JSONParser
 from typing_extensions import TypeVar
@@ -1304,8 +1304,12 @@ class RealtimeChannel(Generic[Change]):
             delay=None,
             retry=False,
         )
-        if self.socket.originate_traces:
-            request, _ = originate_trace(request, self.socket.url)
+        request, _ = trace_request(
+            request,
+            self.socket.url,
+            propagator=self.socket.trace_propagator,
+            originate=self.socket.originate_traces,
+        )
         return request
 
     # Internal methods

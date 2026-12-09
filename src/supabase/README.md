@@ -311,10 +311,11 @@ raise its level if you log at `INFO` or below.
 
 ## Tracing
 
-With `trace_propagation`, every request sends the W3C `traceparent`,
-`tracestate` and `baggage` of the active OpenTelemetry span, so the Supabase
-logs of the request carry its trace id. Install `supabase[opentelemetry]` for
-it.
+Every request carries a W3C `traceparent`, so its Supabase logs have a trace id.
+Without an active trace, the client originates one that is not sampled, and
+`originate_traces=False` turns that off. With `trace_propagation`, a request
+sends the `traceparent`, `tracestate` and `baggage` of the active OpenTelemetry
+span instead. Install `supabase[opentelemetry]` for it.
 
 ```python
 import os
@@ -333,10 +334,10 @@ with trace.get_tracer(__name__).start_as_current_span("load countries"):
     supabase.table("countries").select("*").execute()
 ```
 
-Only the project host, `*.supabase.co`, `*.supabase.in`, `localhost`,
-`127.0.0.1` and `::1` receive the headers. A trace that is not sampled sends
-only its `traceparent`, unless you pass
-`TracePropagationOptions(respect_sampling_decision=False)`.
+Only the project host, `*.supabase.co`, `*.supabase.in` and loopback hosts
+receive the headers. The `trace_id` of an error is the id of the trace its
+request was sent with. A trace that is not sampled sends only its `traceparent`,
+unless you pass `TracePropagationOptions(respect_sampling_decision=False)`.
 
 ## Closing the client
 

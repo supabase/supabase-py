@@ -41,7 +41,7 @@ from ._keys import (
     _is_secret_key,
     _validate_string_argument,
 )
-from ._tracing import TracePropagation, TracingAsyncHttpSession, TracingHttpSession
+from ._tracing import trace_propagator
 from .errors import SupabaseClientError
 from .types import (
     AuthClientOptions,
@@ -159,7 +159,7 @@ class SupabaseClient[
             functions: Options for the edge functions client.
             trace_propagation: Send the active OpenTelemetry trace context
                 with each request, see `TracePropagationOptions`. None (the
-                default) sends no trace headers.
+                default) forwards no active trace.
             allow_insecure_http: Accept an `http` URL whose host is not a loopback host, such as
                 an emulator, a LAN address or a Docker service name. Without it
                 only `https` URLs, and `http` URLs on `localhost`, `127.0.0.0/8`
@@ -190,11 +190,7 @@ class SupabaseClient[
         self._storage_options = storage or StorageClientOptions()
         self._functions_options = functions or FunctionsClientOptions()
         self._trace_propagation_options = trace_propagation
-        self._trace_propagation = (
-            None
-            if trace_propagation is None
-            else TracePropagation(self.supabase_url, trace_propagation)
-        )
+        self._trace_propagator = trace_propagator(trace_propagation)
 
         custom_headers = {
             key: value
@@ -832,17 +828,12 @@ class AsyncClient(SupabaseClient[AsyncHttpIO, AsyncSupportedStorage]):
             allow_insecure_http=allow_insecure_http,
             originate_traces=originate_traces,
         )
-        self._service_session = (
-            _SharedAsyncHttpSession(self.http_session)
-            if self._trace_propagation is None
-            else TracingAsyncHttpSession(self.http_session, self._trace_propagation)
-        )
         self.realtime_url = self.supabase_url.joinpath("realtime", "v1").with_scheme(
             "wss" if self.supabase_url.scheme == "https" else "ws"
         )
         auth_client = AsyncSupabaseAuthClient(
             url=str(self.auth_url),
-            http_session=self._service_session,
+            http_session=_SharedAsyncHttpSession(self.http_session),
             headers=self._headers,
             auto_refresh_token=self._auth_options.auto_refresh_token,
             storage=self._auth_options.session_storage,
@@ -853,6 +844,7 @@ class AsyncClient(SupabaseClient[AsyncHttpIO, AsyncSupportedStorage]):
             retry=self._retry_for(self._auth_options.retry),
             originate_traces=self._originate_traces,
         )
+        auth_client.executor.trace_propagator = self._trace_propagator
         self._auth: AsyncSupabaseAuthClient | None = auth_client
         auth_client.on_auth_state_change(self._listen_to_auth_events)
 
@@ -957,12 +949,11 @@ class AsyncClient(SupabaseClient[AsyncHttpIO, AsyncSupportedStorage]):
             storage=self._storage_options,
             functions=self._functions_options,
             realtime=self._realtime_options,
+            trace_propagation=self._trace_propagation_options,
             allow_insecure_http=self._allow_insecure_http,
             originate_traces=self._originate_traces,
         )
-        client._trace_propagation_options = self._trace_propagation_options
-        client._trace_propagation = self._trace_propagation
-        client._service_session = self._service_session
+        client._trace_propagator = self._trace_propagator
         client._auth = None
         return client
 
@@ -976,39 +967,45 @@ class AsyncClient(SupabaseClient[AsyncHttpIO, AsyncSupportedStorage]):
     @cached_property
     @override
     def postgrest(self) -> AsyncPostgrestClient:
-        return AsyncPostgrestClient(
+        client = AsyncPostgrestClient(
             str(self.rest_url),
-            http_session=self._service_session,
+            http_session=_SharedAsyncHttpSession(self.http_session),
             headers=self._headers,
             schema=self._postgrest_options.schema,
             request_timeout=self._timeout_for(self._postgrest_options),
             retry=self._postgrest_options.retry,
             originate_traces=self._originate_traces,
         )
+        client.executor.trace_propagator = self._trace_propagator
+        return client
 
     @cached_property
     @override
     def storage(self) -> AsyncStorageClient:
-        return AsyncStorageClient(
+        client = AsyncStorageClient(
             url=str(self.storage_url),
             headers=self._headers,
-            http_session=self._service_session,
+            http_session=_SharedAsyncHttpSession(self.http_session),
             request_timeout=self._timeout_for(self._storage_options),
             max_retries=self._storage_options.max_retries,
             originate_traces=self._originate_traces,
         )
+        client.executor.trace_propagator = self._trace_propagator
+        return client
 
     @cached_property
     @override
     def functions(self) -> AsyncFunctionsClient:
-        return AsyncFunctionsClient(
+        client = AsyncFunctionsClient(
             url=str(self.functions_url),
             headers=self._functions_headers(),
-            http_session=self._service_session,
+            http_session=_SharedAsyncHttpSession(self.http_session),
             request_timeout=self._timeout_for(self._functions_options),
             retry=self._retry_for(self._functions_options.retry),
             originate_traces=self._originate_traces,
         )
+        client.executor.trace_propagator = self._trace_propagator
+        return client
 
     def schema(self, schema: str) -> AsyncPostgrestClient:
         """Select a schema to query or perform an function (rpc) call.
@@ -1061,7 +1058,7 @@ class AsyncClient(SupabaseClient[AsyncHttpIO, AsyncSupportedStorage]):
         after its last channel is removed, or when this client is closed. When the
         connection drops, it reconnects and joins its channels again.
         """
-        return RealtimeClient(
+        client = RealtimeClient(
             str(self.realtime_url),
             token_callback=self._realtime_access_token,
             heartbeat_interval=self._realtime_options.heartbeat_interval,
@@ -1069,16 +1066,14 @@ class AsyncClient(SupabaseClient[AsyncHttpIO, AsyncSupportedStorage]):
             timeout=self._realtime_options.timeout,
             max_queued_messages=self._realtime_options.max_queued_messages,
             allow_insecure_http=self._allow_insecure_http,
-            http_session=(
-                self.http_session
-                if self._trace_propagation is None
-                else self._service_session
-            ),
+            http_session=self.http_session,
             headers=self._headers,
             transport=self._realtime_options.transport,
             disconnect_on_empty_channels_after=self._realtime_options.disconnect_on_empty_channels_after,
             originate_traces=self._originate_traces,
         )
+        client.trace_propagator = self._trace_propagator
+        return client
 
 
 class Client(SupabaseClient[SyncHttpIO, SyncSupportedStorage]):
@@ -1122,14 +1117,9 @@ class Client(SupabaseClient[SyncHttpIO, SyncSupportedStorage]):
             allow_insecure_http=allow_insecure_http,
             originate_traces=originate_traces,
         )
-        self._service_session = (
-            _SharedHttpSession(self.http_session)
-            if self._trace_propagation is None
-            else TracingHttpSession(self.http_session, self._trace_propagation)
-        )
         auth_client = SyncSupabaseAuthClient(
             url=str(self.auth_url),
-            http_session=self._service_session,
+            http_session=_SharedHttpSession(self.http_session),
             headers=self._headers,
             auto_refresh_token=self._auth_options.auto_refresh_token,
             storage=self._auth_options.session_storage,
@@ -1140,6 +1130,7 @@ class Client(SupabaseClient[SyncHttpIO, SyncSupportedStorage]):
             retry=self._retry_for(self._auth_options.retry),
             originate_traces=self._originate_traces,
         )
+        auth_client.executor.trace_propagator = self._trace_propagator
         self._auth: SyncSupabaseAuthClient | None = auth_client
         auth_client.on_auth_state_change(self._listen_to_auth_events)
 
@@ -1234,12 +1225,11 @@ class Client(SupabaseClient[SyncHttpIO, SyncSupportedStorage]):
             auth=self._auth_options,
             storage=self._storage_options,
             functions=self._functions_options,
+            trace_propagation=self._trace_propagation_options,
             allow_insecure_http=self._allow_insecure_http,
             originate_traces=self._originate_traces,
         )
-        client._trace_propagation_options = self._trace_propagation_options
-        client._trace_propagation = self._trace_propagation
-        client._service_session = self._service_session
+        client._trace_propagator = self._trace_propagator
         client._auth = None
         return client
 
@@ -1253,39 +1243,45 @@ class Client(SupabaseClient[SyncHttpIO, SyncSupportedStorage]):
     @cached_property
     @override
     def postgrest(self) -> SyncPostgrestClient:
-        return SyncPostgrestClient(
+        client = SyncPostgrestClient(
             str(self.rest_url),
-            http_session=self._service_session,
+            http_session=_SharedHttpSession(self.http_session),
             headers=self._headers,
             schema=self._postgrest_options.schema,
             request_timeout=self._timeout_for(self._postgrest_options),
             retry=self._postgrest_options.retry,
             originate_traces=self._originate_traces,
         )
+        client.executor.trace_propagator = self._trace_propagator
+        return client
 
     @cached_property
     @override
     def storage(self) -> SyncStorageClient:
-        return SyncStorageClient(
+        client = SyncStorageClient(
             url=str(self.storage_url),
             headers=self._headers,
-            http_session=self._service_session,
+            http_session=_SharedHttpSession(self.http_session),
             request_timeout=self._timeout_for(self._storage_options),
             max_retries=self._storage_options.max_retries,
             originate_traces=self._originate_traces,
         )
+        client.executor.trace_propagator = self._trace_propagator
+        return client
 
     @cached_property
     @override
     def functions(self) -> SyncFunctionsClient:
-        return SyncFunctionsClient(
+        client = SyncFunctionsClient(
             url=str(self.functions_url),
             headers=self._functions_headers(),
-            http_session=self._service_session,
+            http_session=_SharedHttpSession(self.http_session),
             request_timeout=self._timeout_for(self._functions_options),
             retry=self._retry_for(self._functions_options.retry),
             originate_traces=self._originate_traces,
         )
+        client.executor.trace_propagator = self._trace_propagator
+        return client
 
     def schema(self, schema: str) -> SyncPostgrestClient:
         """Select a schema to query or perform an function (rpc) call.

@@ -1,4 +1,4 @@
-import logging
+import re
 import sys
 from collections.abc import Generator
 from contextlib import contextmanager
@@ -12,16 +12,9 @@ from opentelemetry.trace import (
     TraceFlags,
     TraceState,
 )
-from supabase_utils.http.headers import Headers
-from supabase_utils.http.request import Request
-from yarl import URL
+from supabase_functions import FunctionsHTTPError
 
 from supabase import TracePropagationOptions
-from supabase._tracing import (
-    TracePropagation,
-    TracingAsyncHttpSession,
-    _is_valid_traceparent,
-)
 from supabase.httpx import create_async_client, create_client
 
 PROJECT_URL = "https://project.supabase.co"
@@ -30,6 +23,7 @@ TRACE_ID = 0x0AF7651916CD43DD8448EB211C80319C
 SPAN_ID = 0xB7AD6B7169203331
 SAMPLED = "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01"
 UNSAMPLED = "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-00"
+ORIGINATED = re.compile(r"00-[0-9a-f]{32}-[0-9a-f]{16}-00")
 
 
 @contextmanager
@@ -54,11 +48,12 @@ def active_span(*, sampled: bool) -> Generator[None]:
 
 
 def recording_client(
-    seen: list[httpx.Request],
+    seen: list[httpx.Request], *, status_codes: tuple[int, ...] = ()
 ) -> httpx.Client:
     def handler(request: httpx.Request) -> httpx.Response:
         seen.append(request)
-        return httpx.Response(200, json=[])
+        status = status_codes[len(seen) - 1] if len(seen) <= len(status_codes) else 200
+        return httpx.Response(status, json=[])
 
     return httpx.Client(transport=httpx.MockTransport(handler))
 
@@ -118,7 +113,25 @@ async def test_async_client_sends_the_active_trace_context() -> None:
     assert trace_headers(seen[0])["traceparent"] == SAMPLED
 
 
-def test_sends_no_trace_headers_by_default() -> None:
+def test_the_active_trace_wins_over_origination() -> None:
+    seen: list[httpx.Request] = []
+    with (
+        recording_client(seen) as http_client,
+        create_client(
+            PROJECT_URL,
+            KEY,
+            http_session=http_client,
+            trace_propagation=TracePropagationOptions(),
+            originate_traces=True,
+        ) as client,
+        active_span(sampled=True),
+    ):
+        client.table("countries").select("*").execute()
+
+    assert seen[0].headers["traceparent"] == SAMPLED
+
+
+def test_without_trace_propagation_the_active_trace_is_not_forwarded() -> None:
     seen: list[httpx.Request] = []
     with (
         recording_client(seen) as http_client,
@@ -127,10 +140,12 @@ def test_sends_no_trace_headers_by_default() -> None:
     ):
         client.table("countries").select("*").execute()
 
-    assert trace_headers(seen[0]) == {}
+    assert ORIGINATED.fullmatch(seen[0].headers["traceparent"])
+    assert "tracestate" not in seen[0].headers
+    assert "baggage" not in seen[0].headers
 
 
-def test_sends_no_trace_headers_without_an_active_span() -> None:
+def test_originates_a_trace_without_an_active_span() -> None:
     seen: list[httpx.Request] = []
     with (
         recording_client(seen) as http_client,
@@ -143,7 +158,42 @@ def test_sends_no_trace_headers_without_an_active_span() -> None:
     ):
         client.table("countries").select("*").execute()
 
+    assert ORIGINATED.fullmatch(seen[0].headers["traceparent"])
+
+
+def test_sends_no_trace_headers_without_an_active_span_or_origination() -> None:
+    seen: list[httpx.Request] = []
+    with (
+        recording_client(seen) as http_client,
+        create_client(
+            PROJECT_URL,
+            KEY,
+            http_session=http_client,
+            trace_propagation=TracePropagationOptions(),
+            originate_traces=False,
+        ) as client,
+    ):
+        client.table("countries").select("*").execute()
+
     assert trace_headers(seen[0]) == {}
+
+
+def test_forwards_the_active_trace_with_origination_off() -> None:
+    seen: list[httpx.Request] = []
+    with (
+        recording_client(seen) as http_client,
+        create_client(
+            PROJECT_URL,
+            KEY,
+            http_session=http_client,
+            trace_propagation=TracePropagationOptions(),
+            originate_traces=False,
+        ) as client,
+        active_span(sampled=True),
+    ):
+        client.table("countries").select("*").execute()
+
+    assert seen[0].headers["traceparent"] == SAMPLED
 
 
 def test_unsampled_trace_sends_only_its_traceparent() -> None:
@@ -203,7 +253,31 @@ def test_keeps_a_traceparent_set_through_the_headers() -> None:
     assert trace_headers(seen[0]) == {"traceparent": own}
 
 
-def test_with_token_keeps_trace_propagation() -> None:
+def test_an_invalid_active_traceparent_is_dropped_and_not_replaced() -> None:
+    seen: list[httpx.Request] = []
+    with (
+        recording_client(seen) as http_client,
+        create_client(
+            PROJECT_URL,
+            KEY,
+            http_session=http_client,
+            trace_propagation=TracePropagationOptions(),
+        ) as client,
+    ):
+        propagator = client.postgrest.executor.trace_propagator
+        assert propagator is not None
+        propagator.inject = lambda carrier: carrier.update(
+            {
+                "traceparent": "00-00000000000000000000000000000000-b7ad6b7169203331-01",
+                "tracestate": "vendor=value",
+            }
+        )
+        client.table("countries").select("*").execute()
+
+    assert trace_headers(seen[0]) == {}
+
+
+def test_schema_keeps_trace_propagation() -> None:
     seen: list[httpx.Request] = []
     with (
         recording_client(seen) as http_client,
@@ -215,20 +289,37 @@ def test_with_token_keeps_trace_propagation() -> None:
         ) as client,
         active_span(sampled=True),
     ):
-        client.with_token("user-jwt").table("countries").select("*").execute()
+        client.schema("private").table("countries").select("*").execute()
 
-    assert trace_headers(seen[0])["traceparent"] == SAMPLED
+    assert seen[0].headers["traceparent"] == SAMPLED
 
 
-def test_every_retry_attempt_carries_the_trace_context() -> None:
+def test_with_token_shares_trace_propagation() -> None:
     seen: list[httpx.Request] = []
-
-    def handler(request: httpx.Request) -> httpx.Response:
-        seen.append(request)
-        return httpx.Response(503 if len(seen) == 1 else 200, json=[])
-
     with (
-        httpx.Client(transport=httpx.MockTransport(handler)) as http_client,
+        recording_client(seen) as http_client,
+        create_client(
+            PROJECT_URL,
+            KEY,
+            http_session=http_client,
+            trace_propagation=TracePropagationOptions(),
+        ) as client,
+        active_span(sampled=True),
+    ):
+        derived = client.with_token("user-jwt")
+        derived.table("countries").select("*").execute()
+
+        assert (
+            derived.postgrest.executor.trace_propagator
+            is client.postgrest.executor.trace_propagator
+        )
+    assert seen[0].headers["traceparent"] == SAMPLED
+
+
+def test_every_retry_attempt_forwards_the_same_traceparent() -> None:
+    seen: list[httpx.Request] = []
+    with (
+        recording_client(seen, status_codes=(503,)) as http_client,
         create_client(
             PROJECT_URL,
             KEY,
@@ -239,93 +330,33 @@ def test_every_retry_attempt_carries_the_trace_context() -> None:
     ):
         client.table("countries").select("*").execute()
 
-    assert len(seen) == 2
-    assert all(trace_headers(request)["traceparent"] == SAMPLED for request in seen)
+    assert [request.headers["traceparent"] for request in seen] == [SAMPLED, SAMPLED]
 
 
-def request_to(url: str) -> Request:
-    return Request(
-        url=URL(url),
-        method="GET",
-        headers=Headers.empty(),
-        content=None,
-        delay=None,
-    )
+def test_the_error_of_a_failed_request_has_the_forwarded_trace_id() -> None:
+    seen: list[httpx.Request] = []
+    with (
+        recording_client(seen, status_codes=(500,)) as http_client,
+        create_client(
+            PROJECT_URL,
+            KEY,
+            http_session=http_client,
+            trace_propagation=TracePropagationOptions(),
+        ) as client,
+        active_span(sampled=True),
+        pytest.raises(FunctionsHTTPError) as raised,
+    ):
+        client.functions.invoke("hello", retry=False)
+
+    assert raised.value.trace_id == f"{TRACE_ID:032x}"
 
 
-@pytest.mark.parametrize(
-    "url",
-    [
-        "https://api.example.com/rest/v1/countries",
-        "https://other.supabase.co/rest/v1/countries",
-        "https://project.supabase.in/rest/v1/countries",
-        "http://localhost:54321/rest/v1/countries",
-        "http://127.0.0.1:54321/rest/v1/countries",
-        "http://[::1]:54321/rest/v1/countries",
-    ],
-)
-def test_adds_trace_headers_for_supabase_hosts(url: str) -> None:
-    propagation = TracePropagation(
-        URL("https://api.example.com"), TracePropagationOptions()
-    )
-    with active_span(sampled=True):
-        request = propagation.apply(request_to(url))
-
-    assert request.headers.get("traceparent") == SAMPLED
-
-
-@pytest.mark.parametrize(
-    "url",
-    [
-        "https://attacker.example/upload",
-        "https://supabase.co.attacker.example/upload",
-        "https://notsupabase.co/upload",
-    ],
-)
-def test_adds_no_trace_headers_for_other_hosts(url: str) -> None:
-    propagation = TracePropagation(URL(PROJECT_URL), TracePropagationOptions())
-    with active_span(sampled=True):
-        request = propagation.apply(request_to(url))
-
-    assert "traceparent" not in request.headers
-
-
-@pytest.mark.parametrize(
-    ("traceparent", "valid"),
-    [
-        (SAMPLED, True),
-        (UNSAMPLED, True),
-        ("01-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01-future", True),
-        ("00-0AF7651916CD43DD8448EB211C80319C-b7ad6b7169203331-01", False),
-        ("00-00000000000000000000000000000000-b7ad6b7169203331-01", False),
-        ("00-0af7651916cd43dd8448eb211c80319c-0000000000000000-01", False),
-        ("ff-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01", False),
-        ("00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01-extra", False),
-        ("00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331", False),
-    ],
-)
-def test_validates_traceparent(traceparent: str, valid: bool) -> None:
-    assert _is_valid_traceparent(traceparent) is valid
-
-
-def test_sends_no_trace_headers_for_an_invalid_traceparent(
-    caplog: pytest.LogCaptureFixture,
-) -> None:
-    propagation = TracePropagation(URL(PROJECT_URL), TracePropagationOptions())
-    propagation._inject = lambda carrier: carrier.update(
-        {
-            "traceparent": "00-00000000000000000000000000000000-b7ad6b7169203331-01",
-            "tracestate": "vendor=value",
-        }
-    )
-
-    with caplog.at_level(logging.WARNING, logger="supabase.tracing"):
-        first = propagation.apply(request_to(PROJECT_URL))
-        second = propagation.apply(request_to(PROJECT_URL))
-
-    assert len(first.headers) == 0
-    assert len(second.headers) == 0
-    assert len(caplog.records) == 1
+async def test_realtime_broadcasts_use_the_trace_propagator() -> None:
+    async with await create_async_client(
+        PROJECT_URL, KEY, trace_propagation=TracePropagationOptions()
+    ) as client:
+        assert client.realtime.trace_propagator is not None
+        assert client.realtime.trace_propagator is client.auth.executor.trace_propagator
 
 
 def test_trace_propagation_needs_opentelemetry(
@@ -335,14 +366,6 @@ def test_trace_propagation_needs_opentelemetry(
 
     with pytest.raises(ImportError, match=r"supabase\[opentelemetry\]"):
         create_client(PROJECT_URL, KEY, trace_propagation=TracePropagationOptions())
-
-
-async def test_realtime_broadcasts_go_through_trace_propagation() -> None:
-    async with await create_async_client(
-        PROJECT_URL, KEY, trace_propagation=TracePropagationOptions()
-    ) as client:
-        assert isinstance(client.realtime.http_session, TracingAsyncHttpSession)
-        assert client.realtime.http_session.session is client.http_session
 
 
 def test_without_opentelemetry_no_http_client_is_created(
@@ -360,12 +383,3 @@ def test_without_opentelemetry_no_http_client_is_created(
         create_client(PROJECT_URL, KEY, trace_propagation=TracePropagationOptions())
 
     assert created == []
-
-
-def test_with_token_shares_the_trace_propagation_of_its_client() -> None:
-    with create_client(
-        PROJECT_URL, KEY, trace_propagation=TracePropagationOptions()
-    ) as client:
-        derived = client.with_token("user-jwt")
-
-        assert derived._trace_propagation is client._trace_propagation

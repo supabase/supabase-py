@@ -131,15 +131,18 @@ class TracePropagationOptions:
     Each request to the database, auth, storage, edge functions or realtime
     broadcast then carries the W3C `traceparent`, `tracestate` and `baggage`
     headers that the global OpenTelemetry propagator writes for the active
-    context, so the Supabase logs of the request carry its trace id. Without
-    an active span, no trace headers are added.
+    context, so the Supabase logs of the request carry the trace id of the
+    span that made it. The active trace takes the place of the trace the
+    client originates otherwise, see `originate_traces`, and the retries of a
+    request send it unchanged. An active `traceparent` that is not valid is
+    not sent, and no trace is originated in its place.
 
     Only requests to the project host, to `*.supabase.co`, to `*.supabase.in`
-    and to `localhost`, `127.0.0.1` or `::1` get the headers, and a redirect
-    to another origin is followed without them. A request that has a
-    `traceparent` already, for example from the client's `headers`, gets no
-    trace header from the client. Needs the `opentelemetry` extra, installed
-    with `pip install "supabase[opentelemetry]"`.
+    and to a loopback host get the headers, and a redirect to another host is
+    followed without them. A request that has a `traceparent` already, for
+    example from the client's `headers`, gets no trace header from the
+    client. Needs the `opentelemetry` extra, installed with
+    `pip install "supabase[opentelemetry]"`.
     """
 
     respect_sampling_decision: bool = True

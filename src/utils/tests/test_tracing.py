@@ -2,11 +2,13 @@ import re
 
 import pytest
 from supabase_utils.http._tracing import (
+    TracePropagator,
     is_trace_host,
     new_trace_id,
     originate_trace,
     originated_traceparent,
     trace_id_of,
+    trace_request,
 )
 from supabase_utils.http.errors import SupabaseAPIError, SupabaseTransportError
 from supabase_utils.http.headers import Headers
@@ -230,6 +232,7 @@ def test_originate_trace_returns_the_trace_id() -> None:
         "",
         "garbage",
         "00-00000000000000000000000000000000-b7ad6b7169203331-01",
+        "00-0af7651916cd43dd8448eb211c80319c-0000000000000000-01",
         "00-0AF7651916CD43DD8448EB211C80319C-b7ad6b7169203331-01",
         "ff-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01",
         "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01-extra",
@@ -276,3 +279,104 @@ def test_transport_error_has_the_trace_id_shared_by_the_attempts(
 def test_transport_error_without_a_traceparent_has_no_trace_id() -> None:
     error = SupabaseTransportError(make_request("https://project.supabase.co/x"))
     assert error.trace_id is None
+
+
+ACTIVE = "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01"
+
+
+def active_trace(carrier: dict[str, str]) -> None:
+    carrier.update({"traceparent": ACTIVE, "tracestate": "vendor=value"})
+
+
+def no_active_trace(carrier: dict[str, str]) -> None:
+    pass
+
+
+def test_the_active_trace_is_forwarded_instead_of_originated() -> None:
+    session = FakeSession([200])
+    executor = SyncHttpIO(session)
+    executor.trace_propagator = TracePropagator(inject=active_trace)
+    executor.communicate(BASE_URL, DEFAULT_HEADERS, get_items())
+    assert session.requests[0].headers["traceparent"] == ACTIVE
+    assert session.requests[0].headers["tracestate"] == "vendor=value"
+
+
+def test_retries_keep_the_parent_id_of_a_forwarded_trace(
+    sync_sleeps: list[float],
+) -> None:
+    session = FakeSession([503, 200])
+    executor = SyncHttpIO(session)
+    executor.trace_propagator = TracePropagator(inject=active_trace)
+    executor.communicate(BASE_URL, DEFAULT_HEADERS, get_items())
+    assert [request.headers["traceparent"] for request in session.requests] == [
+        ACTIVE,
+        ACTIVE,
+    ]
+
+
+async def test_an_async_request_forwards_the_active_trace() -> None:
+    session = AsyncFakeSession([200])
+    executor = AsyncHttpIO(session)
+    executor.trace_propagator = TracePropagator(inject=active_trace)
+    await executor.communicate(BASE_URL, DEFAULT_HEADERS, get_items())
+    assert session.requests[0].headers["traceparent"] == ACTIVE
+
+
+def test_a_trace_is_originated_without_an_active_trace() -> None:
+    request, trace_id = trace_request(
+        make_request("https://project.supabase.co/rest/v1/items"),
+        BASE_URL,
+        propagator=TracePropagator(inject=no_active_trace),
+        originate=True,
+    )
+    assert trace_id is not None
+    assert trace_id_of(request.headers) == trace_id
+
+
+def test_an_invalid_active_traceparent_suppresses_origination(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    propagator = TracePropagator(
+        inject=lambda carrier: carrier.update(
+            {"traceparent": "00-00000000000000000000000000000000-b7ad6b7169203331-01"}
+        )
+    )
+    for _ in range(2):
+        request, trace_id = trace_request(
+            make_request("https://project.supabase.co/rest/v1/items"),
+            BASE_URL,
+            propagator=propagator,
+            originate=True,
+        )
+        assert trace_id is None
+        assert "traceparent" not in request.headers
+    assert len(caplog.records) == 1
+
+
+def test_the_active_trace_is_not_forwarded_to_another_host() -> None:
+    request, trace_id = trace_request(
+        make_request("https://attacker.example/upload"),
+        BASE_URL,
+        propagator=TracePropagator(inject=active_trace),
+        originate=True,
+    )
+    assert trace_id is None
+    assert "traceparent" not in request.headers
+
+
+@pytest.mark.parametrize("sampled", [True, False])
+def test_an_unsampled_active_trace_sends_only_its_traceparent(sampled: bool) -> None:
+    traceparent = ACTIVE[:-2] + ("01" if sampled else "00")
+    propagator = TracePropagator(
+        inject=lambda carrier: carrier.update(
+            {"traceparent": traceparent, "tracestate": "v=1", "baggage": "k=v"}
+        )
+    )
+    request, _ = trace_request(
+        make_request("https://project.supabase.co/rest/v1/items"),
+        BASE_URL,
+        propagator=propagator,
+        originate=True,
+    )
+    assert ("tracestate" in request.headers) is sampled
+    assert ("baggage" in request.headers) is sampled

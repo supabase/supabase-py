@@ -593,7 +593,7 @@ features:
 
   client.observability.trace_propagation:
     status: implemented
-    note: "Opt-in with trace_propagation=TracePropagationOptions() on create_client, create_async_client and the supabase client constructors. The trace context comes from the global OpenTelemetry propagator, which needs the supabase[opentelemetry] extra. respect_sampling_decision=False also sends tracestate and baggage on traces that are not sampled. Realtime broadcasts sent with http_send() carry it too, the WebSocket connection does not."
+    note: "Opt-in with trace_propagation=TracePropagationOptions() on create_client, create_async_client and the supabase client constructors. The trace context comes from the global OpenTelemetry propagator, which needs the supabase[opentelemetry] extra. The active trace takes the place of an originated one and is sent unchanged on every retry, and an active traceparent that is not valid is dropped without originating one. respect_sampling_decision=False also sends tracestate and baggage on traces that are not sampled. Realtime broadcasts sent with http_send() carry it too, the WebSocket connection does not. Standalone sub-clients do not propagate."
     symbols:
       - TracePropagationOptions
       - create_client

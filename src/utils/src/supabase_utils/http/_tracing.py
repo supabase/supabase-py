@@ -7,9 +7,11 @@ from __future__ import annotations
 
 import re
 import secrets
-from dataclasses import replace
+from collections.abc import Callable
+from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING
 
+from .._logging import get_logger
 from .._urls import is_loopback_host
 
 if TYPE_CHECKING:
@@ -22,8 +24,10 @@ TRACE_HEADERS = ("traceparent", "tracestate", "baggage")
 
 _SUPABASE_DOMAINS = (".supabase.co", ".supabase.in")
 _TRACEPARENT = re.compile(
-    r"([0-9a-f]{2})-([0-9a-f]{32})-[0-9a-f]{16}-[0-9a-f]{2}(-[0-9a-zA-Z.-]*)?"
+    r"([0-9a-f]{2})-([0-9a-f]{32})-([0-9a-f]{16})-([0-9a-f]{2})(-[0-9a-zA-Z.-]*)?"
 )
+
+logger = get_logger("tracing")
 
 
 def _random_hex(length: int) -> str:
@@ -62,12 +66,7 @@ def originate_trace(request: Request, project_url: URL) -> tuple[Request, str | 
     A request that carries a `traceparent` already, or goes to a host that
     `is_trace_host` rejects, is returned as it is, with None.
     """
-    if "traceparent" in request.headers or not is_trace_host(
-        request.url.host, project_url.host
-    ):
-        return request, None
-    trace_id = new_trace_id()
-    return with_traceparent(request, trace_id), trace_id
+    return trace_request(request, project_url, propagator=None, originate=True)
 
 
 def with_traceparent(request: Request, trace_id: str) -> Request:
@@ -80,15 +79,94 @@ def with_traceparent(request: Request, trace_id: str) -> Request:
     )
 
 
+def _parse_traceparent(traceparent: str) -> re.Match[str] | None:
+    match = _TRACEPARENT.fullmatch(traceparent.strip())
+    if match is None or match[1] == "ff":
+        return None
+    if not match[2].strip("0") or not match[3].strip("0"):
+        return None
+    if match[1] == "00" and match[5] is not None:
+        return None
+    return match
+
+
 def trace_id_of(headers: Headers) -> str | None:
     """The trace id of the `traceparent` in `headers`, or None without a
     valid one."""
     traceparent = headers.get("traceparent")
     if traceparent is None:
         return None
-    match = _TRACEPARENT.fullmatch(traceparent.strip())
-    if match is None or match[1] == "ff" or not match[2].strip("0"):
-        return None
-    if match[1] == "00" and match[3] is not None:
-        return None
-    return match[2]
+    match = _parse_traceparent(traceparent)
+    return None if match is None else match[2]
+
+
+@dataclass(eq=False)
+class TracePropagator:
+    """Forwards the active trace context of the application, which `inject`
+    writes into the carrier it is given, as an OpenTelemetry propagator
+    does."""
+
+    inject: Callable[[dict[str, str]], None]
+    respect_sampling_decision: bool = True
+    _reported_invalid_traceparent: bool = field(default=False, init=False)
+
+    def forward(self, request: Request) -> Request | None:
+        """`request` with the active trace context, or None when there is no
+        active `traceparent`. An active `traceparent` that is not valid is
+        not sent, and neither is a trace originated in its place, so
+        `request` is returned as it is."""
+        carrier: dict[str, str] = {}
+        self.inject(carrier)
+        context = {name.lower(): value for name, value in carrier.items() if value}
+        traceparent = context.get("traceparent")
+        if traceparent is None:
+            return None
+        match = _parse_traceparent(traceparent)
+        if match is None:
+            if not self._reported_invalid_traceparent:
+                self._reported_invalid_traceparent = True
+                logger.warning(
+                    "The active trace context has a traceparent that is not"
+                    " valid W3C trace context, so no trace headers are sent"
+                )
+            return request
+        sampled = bool(int(match[4], 16) & 0x01)
+        names = (
+            TRACE_HEADERS
+            if sampled or not self.respect_sampling_decision
+            else ("traceparent",)
+        )
+        headers = request.headers
+        for name in names:
+            value = context.get(name)
+            if value is not None and name not in headers:
+                headers = headers.override(name, value)
+        return replace(request, headers=headers)
+
+
+def trace_request(
+    request: Request,
+    project_url: URL,
+    *,
+    propagator: TracePropagator | None,
+    originate: bool,
+) -> tuple[Request, str | None]:
+    """`request` with its trace context, and the id of the trace when the
+    SDK originated it.
+
+    A request that carries a `traceparent` already, or goes to a host that
+    `is_trace_host` rejects, is returned as it is. Otherwise the active trace
+    of `propagator` wins, and a trace is originated only without one.
+    """
+    if "traceparent" in request.headers or not is_trace_host(
+        request.url.host, project_url.host
+    ):
+        return request, None
+    if propagator is not None:
+        forwarded = propagator.forward(request)
+        if forwarded is not None:
+            return forwarded, None
+    if not originate:
+        return request, None
+    trace_id = new_trace_id()
+    return with_traceparent(request, trace_id), trace_id
