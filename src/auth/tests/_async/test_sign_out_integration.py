@@ -39,9 +39,9 @@ async def test_sign_out_others_keeps_the_current_session(
 
     await auth_client.sign_out(scope="others")
 
+    await assert_refresh_fails(second_auth_client, other.refresh_token)
     assert await auth_client.get_session() is not None
     await auth_client.refresh_session()
-    await assert_refresh_fails(auth_client, other.refresh_token)
 
 
 async def test_sign_out_local_keeps_the_other_sessions(
@@ -56,7 +56,7 @@ async def test_sign_out_local_keeps_the_other_sessions(
 
     assert await auth_client.get_session() is None
     await second_auth_client.refresh_session()
-    await assert_refresh_fails(second_auth_client, current.refresh_token)
+    await assert_refresh_fails(auth_client, current.refresh_token)
 
 
 async def test_admin_sign_out_others_keeps_the_given_session(
@@ -70,5 +70,5 @@ async def test_admin_sign_out_others_keeps_the_given_session(
 
     await secret_key_api_client.sign_out(current.access_token, scope="others")
 
+    await assert_refresh_fails(second_auth_client, other.refresh_token)
     await auth_client.refresh_session()
-    await assert_refresh_fails(auth_client, other.refresh_token)

@@ -133,6 +133,7 @@ def test_pkce_password_recovery_exchanges_the_code_for_a_session(
     client.reset_password_for_email(email=credentials.email)
     with Client() as http:
         verified = http.get(last_email_link(credentials.email))
+    assert verified.status_code == 303
     code = parse_qs(urlsplit(verified.headers["location"]).query)["code"][0]
 
     response = client.exchange_code_for_session(code)

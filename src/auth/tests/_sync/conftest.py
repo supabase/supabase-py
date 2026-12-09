@@ -184,7 +184,9 @@ def last_email_link(email: str) -> str:
     """Reads the link of the last email that Mailpit received for `email`."""
     with Client(base_url=MAILPIT_URL) as mailpit:
         search = mailpit.get("/search", params={"query": f'to:"{email}"'})
-        message_id = search.json()["messages"][0]["ID"]
+        messages = search.json()["messages"]
+        assert messages, f"Mailpit has no email for {email}"
+        message_id = messages[0]["ID"]
         message = mailpit.get(f"/message/{message_id}")
     match = re.search(r"http://\S+/verify\?[^\s)]+", message.json()["Text"])
     assert match is not None

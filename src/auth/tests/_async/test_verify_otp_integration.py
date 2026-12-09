@@ -137,6 +137,7 @@ async def test_pkce_password_recovery_exchanges_the_code_for_a_session(
     await client.reset_password_for_email(email=credentials.email)
     async with AsyncClient() as http:
         verified = await http.get(await last_email_link(credentials.email))
+    assert verified.status_code == 303
     code = parse_qs(urlsplit(verified.headers["location"]).query)["code"][0]
 
     response = await client.exchange_code_for_session(code)
