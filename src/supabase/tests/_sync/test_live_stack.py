@@ -13,6 +13,7 @@ from ..live_stack import (
     ORIGINATED_TRACEPARENT,
     PASSWORD,
     PUBLISHABLE_KEY,
+    ROW_LEVEL_SECURITY_VIOLATION,
     TRACEPARENT,
     URL,
     active_span,
@@ -40,9 +41,9 @@ def upload(client: Client) -> None:
 
 
 def assert_anonymous(client: Client) -> None:
-    assert (request_context(client))["role"] == "anon"
-    assert (function_headers(client))["authorization"] is None
-    with pytest.raises(StorageAPIError):
+    assert request_context(client)["role"] == "anon"
+    assert function_headers(client)["authorization"] is None
+    with pytest.raises(StorageAPIError, match=ROW_LEVEL_SECURITY_VIOLATION):
         upload(client)
 
 
@@ -52,7 +53,7 @@ def assert_signed_in(client: Client, session: Session) -> None:
     assert context["role"] == "authenticated"
     assert context["sub"] == str(session.user.id)
     assert context["authorization"] == authorization
-    assert (function_headers(client))["authorization"] == authorization
+    assert function_headers(client)["authorization"] == authorization
     upload(client)
 
 

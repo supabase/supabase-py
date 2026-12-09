@@ -14,6 +14,7 @@ from ..live_stack import (
     ORIGINATED_TRACEPARENT,
     PASSWORD,
     PUBLISHABLE_KEY,
+    ROW_LEVEL_SECURITY_VIOLATION,
     TRACEPARENT,
     URL,
     active_span,
@@ -51,7 +52,7 @@ async def join_private_channel(client: AsyncClient) -> None:
 async def assert_anonymous(client: AsyncClient) -> None:
     assert (await request_context(client))["role"] == "anon"
     assert (await function_headers(client))["authorization"] is None
-    with pytest.raises(StorageAPIError):
+    with pytest.raises(StorageAPIError, match=ROW_LEVEL_SECURITY_VIOLATION):
         await upload(client)
 
 

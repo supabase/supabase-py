@@ -17,6 +17,7 @@ URL = "http://127.0.0.1:53321"
 PUBLISHABLE_KEY = "sb_publishable_ACJWlzQHlZjBrEguHvfOxg_3BJgxAaH"
 JWT_SECRET = "super-secret-jwt-token-with-at-least-32-characters-long"
 PASSWORD = "password123"
+ROW_LEVEL_SECURITY_VIOLATION = "row-level security policy"
 BUCKET = "private"
 TRACEPARENT = "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01"
 ORIGINATED_TRACEPARENT = re.compile(r"00-[0-9a-f]{32}-[0-9a-f]{16}-00")
@@ -39,8 +40,7 @@ def _base64url(data: bytes) -> str:
 
 
 def third_party_token(sub: str) -> str:
-    """A JWT of an authenticated user, signed like one of a third-party
-    auth provider the project trusts."""
+    """A JWT of an authenticated user, signed with the project's JWT secret."""
     header = _base64url(json.dumps({"alg": "HS256", "typ": "JWT"}).encode())
     claims = {
         "sub": sub,
