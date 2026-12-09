@@ -374,6 +374,8 @@ def test_invoke_stream_sends_the_request_of_invoke(valid_url: str) -> None:
     assert streamed.url == invoked.url
     assert streamed.method == invoked.method == "PUT"
     assert streamed.content == invoked.content
-    assert sorted(streamed.headers.iter_items()) == sorted(invoked.headers.iter_items())
+    assert sorted(streamed.headers.remove("traceparent").iter_items()) == sorted(
+        invoked.headers.remove("traceparent").iter_items()
+    )
     assert streamed.timeout == invoked.timeout == 30
     assert streamed.retry is invoked.retry is False

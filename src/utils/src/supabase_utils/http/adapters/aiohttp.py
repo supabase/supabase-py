@@ -16,7 +16,7 @@ from yarl import URL
 from ..body import CHUNK_SIZE, async_chunks
 from ..errors import SupabaseRequestTimeoutError, SupabaseTransportError
 from ..headers import Headers
-from ..redirects import CREDENTIAL_HEADERS, keeps_credentials
+from ..redirects import dropped_headers
 from ..request import AsyncStreamedResponse, Request, Response
 
 
@@ -45,17 +45,15 @@ async def _body(request: Request, response: AioResponse) -> AsyncIterator[bytes]
         raise _transport_error(request, error) from error
 
 
-def strip_cross_origin_credentials(origin: URL) -> ClientMiddlewareType:
-    left_origin = False
+def _strip_cross_origin_headers(origin: URL) -> ClientMiddlewareType:
+    dropped: set[str] = set()
 
     async def middleware(
         request: ClientRequest, handler: ClientHandlerType
     ) -> AioResponse:
-        nonlocal left_origin
-        left_origin = left_origin or not keeps_credentials(origin, request.url)
-        if left_origin:
-            for name in CREDENTIAL_HEADERS:
-                request.headers.popall(name, None)
+        dropped.update(dropped_headers(origin, request.url))
+        for name in dropped:
+            request.headers.popall(name, None)
         return await handler(request)
 
     return middleware
@@ -123,7 +121,7 @@ class AsyncAiohttpSession:
             middlewares=(
                 # Per request middlewares replace the session ones, so keep those.
                 *self.client._middlewares,
-                strip_cross_origin_credentials(request.url),
+                _strip_cross_origin_headers(request.url),
             ),
         )
 

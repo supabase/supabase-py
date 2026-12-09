@@ -691,10 +691,14 @@ class SyncSupabaseAuthAdmin(SupabaseAuthAdmin[SyncHttpIO]):
         *,
         request_timeout: float | None = None,
         retry: RetryPolicy | None = None,
+        originate_traces: bool = True,
     ) -> None:
         super().__init__(
             executor=SyncHttpIO(
-                session=http_session, request_timeout=request_timeout, retry=retry
+                session=http_session,
+                request_timeout=request_timeout,
+                retry=retry,
+                originate_traces=originate_traces,
             ),
             base_url=URL(url),
             default_headers=Headers.from_mapping(default_headers)
@@ -746,10 +750,14 @@ class AsyncSupabaseAuthAdmin(SupabaseAuthAdmin[AsyncHttpIO]):
         *,
         request_timeout: float | None = None,
         retry: RetryPolicy | None = None,
+        originate_traces: bool = True,
     ) -> None:
         super().__init__(
             executor=AsyncHttpIO(
-                session=http_session, request_timeout=request_timeout, retry=retry
+                session=http_session,
+                request_timeout=request_timeout,
+                retry=retry,
+                originate_traces=originate_traces,
             ),
             base_url=URL(url),
             default_headers=Headers.from_mapping(default_headers)

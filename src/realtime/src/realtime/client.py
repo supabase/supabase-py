@@ -117,6 +117,7 @@ class connect_once:
         headers: Mapping[str, str] | None = None,
         transport: WebSocketTransport | None = None,
         disconnect_on_empty_channels_after: float | None = None,
+        originate_traces: bool = True,
     ) -> None:
         """Prepare a connection that opens when awaited or entered.
 
@@ -134,6 +135,8 @@ class connect_once:
             transport: Opens the WebSocket connection, instead of the ``websockets`` library
             disconnect_on_empty_channels_after: Seconds to keep the connection open after the last channel is removed.
                 Defaults to twice ``heartbeat_interval``, and ``0`` disconnects at once. Must not be negative.
+            originate_traces: Whether a `RealtimeChannel.http_send()` request without a `traceparent` gets one with a new,
+                unsampled trace id, so the Supabase logs of the request have a trace id
         """
         self.client = RealtimeClient(
             url,
@@ -147,6 +150,7 @@ class connect_once:
             headers=headers,
             transport=transport,
             disconnect_on_empty_channels_after=disconnect_on_empty_channels_after,
+            originate_traces=originate_traces,
         )
 
     def __await__(self) -> Generator[None, None, "RealtimeClient"]:
@@ -215,6 +219,7 @@ class RealtimeClient:
         headers: Mapping[str, str] | None = None,
         transport: WebSocketTransport | None = None,
         disconnect_on_empty_channels_after: float | None = None,
+        originate_traces: bool = True,
     ) -> None:
         """Create a realtime client.
 
@@ -238,6 +243,9 @@ class RealtimeClient:
             disconnect_on_empty_channels_after: Seconds to keep the connection open after the last channel is removed,
                 so a channel joined in the meantime reuses it. Defaults to twice ``heartbeat_interval``, and ``0`` disconnects
                 at once. Must not be negative.
+            originate_traces: Whether a `RealtimeChannel.http_send()` request without a `traceparent` gets one with a new
+                trace id, flagged as not sampled, so the Supabase logs of the request have a trace id. The WebSocket
+                connection carries no trace context.
         """
         validate_heartbeat(heartbeat_interval, heartbeat_timeout)
         validate_push_options(timeout, max_queued_messages)
@@ -263,6 +271,7 @@ class RealtimeClient:
 
         self._transport = transport or self._connect_websockets
         self.disconnect_on_empty_channels_after = disconnect_on_empty_channels_after
+        self.originate_traces = originate_traces
         self._disconnect_task: asyncio.Task[None] | None = None
 
         self._ws_connection: WebSocketConnection | None = None
