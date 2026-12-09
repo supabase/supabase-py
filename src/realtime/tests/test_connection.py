@@ -16,11 +16,11 @@ from yarl import URL
 
 from realtime import (
     BroadcastPersistence,
-    ChannelJoinError,
-    ChannelNotJoinedError,
     ChannelStateChange,
     ChannelStates,
     ConnectionState,
+    RealtimeChannelJoinError,
+    RealtimeChannelNotJoinedError,
     RealtimeClient,
     RealtimeError,
     RealtimePostgresChangesListenEvent,
@@ -284,7 +284,7 @@ async def test_send_broadcast_raises_on_an_unjoined_channel(
 ) -> None:
     channel = socket.channel("test-unjoined-broadcast")
 
-    with pytest.raises(ChannelNotJoinedError):
+    with pytest.raises(RealtimeChannelNotJoinedError):
         await channel.send_broadcast("event", {"message": "lost"})
 
 
@@ -491,7 +491,7 @@ async def test_waiting_for_postgres_changes_raises_the_reason_of_the_server(
     )
     channel = socket.channel("test-postgres-changes-wait-missing-table", options)
 
-    with pytest.raises(ChannelJoinError) as error:
+    with pytest.raises(RealtimeChannelJoinError) as error:
         await channel.subscribe()
 
     assert error.value.code == "RealtimeDisabledForConfiguration"

@@ -63,7 +63,7 @@ class SupabaseTransportError(SupabaseError):
         super().__init__(f"{request.method} {request.url.with_query(None)} {reason}")
 
 
-class RequestTimeoutError(SupabaseTransportError, TimeoutError):
+class SupabaseRequestTimeoutError(SupabaseTransportError, TimeoutError):
     """Raised when a request to a Supabase service times out."""
 
     def __init__(self, request: Request) -> None:

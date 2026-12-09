@@ -3,7 +3,7 @@ from __future__ import annotations
 from .bytea import Bytea
 from .client import AsyncPostgrestClient, PostgrestClient, SyncPostgrestClient
 from .column_expression import Column, ComputedField, NullableColumn
-from .exceptions import APIError
+from .exceptions import PostgrestAPIError, PostgrestError
 from .filter import (
     ColumnExpression,
     Comparison,
@@ -84,7 +84,6 @@ from .types import (
 from .version import __version__
 
 __all__ = [
-    "APIError",
     "APIResponse",
     "AsyncHttpTableExecutor",
     "AsyncPostgrestClient",
@@ -116,7 +115,9 @@ __all__ = [
     "Numeric",
     "Ordering",
     "PartialRow",
+    "PostgrestAPIError",
     "PostgrestClient",
+    "PostgrestError",
     "Projection",
     "QueryRequestBuilder",
     "RPCCountRequestBuilder",

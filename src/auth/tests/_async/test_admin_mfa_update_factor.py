@@ -6,7 +6,7 @@ from httpx import AsyncClient, MockTransport, Request, Response
 from supabase_utils.http.adapters.httpx import AsyncHttpxSession
 
 from supabase_auth import AsyncSupabaseAuthAdmin
-from supabase_auth.errors import AuthApiError
+from supabase_auth.errors import AuthAPIError
 
 USER_ID = UUID("8c5e1b8a-3c0e-4f4c-9b6a-2d8f2f6c1a11")
 FACTOR_ID = UUID("0f6b7f3e-6a51-4d3e-8b8e-5f1b2a9c7d22")
@@ -98,7 +98,7 @@ async def test_update_factor_raises_the_api_error() -> None:
         )
     )
 
-    with pytest.raises(AuthApiError) as error:
+    with pytest.raises(AuthAPIError) as error:
         await client.mfa.update_factor(
             user_id=USER_ID, factor_id=FACTOR_ID, friendly_name="renamed"
         )

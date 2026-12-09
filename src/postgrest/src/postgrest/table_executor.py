@@ -179,7 +179,7 @@ class HttpTableExecutor(_HttpTableExecutor[SyncHttpIO]):
         on a count, a filter of an update, delete or count that names no rows
         of the table, a write without a payload, a shape on a write that
         returns no rows, and `strip_nulls` with a shape that has no nulls to
-        strip. Raises `APIError` for an answer that is not a success, that
+        strip. Raises `PostgrestAPIError` for an answer that is not a success, that
         is not in the shape asked for, or that committed a dry run.
         """
         rendered = _render(request)
@@ -477,7 +477,7 @@ def _with_options(
 def _decode(response: Response, request: TableRequest) -> TableResult:
     """The `TableResult` of `response`, decoded by the shape of `request`.
 
-    Raises `APIError` for an answer that `_raise_for_failure` rejects, or
+    Raises `PostgrestAPIError` for an answer that `_raise_for_failure` rejects, or
     whose body is not in the shape asked for.
     """
     if (

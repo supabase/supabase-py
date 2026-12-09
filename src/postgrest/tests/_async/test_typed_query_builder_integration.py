@@ -5,12 +5,12 @@ from decimal import Decimal
 import pytest
 
 from postgrest import (
-    APIError,
     AsyncPostgrestClient,
     CountedResponse,
     CountMethod,
     DerivedExpression,
     Filter,
+    PostgrestAPIError,
 )
 from tests.typed_schema import (
     Books,
@@ -245,11 +245,11 @@ async def test_single_and_maybe_single(client: AsyncPostgrestClient) -> None:
         is None
     )
 
-    with pytest.raises(APIError) as error:
+    with pytest.raises(PostgrestAPIError) as error:
         await client.select(Books).where(Books.id.lte(2)).maybe_single().execute()
     assert error.value.code == "PGRST116"
 
-    with pytest.raises(APIError):
+    with pytest.raises(PostgrestAPIError):
         await client.select(Books).where(Books.id.lte(2)).single().execute()
 
 
@@ -558,7 +558,7 @@ async def test_delete(client: AsyncPostgrestClient) -> None:
 async def test_max_affected(client: AsyncPostgrestClient) -> None:
     await client.insert(Books).values({"title": "M"}, {"title": "M"}).execute()
 
-    with pytest.raises(APIError) as error:
+    with pytest.raises(PostgrestAPIError) as error:
         await client.delete(Books).where(Books.title == "M").max_affected(1).execute()
     assert error.value.code == "PGRST124"
 
@@ -593,7 +593,7 @@ async def test_request_options_apply(client: AsyncPostgrestClient) -> None:
 
 
 async def test_an_error_answer_raises(client: AsyncPostgrestClient) -> None:
-    with pytest.raises(APIError) as error:
+    with pytest.raises(PostgrestAPIError) as error:
         await client.select(Books).where(Books.title.raw("nonsense.x")).execute()
 
     assert error.value.status_code == 400

@@ -4,8 +4,8 @@ import pickle
 import pytest
 from supabase_utils.errors import SupabaseError
 from supabase_utils.http.errors import (
-    RequestTimeoutError,
     SupabaseAPIError,
+    SupabaseRequestTimeoutError,
     SupabaseTransportError,
 )
 from supabase_utils.http.headers import Headers
@@ -74,7 +74,7 @@ def test_transport_error_describes_the_request_without_the_query() -> None:
 
 
 def test_request_timeout_error_is_a_transport_error_and_a_timeout() -> None:
-    error = RequestTimeoutError(make_request())
+    error = SupabaseRequestTimeoutError(make_request())
     assert isinstance(error, SupabaseTransportError)
     assert isinstance(error, TimeoutError)
     assert str(error) == "GET https://example.com/rest/v1/items timed out"
@@ -82,7 +82,7 @@ def test_request_timeout_error_is_a_transport_error_and_a_timeout() -> None:
 
 def test_transport_error_can_be_caught_as_supabase_error() -> None:
     with pytest.raises(SupabaseError):
-        raise RequestTimeoutError(make_request())
+        raise SupabaseRequestTimeoutError(make_request())
 
 
 @pytest.mark.parametrize(
@@ -93,7 +93,7 @@ def test_transport_error_can_be_caught_as_supabase_error() -> None:
             "missing", status_code=404, code="n", response=make_response()
         ),
         SupabaseTransportError(make_request(), "failed: refused"),
-        RequestTimeoutError(make_request()),
+        SupabaseRequestTimeoutError(make_request()),
         CustomError(7),
     ],
 )

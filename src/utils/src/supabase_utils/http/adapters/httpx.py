@@ -23,7 +23,7 @@ from httpx import Response as HttpxResponse
 from yarl import URL
 
 from ..body import async_chunks
-from ..errors import RequestTimeoutError, SupabaseTransportError
+from ..errors import SupabaseRequestTimeoutError, SupabaseTransportError
 from ..headers import Headers
 from ..redirects import CREDENTIAL_HEADERS, keeps_credentials
 from ..request import AsyncStreamedResponse, Request, Response, StreamedResponse
@@ -95,7 +95,7 @@ def to_supabase_response(req: Request, resp: HttpxResponse) -> Response:
 
 def _transport_error(request: Request, error: RequestError) -> SupabaseTransportError:
     if isinstance(error, TimeoutException):
-        return RequestTimeoutError(request)
+        return SupabaseRequestTimeoutError(request)
     return SupabaseTransportError(request)
 
 

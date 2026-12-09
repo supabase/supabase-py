@@ -14,7 +14,6 @@ from supabase_utils.http.request import Request
 from supabase_utils.http.retry import RetryPolicy
 
 from postgrest import (
-    APIError,
     AsyncHttpTableExecutor,
     AsyncPostgrestClient,
     AsyncTableExecutor,
@@ -23,6 +22,7 @@ from postgrest import (
     ExplainOptions,
     HttpTableExecutor,
     NullableColumn,
+    PostgrestAPIError,
     RequestOptions,
     ResultShape,
     ReturnMethod,
@@ -721,7 +721,7 @@ class TestDecodesByShape:
         assert result.data == data
 
     def test_maybe_single_rejects_more_than_one_row(self) -> None:
-        with pytest.raises(APIError) as error:
+        with pytest.raises(PostgrestAPIError) as error:
             self.execute(
                 Transport(content=b'[{"id": 1}, {"id": 2}]'),
                 books(TableOperation.SELECT, shape=ResultShape.MAYBE_SINGLE),
@@ -783,7 +783,7 @@ class TestDecodesByShape:
             b'to a single JSON object", "details": "The result contains 2 rows"}',
         )
 
-        with pytest.raises(APIError) as error:
+        with pytest.raises(PostgrestAPIError) as error:
             self.execute(
                 transport,
                 books(
@@ -944,7 +944,7 @@ class TestDecodesByShape:
     def test_a_dry_run_that_was_committed_raises(self, headers: dict[str, str]) -> None:
         transport = Transport(content=b"", headers=headers)
 
-        with pytest.raises(APIError, match="The dry run was committed"):
+        with pytest.raises(PostgrestAPIError, match="The dry run was committed"):
             self.execute(transport, books(TableOperation.DELETE, dry_run=True))
 
         assert transport.only_request.headers["Prefer"] == "return=minimal, tx=rollback"
@@ -954,7 +954,7 @@ class TestDecodesByShape:
             status=400, content=b'{"message": "bad", "code": "22P02"}'
         )
 
-        with pytest.raises(APIError) as error:
+        with pytest.raises(PostgrestAPIError) as error:
             self.execute(transport, books(TableOperation.SELECT))
 
         assert error.value.message == "bad"
@@ -982,7 +982,7 @@ class TestDecodesByShape:
     def test_a_body_in_another_shape_raises(
         self, content: bytes, shape: ResultShape
     ) -> None:
-        with pytest.raises(APIError):
+        with pytest.raises(PostgrestAPIError):
             self.execute(
                 Transport(content=content),
                 books(TableOperation.SELECT, shape=shape),
@@ -1068,7 +1068,7 @@ class TestSends:
         transport = Transport(status=503)
         executor = HttpTableExecutor(sync_client(transport))
 
-        with pytest.raises(APIError):
+        with pytest.raises(PostgrestAPIError):
             executor.execute(books(TableOperation.SELECT))
 
         assert [r.headers.get("X-Retry-Count") for r in transport.seen] == [
@@ -1085,9 +1085,9 @@ class TestSends:
         transport = Transport(status=503)
         executor = HttpTableExecutor(sync_client(transport, retry=False))
 
-        with pytest.raises(APIError):
+        with pytest.raises(PostgrestAPIError):
             executor.execute(books(TableOperation.SELECT))
-        with pytest.raises(APIError):
+        with pytest.raises(PostgrestAPIError):
             executor.execute(
                 books(
                     TableOperation.INSERT,
@@ -1095,7 +1095,7 @@ class TestSends:
                     options=RequestOptions(retry=True),
                 )
             )
-        with pytest.raises(APIError):
+        with pytest.raises(PostgrestAPIError):
             executor.execute(
                 books(TableOperation.SELECT, options=RequestOptions(retry=True))
             )

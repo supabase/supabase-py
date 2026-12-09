@@ -1,6 +1,6 @@
 from datetime import UTC, datetime
 
-from storage3.exceptions import StorageApiErrorMessage
+from storage3.exceptions import StorageAPIErrorMessage
 from storage3.types import (
     AnalyticsBucket,
     Bucket,
@@ -60,7 +60,7 @@ def test_vector_listings_expose_snake_case_fields() -> None:
 
 
 def test_storage_api_error_message_exposes_status_code() -> None:
-    message = StorageApiErrorMessage.model_validate(
+    message = StorageAPIErrorMessage.model_validate(
         {"statusCode": "404", "error": "not_found", "message": "gone"}
     )
 

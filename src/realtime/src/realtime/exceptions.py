@@ -25,7 +25,7 @@ class RealtimeError(SupabaseError):
     """Raised when a realtime operation fails."""
 
 
-class NotConnectedError(RealtimeError):
+class RealtimeNotConnectedError(RealtimeError):
     """
     Raised when an operation needs a connection that is not established, or
     that dropped before the server replied.
@@ -53,7 +53,7 @@ class RealtimeTimeoutError(RealtimeError, TimeoutError):
         self.timeout = timeout
 
 
-class ChannelNotJoinedError(RealtimeError):
+class RealtimeChannelNotJoinedError(RealtimeError):
     """
     Raised when an operation needs a joined channel and the channel is not
     joined: before `subscribe()` completes, after `unsubscribe()`, or while
@@ -68,7 +68,7 @@ class ChannelNotJoinedError(RealtimeError):
         self.topic = topic
 
 
-class PushRejectedError(RealtimeError):
+class RealtimePushRejectedError(RealtimeError):
     """
     Raised when the server replies to a push with an error.
 
@@ -103,7 +103,7 @@ class RealtimeAPIError(RealtimeError, SupabaseAPIError):
     """
 
 
-class ChannelClosedError(RealtimeError):
+class RealtimeChannelClosedError(RealtimeError):
     """
     Raised when the channel closes or errors, or the connection drops, while a
     call waits for the server's reply.
@@ -123,7 +123,7 @@ class ChannelClosedError(RealtimeError):
         self.reason = reason
 
 
-class ChannelJoinError(RealtimeError):
+class RealtimeChannelJoinError(RealtimeError):
     """
     Raised when the server rejects the join of a channel.
 
@@ -141,25 +141,25 @@ class ChannelJoinError(RealtimeError):
         self.reason = reason
 
 
-class AuthorizationError(ChannelJoinError):
+class RealtimeAuthorizationError(RealtimeChannelJoinError):
     """
     Raised when the server rejects the access token of a join, or when the
     row level security policies deny the join of a private channel.
     """
 
 
-def _join_error(topic: str, reason: str) -> ChannelJoinError:
-    error = ChannelJoinError(topic, reason)
+def _join_error(topic: str, reason: str) -> RealtimeChannelJoinError:
+    error = RealtimeChannelJoinError(topic, reason)
     if error.code in _AUTHORIZATION_ERROR_CODES:
-        return AuthorizationError(topic, reason)
+        return RealtimeAuthorizationError(topic, reason)
     return error
 
 
 def _is_fatal(error: Exception) -> bool:
-    if isinstance(error, AuthorizationError):
+    if isinstance(error, RealtimeAuthorizationError):
         return True
-    if isinstance(error, ChannelJoinError):
+    if isinstance(error, RealtimeChannelJoinError):
         return error.code in _FATAL_JOIN_ERROR_CODES
     return isinstance(error, RealtimeError) and not isinstance(
-        error, (NotConnectedError, RealtimeTimeoutError)
+        error, (RealtimeNotConnectedError, RealtimeTimeoutError)
     )

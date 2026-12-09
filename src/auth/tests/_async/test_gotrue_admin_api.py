@@ -3,7 +3,7 @@ from uuid import uuid4
 import pytest
 
 from supabase_auth import AsyncSupabaseAuthAdmin, AsyncSupabaseAuthClient
-from supabase_auth.errors import AuthApiError, ErrorCode
+from supabase_auth.errors import AuthAPIError, ErrorCode
 from supabase_auth.types import (
     AdminUserAttributes,
     CreateOAuthClientParams,
@@ -211,7 +211,7 @@ async def test_sign_out_revokes_the_sessions_of_the_token_owner(
 
     await secret_key_api_client.sign_out(session.access_token)
 
-    with pytest.raises(AuthApiError) as error:
+    with pytest.raises(AuthAPIError) as error:
         await auth_client_with_session.refresh_session(session.refresh_token)
     assert error.value.code == ErrorCode.REFRESH_TOKEN_NOT_FOUND
 
@@ -610,6 +610,6 @@ async def test_sso_provider_lifecycle(
     assert cleared.saml.attribute_mapping == SAMLAttributeMapping()
 
     await sso.delete_provider(created.id)
-    with pytest.raises(AuthApiError) as error:
+    with pytest.raises(AuthAPIError) as error:
         await sso.get_provider(created.id)
     assert error.value.code == ErrorCode.SSO_PROVIDER_NOT_FOUND

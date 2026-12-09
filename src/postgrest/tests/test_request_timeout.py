@@ -4,7 +4,7 @@ import pytest
 from httpx import Client, MockTransport, ReadTimeout, Request, Response
 from supabase_utils.http import io
 from supabase_utils.http.adapters.httpx import HttpxSession
-from supabase_utils.http.errors import RequestTimeoutError
+from supabase_utils.http.errors import SupabaseRequestTimeoutError
 
 from postgrest import SyncPostgrestClient
 
@@ -76,7 +76,7 @@ def test_timeout_raises_request_timeout_error() -> None:
         http_session=HttpxSession(client=Client(transport=MockTransport(handler))),
         request_timeout=1,
     )
-    with pytest.raises(RequestTimeoutError):
+    with pytest.raises(SupabaseRequestTimeoutError):
         client.from_("users").select("*").execute()
 
 

@@ -6,9 +6,9 @@ from supabase_utils.http.adapters.httpx import AsyncHttpxSession, HttpxSession
 from supabase_utils.http.io import SyncHttpIO
 
 from postgrest import (
-    APIError,
     AsyncPostgrestClient,
     CountMethod,
+    PostgrestAPIError,
     SyncPostgrestClient,
     TextAPIResponse,
 )
@@ -61,7 +61,7 @@ def test_csv_that_is_not_utf8_raises_api_error() -> None:
     client = SyncPostgrestClient(
         "https://example.com", http_session=HttpxSession(client=http)
     )
-    with pytest.raises(APIError):
+    with pytest.raises(PostgrestAPIError):
         client.from_("cities").select("*").csv().execute()
 
 

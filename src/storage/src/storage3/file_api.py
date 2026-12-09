@@ -35,7 +35,7 @@ from .download import (
     _sync_read,
 )
 from .exceptions import (
-    StorageException,
+    StorageError,
     _validate_adapter,
     _validate_model,
     parse_api_error,
@@ -252,7 +252,7 @@ def _next_cursor(page: ListResult, cursor: str | None) -> str | None:
     if not page.has_next or page.next_cursor is None:
         return None
     if page.next_cursor == cursor:
-        raise StorageException(f"The listing did not advance past cursor {cursor!r}")
+        raise StorageError(f"The listing did not advance past cursor {cursor!r}")
     return page.next_cursor
 
 
@@ -780,7 +780,7 @@ class StorageFileApiClient[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
             Whether the file exists.
 
         Raises:
-            StorageApiError: For any other error, such as an invalid token or a
+            StorageAPIError: For any other error, such as an invalid token or a
                 missing bucket.
         """
         response = yield EmptyRequest(
@@ -889,7 +889,7 @@ class StorageFileApiClient[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
 
         Iterate with `for` on the sync client and with `async for` on the async
         client. Each page is fetched only when the loop reaches it. The
-        parameters are those of `list`. Raises `StorageException` when a page
+        parameters are those of `list`. Raises `StorageError` when a page
         returns the cursor it was fetched with, instead of fetching it forever.
         """
         options = _ListOptions(
@@ -998,7 +998,7 @@ class StorageFileApiClient[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
                 file stops at its end.
             if_match: The `etag` of an earlier download of the file. When the file
                 changed since, the server answers with HTTP 412 and the call raises
-                `StorageApiError` with the code `PreconditionFailed`, so a resumed
+                `StorageAPIError` with the code `PreconditionFailed`, so a resumed
                 download never mixes the bytes of two versions.
             cache_nonce: Appended to the request URL as the `cacheNonce` query parameter. Pass a new
                 value, such as the time the file last changed, to bypass a cached copy.
@@ -1090,7 +1090,7 @@ class StorageFileApiClient[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
 
         Entering the returned context sends the request and gives the
         download once the response head arrived, with its status and headers.
-        An error response raises the same `StorageApiError` as `download`.
+        An error response raises the same `StorageAPIError` as `download`.
         Leaving the context closes the connection.
 
         A byte range, from `offset` or of `length` bytes, is answered with
@@ -1127,7 +1127,7 @@ class StorageFileApiClient[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
                 file stops at its end.
             if_match: The `etag` of an earlier download of the file. When the file
                 changed since, the server answers with HTTP 412 and the call raises
-                `StorageApiError` with the code `PreconditionFailed`, so a resumed
+                `StorageAPIError` with the code `PreconditionFailed`, so a resumed
                 download never mixes the bytes of two versions.
             cache_nonce: Appended to the request URL as the `cacheNonce` query parameter. Pass a new
                 value, such as the time the file last changed, to bypass a cached copy.

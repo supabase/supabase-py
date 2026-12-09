@@ -6,10 +6,10 @@ from httpx import AsyncClient, Client, MockTransport, Request, Response
 from supabase_utils.http.adapters.httpx import AsyncHttpxSession, HttpxSession
 
 from postgrest import (
-    APIError,
     APIResponse,
     AsyncPostgrestClient,
     CountMethod,
+    PostgrestAPIError,
     RPCResponse,
     SyncPostgrestClient,
 )
@@ -122,7 +122,7 @@ def test_a_dry_run_that_was_committed_raises(
 ) -> None:
     transport = Transport(content=b'{"id": 1}', headers=headers)
 
-    with pytest.raises(APIError, match="The dry run was committed") as error:
+    with pytest.raises(PostgrestAPIError, match="The dry run was committed") as error:
         run(sync_client(transport))
 
     assert error.value.hint is not None

@@ -80,7 +80,7 @@ The `store` keeps the upload URL, so the upload can continue after a restart:
 ```python
 import shelve
 
-from storage3 import ResumableUploadPausedError
+from storage3 import StorageResumableUploadPausedError
 
 with shelve.open("uploads") as store:
     upload = storage_client.from_("bucket").resumable_upload(
@@ -88,7 +88,7 @@ with shelve.open("uploads") as store:
     )
     try:
         response = await upload.run()
-    except ResumableUploadPausedError:
+    except StorageResumableUploadPausedError:
         print(f"Paused after {upload.offset} of {upload.size} bytes")
 ```
 
@@ -140,7 +140,7 @@ first_bytes = await storage_client.from_("bucket").download(
 
 To resume a download, pass the size of the partial file as `offset` and
 `resume=True` to `write_to`. Pass the `etag` of the first download as
-`if_match`, so a changed file raises `StorageApiError` with the code
+`if_match`, so a changed file raises `StorageAPIError` with the code
 `PreconditionFailed` instead of mixing two versions:
 
 ```python

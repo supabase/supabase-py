@@ -10,13 +10,13 @@ from dotenv import load_dotenv
 from pydantic import TypeAdapter
 
 from realtime import (
-    ChannelNotJoinedError,
     ChannelStates,
-    PushRejectedError,
     RealtimeChannel,
+    RealtimeChannelNotJoinedError,
     RealtimeChannelOptions,
     RealtimeClient,
     RealtimeError,
+    RealtimePushRejectedError,
 )
 from realtime.client import connect_once
 from realtime.message import (
@@ -602,7 +602,7 @@ async def test_track_and_untrack_raise_when_the_channel_is_not_joined(
     send = AsyncMock()
     monkeypatch.setattr(channel.socket, "_send", send)
 
-    with pytest.raises(ChannelNotJoinedError):
+    with pytest.raises(RealtimeChannelNotJoinedError):
         await call(channel)
 
     send.assert_not_awaited()
@@ -637,7 +637,7 @@ async def test_track_raises_the_servers_error(
         channel.socket, "_send", AsyncMock(return_value=reply("error", response))
     )
 
-    with pytest.raises(PushRejectedError) as error:
+    with pytest.raises(RealtimePushRejectedError) as error:
         await channel.track({"user": "a"})
 
     assert error.value.reason == reason

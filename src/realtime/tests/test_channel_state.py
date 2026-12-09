@@ -9,10 +9,10 @@ from websockets.exceptions import ConnectionClosed
 from realtime import (
     ChannelStateChange,
     ChannelStates,
-    NotConnectedError,
     RealtimeChannel,
     RealtimeClient,
     RealtimeError,
+    RealtimeNotConnectedError,
 )
 from realtime._serializer import decode, encode
 from realtime.channel import _rejoin_delay
@@ -321,7 +321,7 @@ async def test_a_dropped_connection_ends_a_waiting_subscribe(
 
     await server.drop_connections()
 
-    with pytest.raises(NotConnectedError):
+    with pytest.raises(RealtimeNotConnectedError):
         await asyncio.wait_for(subscribe, timeout=1)
     await client.aclose()
     assert len(server.joins()) == 1

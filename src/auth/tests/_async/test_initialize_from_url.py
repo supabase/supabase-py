@@ -8,7 +8,7 @@ from supabase_utils.types import JSON
 
 from supabase_auth import AsyncSupabaseAuthClient
 from supabase_auth.errors import (
-    AuthApiError,
+    AuthAPIError,
     AuthImplicitGrantRedirectError,
     AuthImplicitGrantRejectedError,
     AuthPKCECodeVerifierMissingError,
@@ -292,7 +292,7 @@ async def test_initialize_recovers_storage_when_code_exchange_fails() -> None:
     )
     await start_oauth_flow(client)
 
-    with pytest.raises(AuthApiError):
+    with pytest.raises(AuthAPIError):
         await client.initialize(url="https://app.example/page?code=unrelated")
 
     assert len(token_requests) == 1

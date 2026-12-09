@@ -6,7 +6,7 @@ from supabase_utils.http import io, retry
 from supabase_utils.http.adapters.httpx import AsyncHttpxSession, HttpxSession
 from supabase_utils.http.retry import StorageRetry
 
-from storage3 import AsyncStorageClient, StorageApiError, SyncStorageClient
+from storage3 import AsyncStorageClient, StorageAPIError, SyncStorageClient
 
 from .utils import STORAGE_URL
 
@@ -61,7 +61,7 @@ def retry_counts(seen: list[Request]) -> list[str | None]:
 
 def test_download_is_sent_three_times_at_most(sleeps: list[float]) -> None:
     seen: list[Request] = []
-    with pytest.raises(StorageApiError):
+    with pytest.raises(StorageAPIError):
         sync_client(flaky_transport(seen, 5)).from_("photos").download("a.png")
     assert retry_counts(seen) == [None, "1", "2"]
     assert sleeps == [0.5, 1]
@@ -87,7 +87,7 @@ def test_listing_is_retried(sleeps: list[float]) -> None:
 def test_upload_is_never_retried(sleeps: list[float]) -> None:
     seen: list[Request] = []
     client = sync_client(flaky_transport(seen, 1), max_retries=4)
-    with pytest.raises(StorageApiError):
+    with pytest.raises(StorageAPIError):
         client.from_("photos").upload("a.png", b"bytes")
     assert len(seen) == 1
     assert sleeps == []
@@ -95,7 +95,7 @@ def test_upload_is_never_retried(sleeps: list[float]) -> None:
 
 def test_a_rate_limit_is_retried_only_after_retry_after(sleeps: list[float]) -> None:
     seen: list[Request] = []
-    with pytest.raises(StorageApiError):
+    with pytest.raises(StorageAPIError):
         sync_client(flaky_transport(seen, 1, status=429)).from_("photos").download(
             "a.png"
         )
@@ -108,7 +108,7 @@ def test_a_rate_limit_is_retried_only_after_retry_after(sleeps: list[float]) -> 
 def test_zero_retries_send_every_request_once(sleeps: list[float]) -> None:
     seen: list[Request] = []
     client = sync_client(flaky_transport(seen, 1), max_retries=0)
-    with pytest.raises(StorageApiError):
+    with pytest.raises(StorageAPIError):
         client.from_("photos").download("a.png")
     assert len(seen) == 1
     assert sleeps == []
@@ -137,7 +137,7 @@ async def test_async_client_takes_a_retry_count(
             max_retries=1,
         )
         assert client.executor.retry_policy == StorageRetry(max_retries=1)
-        with pytest.raises(StorageApiError):
+        with pytest.raises(StorageAPIError):
             await client.from_("photos").download("a.png")
     assert len(seen) == 2
     assert sleeps == [0.5]

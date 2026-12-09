@@ -8,7 +8,7 @@ from .client import (
 )
 from .errors import (
     FunctionsError,
-    FunctionsHttpError,
+    FunctionsHTTPError,
     FunctionsRelayError,
 )
 from .stream import AsyncFunctionResponseStream, FunctionResponseStream
@@ -22,7 +22,7 @@ __all__ = [
     "FunctionResponseStream",
     "FunctionsClient",
     "FunctionsError",
-    "FunctionsHttpError",
+    "FunctionsHTTPError",
     "FunctionsRelayError",
     "InvokeBody",
     "SyncFunctionsClient",

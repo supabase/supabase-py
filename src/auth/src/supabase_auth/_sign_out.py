@@ -6,7 +6,7 @@ from supabase_utils.http.headers import Headers
 from supabase_utils.http.query import URLQuery
 from supabase_utils.http.request import EmptyRequest
 
-from .errors import AuthApiError, AuthError, ErrorCode
+from .errors import AuthAPIError, AuthError, ErrorCode
 from .helpers import _handle_error_response
 from .types import SignOutScope
 
@@ -36,7 +36,7 @@ def _is_already_signed_out(error: AuthError, scope: SignOutScope) -> bool:
     """Whether a logout answer means nothing is left to revoke for `scope`.
     A gone user has no sessions left, and a gone current session is all that
     `local` revokes."""
-    if not isinstance(error, AuthApiError) or error.status_code != 403:
+    if not isinstance(error, AuthAPIError) or error.status_code != 403:
         return False
     return error.code == ErrorCode.USER_NOT_FOUND or (
         scope == "local" and error.code == ErrorCode.SESSION_NOT_FOUND
@@ -47,7 +47,7 @@ def _is_session_gone(error: Exception) -> bool:
     """Whether a failed refresh means the session can never be refreshed
     again, so nothing is left to revoke for `local`."""
     return (
-        isinstance(error, AuthApiError)
+        isinstance(error, AuthAPIError)
         and error.status_code == 400
         and error.code in _SESSION_GONE_ON_REFRESH
     )

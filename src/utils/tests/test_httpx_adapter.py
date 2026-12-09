@@ -9,7 +9,10 @@ from supabase_utils.http.adapters.httpx import (
     to_httpx_request,
     to_supabase_response,
 )
-from supabase_utils.http.errors import RequestTimeoutError, SupabaseTransportError
+from supabase_utils.http.errors import (
+    SupabaseRequestTimeoutError,
+    SupabaseTransportError,
+)
 from supabase_utils.http.headers import Headers
 from supabase_utils.http.io import AsyncHttpIO, HttpMethod, SyncHttpIO
 from supabase_utils.http.query import URLQuery
@@ -423,7 +426,7 @@ def test_sync_session_raises_request_timeout_error() -> None:
     client = httpx.Client(transport=httpx.MockTransport(time_out))
     with (
         HttpxSession(client) as session,
-        pytest.raises(RequestTimeoutError) as error,
+        pytest.raises(SupabaseRequestTimeoutError) as error,
     ):
         SyncHttpIO(session, request_timeout=1).communicate(
             BASE_URL, Headers.empty(), get_items()
@@ -437,7 +440,7 @@ def test_sync_session_raises_request_timeout_error() -> None:
 async def test_async_session_raises_request_timeout_error() -> None:
     client = httpx.AsyncClient(transport=httpx.MockTransport(time_out))
     async with AsyncHttpxSession(client) as session:
-        with pytest.raises(RequestTimeoutError) as error:
+        with pytest.raises(SupabaseRequestTimeoutError) as error:
             await AsyncHttpIO(session).communicate(
                 BASE_URL, Headers.empty(), get_items()
             )
@@ -445,7 +448,7 @@ async def test_async_session_raises_request_timeout_error() -> None:
 
 
 def test_request_timeout_error_can_be_pickled() -> None:
-    error = RequestTimeoutError(make_request())
+    error = SupabaseRequestTimeoutError(make_request())
     copy = pickle.loads(pickle.dumps(error))
     assert str(copy) == str(error)
     assert copy.request.url == error.request.url
@@ -463,7 +466,7 @@ def test_sync_session_wraps_transport_errors() -> None:
         pytest.raises(SupabaseTransportError) as error,
     ):
         SyncHttpIO(session).communicate(BASE_URL, Headers.empty(), get_items())
-    assert not isinstance(error.value, RequestTimeoutError)
+    assert not isinstance(error.value, SupabaseRequestTimeoutError)
     assert isinstance(error.value.__cause__, httpx.ConnectError)
     assert str(error.value) == "GET https://example.com/api/items failed"
     assert error.value.request.method == "GET"

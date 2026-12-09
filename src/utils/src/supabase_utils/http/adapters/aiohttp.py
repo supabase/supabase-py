@@ -14,7 +14,7 @@ from aiohttp import ClientResponse as AioResponse
 from yarl import URL
 
 from ..body import CHUNK_SIZE, async_chunks
-from ..errors import RequestTimeoutError, SupabaseTransportError
+from ..errors import SupabaseRequestTimeoutError, SupabaseTransportError
 from ..headers import Headers
 from ..redirects import CREDENTIAL_HEADERS, keeps_credentials
 from ..request import AsyncStreamedResponse, Request, Response
@@ -33,7 +33,7 @@ def _transport_error(
     request: Request, error: TimeoutError | ClientError
 ) -> SupabaseTransportError:
     if isinstance(error, TimeoutError):
-        return RequestTimeoutError(request)
+        return SupabaseRequestTimeoutError(request)
     return SupabaseTransportError(request)
 
 

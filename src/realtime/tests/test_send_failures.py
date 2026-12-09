@@ -9,10 +9,10 @@ from websockets.asyncio.server import Server, ServerConnection, serve
 from websockets.exceptions import ConnectionClosed, ConnectionClosedError
 
 from realtime import (
-    ChannelNotJoinedError,
-    NotConnectedError,
-    PushRejectedError,
+    RealtimeChannelNotJoinedError,
     RealtimeError,
+    RealtimeNotConnectedError,
+    RealtimePushRejectedError,
     RealtimeTimeoutError,
 )
 from realtime._serializer import decode, encode
@@ -90,9 +90,9 @@ SENDS: dict[str, Callable[[RealtimeChannel], Awaitable[object]]] = {
 
 
 CLOSED_CONNECTION_ERRORS: dict[str, type[Exception]] = {
-    "send_broadcast": ChannelNotJoinedError,
-    "track": ChannelNotJoinedError,
-    "untrack": ChannelNotJoinedError,
+    "send_broadcast": RealtimeChannelNotJoinedError,
+    "track": RealtimeChannelNotJoinedError,
+    "untrack": RealtimeChannelNotJoinedError,
 }
 
 
@@ -138,7 +138,7 @@ async def test_send_raises_when_the_connection_already_failed(
         monkeypatch.setattr(client._ws_connection, "send", ws_send)
 
         connection_failure(client).set_exception(failure)
-        with pytest.raises(NotConnectedError) as error:
+        with pytest.raises(RealtimeNotConnectedError) as error:
             await send(channel)
 
         assert error.value.__cause__ is failure
@@ -163,7 +163,7 @@ async def test_send_raises_a_realtime_error_when_the_websocket_send_fails(
         with pytest.raises(RealtimeError) as error:
             await send(channel)
 
-        assert isinstance(error.value, NotConnectedError)
+        assert isinstance(error.value, RealtimeNotConnectedError)
         assert error.value.__cause__ is closed
 
 
@@ -179,7 +179,7 @@ async def test_acknowledged_broadcast_raises_when_the_connection_is_closed(
         with pytest.raises(ConnectionClosed):
             await asyncio.wait_for(connection_failure(client), timeout=1)
 
-        with pytest.raises(ChannelNotJoinedError):
+        with pytest.raises(RealtimeChannelNotJoinedError):
             await channel.send_broadcast("event", {"a": 1})
 
 
@@ -200,7 +200,7 @@ async def test_acknowledged_broadcast_raises_when_the_server_rejects_it() -> Non
         channel = client.channel("room", RealtimeChannelOptions().broadcast(ack=True))
         await channel.subscribe()
 
-        with pytest.raises(PushRejectedError, match="rate limited") as error:
+        with pytest.raises(RealtimePushRejectedError, match="rate limited") as error:
             await channel.send_broadcast("event", {"a": 1})
 
         assert error.value.reason == "rate limited"
@@ -220,7 +220,7 @@ async def test_set_auth_raises_and_keeps_the_previous_token_when_the_send_fails(
 
         monkeypatch.setattr(client, "_send_no_wait", fail)
 
-        with pytest.raises(NotConnectedError) as error:
+        with pytest.raises(RealtimeNotConnectedError) as error:
             await client.set_auth("second-token")
         assert isinstance(error.value.__cause__, OSError)
         assert client.last_token == "first-token"

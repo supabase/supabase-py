@@ -6,8 +6,8 @@ from supabase_utils.types import JSON
 from websockets.asyncio.server import Server, ServerConnection, serve
 
 from realtime import (
-    ChannelJoinError,
     ChannelStates,
+    RealtimeChannelJoinError,
     RealtimeChannelOptions,
     RealtimeTimeoutError,
 )
@@ -176,7 +176,7 @@ async def test_a_subscription_the_server_could_not_confirm_rejects_the_join(
 
     async with connect_once(server.url) as client:
         channel = client.channel("room", options)
-        with pytest.raises(ChannelJoinError) as error:
+        with pytest.raises(RealtimeChannelJoinError) as error:
             await channel.subscribe()
 
     assert error.value.code == "PostgresChangesSubscribeTimeout"

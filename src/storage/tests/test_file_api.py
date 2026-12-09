@@ -10,7 +10,7 @@ from supabase_utils.http.io import AsyncHttpIO, SyncHttpIO
 from supabase_utils.types import JSON
 
 from storage3 import StorageFileApiClient
-from storage3.exceptions import StorageApiError, StorageException
+from storage3.exceptions import StorageAPIError, StorageError
 from storage3.types import SortBy, TransformOptions, UploadResponse
 
 from .utils import STORAGE_URL, call_with_client, use_async
@@ -244,7 +244,7 @@ async def test_exists_false_when_the_object_is_not_found(
 async def test_exists_raises_other_errors(
     use_async: bool, status: int, content: bytes, code: str
 ) -> None:
-    with pytest.raises(StorageApiError) as error:
+    with pytest.raises(StorageAPIError) as error:
         await run(use_async, lambda b: b.exists("missing.txt"), status, content)
     assert error.value.status_code == status
     assert error.value.code == code
@@ -252,7 +252,7 @@ async def test_exists_raises_other_errors(
 
 @use_async
 async def test_error_with_binary_body_raises_storage_api_error(use_async: bool) -> None:
-    with pytest.raises(StorageApiError) as error:
+    with pytest.raises(StorageAPIError) as error:
         await run(use_async, lambda b: b.download("file.txt"), 502, b"\xff\xfe")
     assert error.value.status_code == 502
 
@@ -963,7 +963,7 @@ async def test_pages_raises_when_the_cursor_does_not_advance(
             json={"hasNext": True, "nextCursor": "same", "folders": [], "objects": []},
         )
 
-    with pytest.raises(StorageException, match="did not advance"):
+    with pytest.raises(StorageError, match="did not advance"):
         await call_with_client(use_async, handler, collect_pages(use_async))
 
 

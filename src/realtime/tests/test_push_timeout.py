@@ -8,13 +8,13 @@ from websockets.asyncio.server import Server, ServerConnection, serve
 from websockets.exceptions import ConnectionClosed
 
 from realtime import (
-    AuthorizationError,
-    ChannelClosedError,
-    ChannelJoinError,
     ChannelStates,
-    NotConnectedError,
+    RealtimeAuthorizationError,
+    RealtimeChannelClosedError,
+    RealtimeChannelJoinError,
     RealtimeChannelOptions,
     RealtimeClient,
+    RealtimeNotConnectedError,
     RealtimeTimeoutError,
 )
 from realtime._serializer import decode, encode
@@ -180,7 +180,7 @@ async def test_a_presence_update_fails_at_once_when_the_channel_closes(
                 join_ref=channel.join_ref,
             ),
         )
-        with pytest.raises(ChannelClosedError) as error:
+        with pytest.raises(RealtimeChannelClosedError) as error:
             await asyncio.wait_for(pending, timeout=1)
 
     assert error.value.reason is None
@@ -208,7 +208,7 @@ async def test_a_presence_update_fails_at_once_when_the_connection_drops(
             ),
         )
         await server.connections[-1].close()
-        with pytest.raises(ChannelClosedError) as error:
+        with pytest.raises(RealtimeChannelClosedError) as error:
             await asyncio.wait_for(pending, timeout=1)
 
     assert error.value.topic == channel.topic
@@ -228,7 +228,7 @@ async def test_an_acknowledged_broadcast_fails_at_once_when_the_connection_drops
         pending = asyncio.ensure_future(channel.send_broadcast("ping", {}))
         await asyncio.wait_for(server.broadcast_received.wait(), timeout=1)
         await server.connections[-1].close()
-        with pytest.raises(ChannelClosedError) as error:
+        with pytest.raises(RealtimeChannelClosedError) as error:
             await asyncio.wait_for(pending, timeout=1)
 
     assert isinstance(error.value.__cause__, ConnectionClosed)
@@ -246,7 +246,7 @@ async def test_a_presence_update_fails_at_once_when_the_heartbeat_times_out(
         pending = asyncio.ensure_future(channel.track({"user": "a"}))
         await asyncio.wait_for(server.presence_received.wait(), timeout=1)
         server.silent_events.add(ChannelEvents.HEARTBEAT)
-        with pytest.raises(ChannelClosedError) as error:
+        with pytest.raises(RealtimeChannelClosedError) as error:
             await asyncio.wait_for(pending, timeout=1)
 
     assert error.value.reason is None
@@ -295,7 +295,7 @@ async def test_a_presence_update_fails_with_the_servers_system_error(
                 join_ref=channel.join_ref,
             ),
         )
-        with pytest.raises(ChannelClosedError) as error:
+        with pytest.raises(RealtimeChannelClosedError) as error:
             await asyncio.wait_for(pending, timeout=1)
 
     assert error.value.reason == reason
@@ -312,7 +312,7 @@ async def test_a_presence_update_fails_at_once_on_unsubscribe(
         pending = asyncio.ensure_future(channel.track({"user": "a"}))
         await asyncio.wait_for(server.presence_received.wait(), timeout=1)
         await channel.unsubscribe()
-        with pytest.raises(ChannelClosedError):
+        with pytest.raises(RealtimeChannelClosedError):
             await asyncio.wait_for(pending, timeout=1)
 
 
@@ -379,7 +379,7 @@ async def test_a_system_error_followed_by_other_messages_is_not_the_reason(
             ),
         )
         await send_to_client(server, channel_close(channel))
-        with pytest.raises(ChannelClosedError) as error:
+        with pytest.raises(RealtimeChannelClosedError) as error:
             await asyncio.wait_for(pending, timeout=1)
 
     assert error.value.reason is None
@@ -397,7 +397,7 @@ async def test_a_presence_update_fails_at_once_when_the_client_closes(
 
     await client.aclose()
 
-    with pytest.raises(ChannelClosedError):
+    with pytest.raises(RealtimeChannelClosedError):
         await asyncio.wait_for(pending, timeout=1)
 
 
@@ -407,7 +407,7 @@ async def test_a_reply_that_arrived_before_the_close_is_returned() -> None:
     closed: asyncio.Future[Message] = loop.create_future()
     message = Message(event=ChannelEvents.REPLY, topic="realtime:room", payload={})
     reply.set_result(message)
-    closed.set_exception(ChannelClosedError("realtime:room", None))
+    closed.set_exception(RealtimeChannelClosedError("realtime:room", None))
 
     assert await _wait_or_raise(reply, closed) is message
     closed.exception()
@@ -460,7 +460,7 @@ async def test_a_heartbeat_timeout_during_a_join_raises_not_connected(
     )
     channel = client.channel("room")
 
-    with pytest.raises(NotConnectedError) as error:
+    with pytest.raises(RealtimeNotConnectedError) as error:
         await asyncio.wait_for(channel.subscribe(), timeout=2)
     await client.aclose()
 
@@ -488,28 +488,32 @@ async def test_leaving_on_exit_without_a_reply_does_not_raise(
     [
         (
             "Unauthorized: You do not have permissions to read from this Channel topic",
-            AuthorizationError,
+            RealtimeAuthorizationError,
             "Unauthorized",
         ),
-        ("InvalidJWTToken: Token has expired", AuthorizationError, "InvalidJWTToken"),
+        (
+            "InvalidJWTToken: Token has expired",
+            RealtimeAuthorizationError,
+            "InvalidJWTToken",
+        ),
         (
             "ChannelRateLimitReached: Too many channels",
-            ChannelJoinError,
+            RealtimeChannelJoinError,
             "ChannelRateLimitReached",
         ),
-        ("Unknown Error on Channel", ChannelJoinError, None),
+        ("Unknown Error on Channel", RealtimeChannelJoinError, None),
     ],
 )
 async def test_a_rejected_join_raises_a_classified_error(
     server: FakeServer,
     reason: str,
-    error_class: type[ChannelJoinError],
+    error_class: type[RealtimeChannelJoinError],
     code: str | None,
 ) -> None:
     server.join_reply = {"status": "error", "response": {"reason": reason}}
     async with connect_once(server.url) as client:
         channel = client.channel("room")
-        with pytest.raises(ChannelJoinError) as error:
+        with pytest.raises(RealtimeChannelJoinError) as error:
             await channel.subscribe()
 
     assert type(error.value) is error_class
@@ -524,7 +528,7 @@ async def test_a_rejected_join_without_a_reason_keeps_the_response(
 ) -> None:
     server.join_reply = {"status": "error", "response": {"unexpected": 1}}
     async with connect_once(server.url) as client:
-        with pytest.raises(ChannelJoinError, match="unexpected"):
+        with pytest.raises(RealtimeChannelJoinError, match="unexpected"):
             await client.channel("room").subscribe()
 
 
@@ -535,7 +539,7 @@ async def test_a_connection_dropped_during_the_join_raises_not_connected(
     client = RealtimeClient(server.url)
     channel = client.channel("room")
 
-    with pytest.raises(NotConnectedError) as error:
+    with pytest.raises(RealtimeNotConnectedError) as error:
         await channel.subscribe()
     await client.aclose()
 
