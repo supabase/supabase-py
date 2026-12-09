@@ -591,7 +591,13 @@ features:
     supporting_symbols:
       - SupabaseClient.headers
 
-  client.observability.trace_propagation: not_implemented
+  client.observability.trace_propagation:
+    status: implemented
+    note: "Opt-in with trace_propagation=TracePropagationOptions() on create_client, create_async_client and the supabase client constructors. The trace context comes from the global OpenTelemetry propagator, which needs the supabase[opentelemetry] extra. respect_sampling_decision=False also sends tracestate and baggage on traces that are not sampled. Realtime broadcasts sent with http_send() carry it too, the WebSocket connection does not."
+    symbols:
+      - TracePropagationOptions
+      - create_client
+      - create_async_client
   client.observability.client_info:
     status: implemented
     note: "Every request carries X-Client-Info as supabase-py/<version>; platform; platform-version; runtime=python; runtime-version. An X-Client-Info set through the client's headers replaces it. Requests built with the typed API add features=typed-api, merged into any features the value already lists. There is no option for a library to append its own parameters."

@@ -108,6 +108,7 @@ from .types import (
     PostgrestClientOptions,
     RealtimeClientOptions,
     StorageClientOptions,
+    TracePropagationOptions,
 )
 
 # Version
@@ -206,6 +207,7 @@ __all__ = [
     "TableResult",
     "ToManyRelation",
     "ToOneRelation",
+    "TracePropagationOptions",
     "TypedBuilder",
     "TypedFilterBuilder",
     "TypedInsertBuilder",

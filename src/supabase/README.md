@@ -18,7 +18,8 @@ conda install -c conda-forge supabase
 ```
 
 Requests go through httpx. For aiohttp, install `supabase[aiohttp]` and use
-`create_async_client` from `supabase.aiohttp`.
+`create_async_client` from `supabase.aiohttp`. For tracing, install
+`supabase[opentelemetry]`, see [Tracing](#tracing).
 
 ## Supabase Service Compatibility
 
@@ -307,6 +308,34 @@ logging.getLogger("supabase").setLevel(logging.DEBUG)
 
 Or set `SUPABASE_LOG=debug`. The `httpx` logger logs full URLs at `INFO`, so
 raise its level if you log at `INFO` or below.
+
+## Tracing
+
+With `trace_propagation`, every request sends the W3C `traceparent`,
+`tracestate` and `baggage` of the active OpenTelemetry span, so the Supabase
+logs of the request carry its trace id. Install `supabase[opentelemetry]` for
+it.
+
+```python
+import os
+
+from opentelemetry import trace
+
+from supabase import TracePropagationOptions, create_client
+
+supabase = create_client(
+    os.environ["SUPABASE_URL"],
+    os.environ["SUPABASE_KEY"],
+    trace_propagation=TracePropagationOptions(),
+)
+
+with trace.get_tracer(__name__).start_as_current_span("load countries"):
+    supabase.table("countries").select("*").execute()
+```
+
+Only Supabase hosts and `localhost` receive the headers. A trace that is not
+sampled sends only its `traceparent`, unless you pass
+`TracePropagationOptions(respect_sampling_decision=False)`.
 
 ## Closing the client
 

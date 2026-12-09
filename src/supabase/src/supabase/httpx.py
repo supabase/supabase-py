@@ -16,6 +16,7 @@ from .types import (
     PostgrestClientOptions,
     RealtimeClientOptions,
     StorageClientOptions,
+    TracePropagationOptions,
 )
 
 
@@ -31,6 +32,7 @@ def create_client(
     auth: AuthClientOptions[SyncSupportedStorage] | None = None,
     storage: StorageClientOptions | None = None,
     functions: FunctionsClientOptions | None = None,
+    trace_propagation: TracePropagationOptions | None = None,
     allow_insecure_http: bool = False,
     originate_traces: bool = True,
 ) -> Client:
@@ -61,6 +63,7 @@ def create_client(
         auth=auth,
         storage=storage,
         functions=functions,
+        trace_propagation=trace_propagation,
         allow_insecure_http=allow_insecure_http,
         originate_traces=originate_traces,
     )
@@ -86,6 +89,7 @@ async def create_async_client(
     storage: StorageClientOptions | None = None,
     functions: FunctionsClientOptions | None = None,
     realtime: RealtimeClientOptions | None = None,
+    trace_propagation: TracePropagationOptions | None = None,
     allow_insecure_http: bool = False,
     originate_traces: bool = True,
 ) -> AsyncClient:
@@ -117,6 +121,7 @@ async def create_async_client(
         storage=storage,
         functions=functions,
         realtime=realtime,
+        trace_propagation=trace_propagation,
         allow_insecure_http=allow_insecure_http,
         originate_traces=originate_traces,
     )

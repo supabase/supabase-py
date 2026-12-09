@@ -122,3 +122,25 @@ class FunctionsClientOptions(_ServiceClientOptions):
 
     retry: RetryPolicy | None = None
     """How invocations that failed in a way worth repeating are retried. Overrides the `retry` argument of the client when set."""
+
+
+@dataclass(frozen=True, kw_only=True)
+class TracePropagationOptions:
+    """Turns on sending the active OpenTelemetry trace context to Supabase.
+
+    Each request to the database, auth, storage, edge functions or realtime
+    broadcast then carries the W3C `traceparent`, `tracestate` and `baggage`
+    headers that the global OpenTelemetry propagator writes for the active
+    context, so the Supabase logs of the request carry its trace id. Without
+    an active span, no trace headers are added.
+
+    Only requests to the project host, to `*.supabase.co`, to `*.supabase.in`
+    and to `localhost`, `127.0.0.1` or `::1` get the headers, and a redirect
+    to another origin is followed without them. A request that has a
+    `traceparent` already, for example from the client's `headers`, gets no
+    trace header from the client. Needs the `opentelemetry` extra, installed
+    with `pip install "supabase[opentelemetry]"`.
+    """
+
+    respect_sampling_decision: bool = True
+    """Whether a trace that is not sampled sends only its `traceparent`. Its sampled flag is kept, so the Supabase logs get the trace id while nothing downstream records the request, and `tracestate` and `baggage` are left out. False sends them on traces that are not sampled as well."""

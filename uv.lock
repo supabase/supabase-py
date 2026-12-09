@@ -2508,9 +2508,13 @@ aiohttp = [
 iceberg = [
     { name = "storage3", extra = ["iceberg"] },
 ]
+opentelemetry = [
+    { name = "opentelemetry-api" },
+]
 
 [package.dev-dependencies]
 dev = [
+    { name = "opentelemetry-api" },
     { name = "pydoclint" },
     { name = "pyrefly" },
     { name = "pytest" },
@@ -2529,6 +2533,7 @@ lints = [
     { name = "unasync" },
 ]
 tests = [
+    { name = "opentelemetry-api" },
     { name = "pytest" },
     { name = "pytest-asyncio" },
     { name = "pytest-cov" },
@@ -2539,6 +2544,7 @@ tests = [
 
 [package.metadata]
 requires-dist = [
+    { name = "opentelemetry-api", marker = "extra == 'opentelemetry'", specifier = ">=1.27.0" },
     { name = "postgrest", editable = "src/postgrest" },
     { name = "realtime", editable = "src/realtime" },
     { name = "storage3", editable = "src/storage" },
@@ -2549,10 +2555,11 @@ requires-dist = [
     { name = "supabase-utils", extras = ["httpx"], editable = "src/utils" },
     { name = "yarl", specifier = ">=1.22.0" },
 ]
-provides-extras = ["aiohttp", "iceberg"]
+provides-extras = ["aiohttp", "opentelemetry", "iceberg"]
 
 [package.metadata.requires-dev]
 dev = [
+    { name = "opentelemetry-api", specifier = ">=1.27.0" },
     { name = "pydoclint", specifier = ">=0.12.0" },
     { name = "pyrefly", specifier = ">=1.4.0,<2.0.0" },
     { name = "pytest", specifier = ">=9.0.3" },
@@ -2571,6 +2578,7 @@ lints = [
     { name = "unasync", specifier = ">=0.6.0" },
 ]
 tests = [
+    { name = "opentelemetry-api", specifier = ">=1.27.0" },
     { name = "pytest", specifier = ">=9.0.3" },
     { name = "pytest-asyncio", specifier = ">=1.3.0" },
     { name = "pytest-cov", specifier = ">=6.2.1" },
