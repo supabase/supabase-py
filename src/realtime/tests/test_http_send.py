@@ -7,6 +7,7 @@ from types import MappingProxyType, TracebackType
 from typing import Self
 
 import pytest
+from supabase_utils.http._tracing import TracePropagator
 from supabase_utils.http.errors import SupabaseTransportError
 from supabase_utils.http.headers import Headers
 from supabase_utils.http.request import AsyncStreamedResponse, Request, Response
@@ -277,6 +278,23 @@ async def test_originates_no_trace_when_turned_off() -> None:
 
     [request] = session.requests
     assert "traceparent" not in request.headers
+
+
+async def test_forwards_the_active_trace_of_the_trace_propagator() -> None:
+    traceparent = "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01"
+    session = FakeSession()
+    client = RealtimeClient(REALTIME_URL, get_token, http_session=session)
+    client.trace_propagator = TracePropagator(
+        inject=lambda carrier: carrier.update(
+            {"traceparent": traceparent, "baggage": "user=alice"}
+        )
+    )
+
+    await client.channel("room").http_send("event", {})
+
+    [request] = session.requests
+    assert request.headers["traceparent"] == traceparent
+    assert request.headers["baggage"] == "user=alice"
 
 
 async def test_raises_without_an_http_session() -> None:

@@ -9,6 +9,7 @@ from supabase_utils.http.retry import RetryPolicy
 
 from ._defaults import DEFAULT_REQUEST_TIMEOUT
 from ._keys import _validate_string_argument
+from ._tracing import require_opentelemetry
 from .client import AsyncClient, Client, _parse_supabase_url
 from .types import (
     AuthClientOptions,
@@ -16,6 +17,7 @@ from .types import (
     PostgrestClientOptions,
     RealtimeClientOptions,
     StorageClientOptions,
+    TracePropagationOptions,
 )
 
 
@@ -31,6 +33,7 @@ def create_client(
     auth: AuthClientOptions[SyncSupportedStorage] | None = None,
     storage: StorageClientOptions | None = None,
     functions: FunctionsClientOptions | None = None,
+    trace_propagation: TracePropagationOptions | None = None,
     allow_insecure_http: bool = False,
     originate_traces: bool = True,
 ) -> Client:
@@ -44,6 +47,7 @@ def create_client(
     _parse_supabase_url(supabase_url, allow_insecure_http=allow_insecure_http)
     _validate_string_argument("supabase_key", supabase_key)
     validate_request_timeout(request_timeout)
+    require_opentelemetry(trace_propagation)
     httpx_client = http_session or SyncHttpxClient(
         http2=True,
         verify=True,
@@ -61,6 +65,7 @@ def create_client(
         auth=auth,
         storage=storage,
         functions=functions,
+        trace_propagation=trace_propagation,
         allow_insecure_http=allow_insecure_http,
         originate_traces=originate_traces,
     )
@@ -86,6 +91,7 @@ async def create_async_client(
     storage: StorageClientOptions | None = None,
     functions: FunctionsClientOptions | None = None,
     realtime: RealtimeClientOptions | None = None,
+    trace_propagation: TracePropagationOptions | None = None,
     allow_insecure_http: bool = False,
     originate_traces: bool = True,
 ) -> AsyncClient:
@@ -99,6 +105,7 @@ async def create_async_client(
     _parse_supabase_url(supabase_url, allow_insecure_http=allow_insecure_http)
     _validate_string_argument("supabase_key", supabase_key)
     validate_request_timeout(request_timeout)
+    require_opentelemetry(trace_propagation)
     httpx_client = http_session or AsyncHttpxClient(
         http2=True,
         verify=True,
@@ -117,6 +124,7 @@ async def create_async_client(
         storage=storage,
         functions=functions,
         realtime=realtime,
+        trace_propagation=trace_propagation,
         allow_insecure_http=allow_insecure_http,
         originate_traces=originate_traces,
     )

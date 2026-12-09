@@ -611,7 +611,7 @@ class AsyncPostgrestClient(PostgrestClient[AsyncHttpIO]):
         It shares the HTTP session of this client, and closing it leaves the
         session open.
         """
-        return AsyncPostgrestClient(
+        client = AsyncPostgrestClient(
             http_session=_SharedAsyncHttpSession(self.executor.session),
             base_url=str(self.base_url),
             headers=dict(self.default_headers),
@@ -620,6 +620,8 @@ class AsyncPostgrestClient(PostgrestClient[AsyncHttpIO]):
             retry=self._retry,
             originate_traces=self.executor.originate_traces,
         )
+        client.executor.trace_propagator = self.executor.trace_propagator
+        return client
 
     async def aclose(self) -> None:
         """Close the HTTP session the client was created with."""
@@ -705,7 +707,7 @@ class SyncPostgrestClient(PostgrestClient[SyncHttpIO]):
         It shares the HTTP session of this client, and closing it leaves the
         session open.
         """
-        return SyncPostgrestClient(
+        client = SyncPostgrestClient(
             base_url=str(self.base_url),
             headers=dict(self.default_headers),
             schema=schema,
@@ -714,3 +716,5 @@ class SyncPostgrestClient(PostgrestClient[SyncHttpIO]):
             retry=self._retry,
             originate_traces=self.executor.originate_traces,
         )
+        client.executor.trace_propagator = self.executor.trace_propagator
+        return client

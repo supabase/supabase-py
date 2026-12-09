@@ -18,7 +18,8 @@ conda install -c conda-forge supabase
 ```
 
 Requests go through httpx. For aiohttp, install `supabase[aiohttp]` and use
-`create_async_client` from `supabase.aiohttp`.
+`create_async_client` from `supabase.aiohttp`. For tracing, install
+`supabase[opentelemetry]`, see [Tracing](#tracing).
 
 ## Supabase Service Compatibility
 
@@ -307,6 +308,36 @@ logging.getLogger("supabase").setLevel(logging.DEBUG)
 
 Or set `SUPABASE_LOG=debug`. The `httpx` logger logs full URLs at `INFO`, so
 raise its level if you log at `INFO` or below.
+
+## Tracing
+
+Every request carries a W3C `traceparent`, so its Supabase logs have a trace id.
+Without an active trace, the client originates one that is not sampled, and
+`originate_traces=False` turns that off. With `trace_propagation`, a request
+sends the `traceparent`, `tracestate` and `baggage` of the active OpenTelemetry
+span instead. Install `supabase[opentelemetry]` for it.
+
+```python
+import os
+
+from opentelemetry import trace
+
+from supabase import TracePropagationOptions, create_client
+
+supabase = create_client(
+    os.environ["SUPABASE_URL"],
+    os.environ["SUPABASE_KEY"],
+    trace_propagation=TracePropagationOptions(),
+)
+
+with trace.get_tracer(__name__).start_as_current_span("load countries"):
+    supabase.table("countries").select("*").execute()
+```
+
+Only the project host, `*.supabase.co`, `*.supabase.in` and loopback hosts
+receive the headers. The `trace_id` of an error is the id of the trace its
+request was sent with. A trace that is not sampled sends only its `traceparent`,
+unless you pass `TracePropagationOptions(respect_sampling_decision=False)`.
 
 ## Closing the client
 

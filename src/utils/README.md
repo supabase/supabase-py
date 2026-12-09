@@ -101,12 +101,16 @@ rules:
 Every request the executor sends to the host of its base URL, a `*.supabase.co`
 or `*.supabase.in` host or a loopback host carries a W3C `traceparent`, so the
 Supabase logs of the request have a trace id. When the request has no
-`traceparent` of its own, the executor originates one with a random trace id,
-flagged as not sampled. The attempts of a retried request share its trace id,
-each with a parent id of its own. Pass `originate_traces=False` to an executor
-to send no `traceparent` the request does not carry already.
-`SupabaseAPIError.trace_id` and `SupabaseTransportError.trace_id` give the trace
-id a failed request was sent with.
+`traceparent` of its own, the executor forwards the active trace of its
+`trace_propagator`, which the `supabase` client sets when trace propagation is
+on, and sends it unchanged on every attempt. Without an active trace, it
+originates one with a random trace id, flagged as not sampled. The attempts of a
+retried request share an originated trace id, each with a parent id of its own.
+An active `traceparent` that is not valid is not sent, and nothing is originated
+in its place. Pass `originate_traces=False` to an executor to send no
+`traceparent` the request does not carry already. `SupabaseAPIError.trace_id`
+and `SupabaseTransportError.trace_id` give the trace id a failed request was
+sent with.
 
 ### Modules
 
