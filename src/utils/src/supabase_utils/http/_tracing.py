@@ -21,7 +21,9 @@ if TYPE_CHECKING:
 TRACE_HEADERS = ("traceparent", "tracestate", "baggage")
 
 _SUPABASE_DOMAINS = (".supabase.co", ".supabase.in")
-_TRACEPARENT = re.compile(r"[0-9a-f]{2}-([0-9a-f]{32})-[0-9a-f]{16}-[0-9a-f]{2}")
+_TRACEPARENT = re.compile(
+    r"([0-9a-f]{2})-([0-9a-f]{32})-[0-9a-f]{16}-[0-9a-f]{2}(-[0-9a-zA-Z.-]*)?"
+)
 
 
 def _random_hex(length: int) -> str:
@@ -85,6 +87,8 @@ def trace_id_of(headers: Headers) -> str | None:
     if traceparent is None:
         return None
     match = _TRACEPARENT.fullmatch(traceparent.strip())
-    if match is None or not match[1].strip("0"):
+    if match is None or match[1] == "ff" or not match[2].strip("0"):
         return None
-    return match[1]
+    if match[1] == "00" and match[3] is not None:
+        return None
+    return match[2]

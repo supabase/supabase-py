@@ -231,10 +231,19 @@ def test_originate_trace_returns_the_trace_id() -> None:
         "garbage",
         "00-00000000000000000000000000000000-b7ad6b7169203331-01",
         "00-0AF7651916CD43DD8448EB211C80319C-b7ad6b7169203331-01",
+        "ff-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01",
+        "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01-extra",
     ],
 )
 def test_trace_id_of_an_invalid_traceparent(traceparent: str) -> None:
     assert trace_id_of(Headers.from_mapping({"traceparent": traceparent})) is None
+
+
+def test_trace_id_of_a_later_version_with_more_fields() -> None:
+    traceparent = "01-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01-extra"
+    assert trace_id_of(Headers.from_mapping({"traceparent": traceparent})) == (
+        "0af7651916cd43dd8448eb211c80319c"
+    )
 
 
 def test_api_error_has_the_trace_id_of_its_request() -> None:

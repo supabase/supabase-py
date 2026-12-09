@@ -286,16 +286,17 @@ class _HttpIO[Session]:
 
     def _prepare(
         self, http_request: ToRequest, base_url: URL, default_headers: Headers
-    ) -> tuple[Request, _Retries | None]:
+    ) -> tuple[Request, str | None]:
         """The request to send, with the trace the SDK originates for it,
-        and its retries."""
+        and the id of that trace."""
         request = self._finalize(http_request, base_url, default_headers)
-        trace_id = None
-        if self.originate_traces:
-            request, trace_id = originate_trace(request, base_url)
+        if not self.originate_traces:
+            return request, None
+        return originate_trace(request, base_url)
+
+    def _retries(self, request: Request, trace_id: str | None) -> _Retries | None:
         policy = _retry_rule_for(request, self.retry_policy)
-        retries = None if policy is None else _Retries(request, policy, trace_id)
-        return request, retries
+        return None if policy is None else _Retries(request, policy, trace_id)
 
 
 class SyncHttpIO(_HttpIO[HttpSession]):
@@ -322,12 +323,12 @@ class SyncHttpIO(_HttpIO[HttpSession]):
         try:
             http_request = next(iterator)
             while True:
-                request, retries = self._prepare(
+                request, trace_id = self._prepare(
                     http_request, base_url, default_headers
                 )
                 if request.delay:
                     time.sleep(request.delay)
-                response = self._send(request, retries)
+                response = self._send(request, trace_id)
                 http_request = iterator.send(response)
         except StopIteration:
             return return_value_iterator.return_value
@@ -341,9 +342,10 @@ class SyncHttpIO(_HttpIO[HttpSession]):
         """Sends `http_request` and yields the response once its head arrives,
         with the body still to read. The request is retried only before that,
         as `communicate` retries it. Leaving the context closes the response."""
-        request, retries = self._prepare(http_request, base_url, default_headers)
+        request, trace_id = self._prepare(http_request, base_url, default_headers)
         if request.delay:
             time.sleep(request.delay)
+        retries = self._retries(request, trace_id)
         while True:
             returned = False
             try:
@@ -378,9 +380,10 @@ class SyncHttpIO(_HttpIO[HttpSession]):
         the head arrived, and the body of the next attempt goes through
         `observe_body` again. An error `observe_body` raises itself is never
         retried."""
-        request, retries = self._prepare(http_request, base_url, default_headers)
+        request, trace_id = self._prepare(http_request, base_url, default_headers)
         if request.delay:
             time.sleep(request.delay)
+        retries = self._retries(request, trace_id)
         while True:
             attempt = request if retries is None else retries.attempt
             started = perf_counter()
@@ -419,7 +422,8 @@ class SyncHttpIO(_HttpIO[HttpSession]):
         _log_response(request, started, response)
         return response
 
-    def _send(self, request: Request, retries: _Retries | None) -> Response:
+    def _send(self, request: Request, trace_id: str | None) -> Response:
+        retries = self._retries(request, trace_id)
         if retries is None:
             return self._send_once(request)
         while True:
@@ -448,12 +452,12 @@ class AsyncHttpIO(_HttpIO[AsyncHttpSession]):
         try:
             http_request = next(iterator)
             while True:
-                request, retries = self._prepare(
+                request, trace_id = self._prepare(
                     http_request, base_url, default_headers
                 )
                 if request.delay:
                     await asyncio.sleep(request.delay)
-                response = await self._send(request, retries)
+                response = await self._send(request, trace_id)
                 http_request = iterator.send(response)
         except StopIteration:
             return return_value_iterator.return_value
@@ -467,9 +471,10 @@ class AsyncHttpIO(_HttpIO[AsyncHttpSession]):
         """Sends `http_request` and yields the response once its head arrives,
         with the body still to read. The request is retried only before that,
         as `communicate` retries it. Leaving the context closes the response."""
-        request, retries = self._prepare(http_request, base_url, default_headers)
+        request, trace_id = self._prepare(http_request, base_url, default_headers)
         if request.delay:
             await asyncio.sleep(request.delay)
+        retries = self._retries(request, trace_id)
         while True:
             returned = False
             try:
@@ -504,9 +509,10 @@ class AsyncHttpIO(_HttpIO[AsyncHttpSession]):
         the head arrived, and the body of the next attempt goes through
         `observe_body` again. An error `observe_body` raises itself is never
         retried."""
-        request, retries = self._prepare(http_request, base_url, default_headers)
+        request, trace_id = self._prepare(http_request, base_url, default_headers)
         if request.delay:
             await asyncio.sleep(request.delay)
+        retries = self._retries(request, trace_id)
         while True:
             attempt = request if retries is None else retries.attempt
             started = perf_counter()
@@ -546,7 +552,8 @@ class AsyncHttpIO(_HttpIO[AsyncHttpSession]):
         _log_response(request, started, response)
         return response
 
-    async def _send(self, request: Request, retries: _Retries | None) -> Response:
+    async def _send(self, request: Request, trace_id: str | None) -> Response:
+        retries = self._retries(request, trace_id)
         if retries is None:
             return await self._send_once(request)
         while True:
