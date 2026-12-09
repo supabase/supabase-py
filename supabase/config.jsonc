@@ -84,10 +84,23 @@
         "auth_token": "test"
       }
     },
+    // Stores each SMS one-time password in the app metadata of its user, for
+    // the auth tests to read through the admin API.
+    "hook": {
+      "send_sms": {
+        "enabled": true,
+        "uri": "pg-functions://postgres/auth_hooks/send_sms"
+      }
+    },
     "mfa": {
       "totp": {
         "enroll_enabled": true,
         "verify_enabled": true
+      },
+      "phone": {
+        "enroll_enabled": true,
+        "verify_enabled": true,
+        "max_frequency": "1s"
       }
     },
     "external": {

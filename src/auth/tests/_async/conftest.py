@@ -1,12 +1,15 @@
 import base64
 import json
+import re
 from collections.abc import AsyncGenerator
 from dataclasses import dataclass
 from random import random
 from time import time
 from typing import NotRequired, TypedDict
+from uuid import UUID
 
 import pytest
+from httpx import AsyncClient
 from jwt import encode
 
 from supabase_auth import AsyncSupabaseAuthAdmin, AsyncSupabaseAuthClient
@@ -77,6 +80,8 @@ def mock_app_metadata() -> dict[str, list[str]]:
 
 AUTH_URL = "http://127.0.0.1:53321/auth/v1"
 
+MAILPIT_URL = "http://127.0.0.1:53324/api/v1"
+
 GOTRUE_JWT_SECRET = "super-secret-jwt-token-with-at-least-32-characters-long"
 
 
@@ -99,6 +104,29 @@ async def auth_client(
     async with AsyncSupabaseAuthClient(
         url=AUTH_URL,
         auto_refresh_token=False,
+        http_session=request.param(),
+    ) as client:
+        yield client
+
+
+@pytest.fixture
+async def second_auth_client() -> AsyncGenerator[AsyncSupabaseAuthClient]:
+    async with AsyncSupabaseAuthClient(
+        url=AUTH_URL,
+        auto_refresh_token=False,
+        http_session=http_sessions[0](),
+    ) as client:
+        yield client
+
+
+@pytest.fixture(params=http_sessions)
+async def pkce_auth_client(
+    request: pytest.FixtureRequest,
+) -> AsyncGenerator[AsyncSupabaseAuthClient]:
+    async with AsyncSupabaseAuthClient(
+        url=AUTH_URL,
+        auto_refresh_token=False,
+        flow_type="pkce",
         http_session=request.param(),
     ) as client:
         yield client
@@ -142,3 +170,22 @@ async def secret_key_api_client(
         http_session=request.param(),
     ) as client:
         yield client
+
+
+async def last_sms_otp(admin: AsyncSupabaseAuthAdmin, user_id: UUID) -> str:
+    """Reads the last SMS one-time password the `auth_hooks.send_sms` hook stored."""
+    response = await admin.get_user_by_id(user_id)
+    otp = response.user.app_metadata["test_sms_otp"]
+    assert isinstance(otp, str)
+    return otp
+
+
+async def last_email_link(email: str) -> str:
+    """Reads the link of the last email that Mailpit received for `email`."""
+    async with AsyncClient(base_url=MAILPIT_URL) as mailpit:
+        search = await mailpit.get("/search", params={"query": f'to:"{email}"'})
+        message_id = search.json()["messages"][0]["ID"]
+        message = await mailpit.get(f"/message/{message_id}")
+    match = re.search(r"http://\S+/verify\?[^\s)]+", message.json()["Text"])
+    assert match is not None
+    return match.group(0)
