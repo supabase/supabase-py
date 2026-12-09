@@ -175,3 +175,16 @@ async def test_get_vectors_sends_the_keys(use_async: bool) -> None:
 
     assert bodies[0]["keys"] == ["a", "b"]
     assert bodies[0]["returnData"] is False
+
+
+@use_async
+async def test_list_buckets_omits_the_unset_options(use_async: bool) -> None:
+    bodies: list[dict[str, Any]] = []
+
+    await call_with_client(
+        use_async,
+        _token_pages_handler("vectorBuckets", bodies),
+        lambda client: client.vectors().list_buckets(),
+    )
+
+    assert bodies == [{}]
