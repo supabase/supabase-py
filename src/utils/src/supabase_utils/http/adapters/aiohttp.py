@@ -1,4 +1,4 @@
-from collections.abc import AsyncGenerator, AsyncIterator
+from collections.abc import AsyncGenerator, AsyncIterator, Mapping
 from contextlib import asynccontextmanager
 from types import TracebackType
 
@@ -13,6 +13,7 @@ from aiohttp import (
 from aiohttp import ClientResponse as AioResponse
 from yarl import URL
 
+from .._tracing import with_sent_trace
 from ..body import CHUNK_SIZE, async_chunks
 from ..errors import SupabaseRequestTimeoutError, SupabaseTransportError
 from ..headers import Headers
@@ -59,6 +60,28 @@ def _strip_cross_origin_headers(origin: URL) -> ClientMiddlewareType:
     return middleware
 
 
+class _SentHeaders:
+    """A middleware that keeps the headers of the first request aiohttp
+    sends, so the trace headers that an instrumentation of aiohttp set in
+    them can be read back."""
+
+    def __init__(self) -> None:
+        self.headers: Mapping[str, str] | None = None
+
+    async def __call__(
+        self, request: ClientRequest, handler: ClientHandlerType
+    ) -> AioResponse:
+        if self.headers is None:
+            self.headers = request.headers.copy()
+        return await handler(request)
+
+    def applied_to(self, request: Request) -> Request:
+        """`request` with the trace headers aiohttp sent it with."""
+        if self.headers is None:
+            return request
+        return with_sent_trace(request, self.headers)
+
+
 class AsyncAiohttpSession:
     """Sends the requests with an aiohttp client session.
 
@@ -83,29 +106,32 @@ class AsyncAiohttpSession:
         )
 
     async def send(self, request: Request) -> Response:
+        sent = _SentHeaders()
         try:
-            response = await self._request(request)
-            return await to_supabase_response(request, response)
+            response = await self._request(request, sent)
+            return await to_supabase_response(sent.applied_to(request), response)
         except (TimeoutError, ClientError) as error:
-            raise _transport_error(request, error) from error
+            raise _transport_error(sent.applied_to(request), error) from error
 
     @asynccontextmanager
     async def stream(self, request: Request) -> AsyncGenerator[AsyncStreamedResponse]:
+        sent = _SentHeaders()
         try:
-            response = await self._request(request)
+            response = await self._request(request, sent)
         except (TimeoutError, ClientError) as error:
-            raise _transport_error(request, error) from error
+            raise _transport_error(sent.applied_to(request), error) from error
+        sent_request = sent.applied_to(request)
         try:
             yield AsyncStreamedResponse(
                 headers=Headers.from_mapping(response.headers),
                 status_code=response.status,
-                request=request,
-                body=_body(request, response),
+                request=sent_request,
+                body=_body(sent_request, response),
             )
         finally:
             response.release()
 
-    async def _request(self, request: Request) -> AioResponse:
+    async def _request(self, request: Request, sent: _SentHeaders) -> AioResponse:
         content = request.content
         if content is not None and not isinstance(content, bytes):
             content = async_chunks(content)
@@ -122,6 +148,7 @@ class AsyncAiohttpSession:
                 # Per request middlewares replace the session ones, so keep those.
                 *self.client._middlewares,
                 _strip_cross_origin_headers(request.url),
+                sent,
             ),
         )
 

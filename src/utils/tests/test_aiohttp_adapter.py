@@ -14,6 +14,7 @@ from supabase_utils.http.headers import Headers
 from supabase_utils.http.io import AsyncHttpIO, HttpMethod
 from supabase_utils.http.query import URLQuery
 from supabase_utils.http.request import EmptyRequest, JSONRequest, Request, Response
+from supabase_utils.http.retry import RetryPolicy
 from yarl import URL
 
 
@@ -330,3 +331,61 @@ async def test_session_closes_the_client_it_owns(owns_client: bool) -> None:
         pass
     assert client.closed is owns_client
     await client.close()
+
+
+INSTRUMENTED_TRACEPARENT = "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01"
+INSTRUMENTED_TRACE_ID = "4bf92f3577b34da6a3ce929d0e0e4736"
+NO_RETRY = RetryPolicy(max_retries=0)
+
+
+def instrumented_session() -> aiohttp.ClientSession:
+    """A session with a stand-in for OpenTelemetry's aiohttp instrumentation,
+    which replaces the `traceparent` in a trace config hook."""
+
+    async def on_request_start(
+        session: aiohttp.ClientSession,
+        context: object,
+        params: aiohttp.TraceRequestStartParams,
+    ) -> None:
+        params.headers["traceparent"] = INSTRUMENTED_TRACEPARENT
+
+    trace_config = aiohttp.TraceConfig()
+    trace_config.on_request_start.append(on_request_start)
+    return aiohttp.ClientSession(trace_configs=[trace_config])
+
+
+def get_items() -> HttpMethod[Response]:
+    return (yield EmptyRequest(path=["items"], method="GET"))
+
+
+async def test_reports_the_traceparent_it_sent(server: TestServer) -> None:
+    async with AsyncAiohttpSession(instrumented_session()) as session:
+        response = await AsyncHttpIO(session).communicate(
+            base_url(server), Headers.empty(), get_items()
+        )
+    assert response.request.headers.get("traceparent") == INSTRUMENTED_TRACEPARENT
+
+
+async def test_stream_reports_the_traceparent_it_sent(server: TestServer) -> None:
+    request = Request(
+        url=server.make_url("/api/items"),
+        method="GET",
+        headers=Headers.empty(),
+        content=None,
+        delay=None,
+    )
+    async with (
+        AsyncAiohttpSession(instrumented_session()) as session,
+        session.stream(request) as response,
+    ):
+        assert response.request.headers.get("traceparent") == INSTRUMENTED_TRACEPARENT
+
+
+async def test_transport_error_has_the_trace_id_it_sent(server: TestServer) -> None:
+    unreachable = server.make_url("/api").with_port(1)
+    async with AsyncAiohttpSession(instrumented_session()) as session:
+        with pytest.raises(SupabaseTransportError) as error:
+            await AsyncHttpIO(session, retry=NO_RETRY).communicate(
+                unreachable, Headers.empty(), get_items()
+            )
+    assert error.value.trace_id == INSTRUMENTED_TRACE_ID

@@ -22,6 +22,7 @@ from httpx import Request as HttpxRequest
 from httpx import Response as HttpxResponse
 from yarl import URL
 
+from .._tracing import with_sent_trace
 from ..body import async_chunks
 from ..errors import SupabaseRequestTimeoutError, SupabaseTransportError
 from ..headers import Headers
@@ -93,6 +94,23 @@ def to_supabase_response(req: Request, resp: HttpxResponse) -> Response:
     )
 
 
+def _sent(request: Request, httpx_request: HttpxRequest) -> Request:
+    """`request` with the trace headers of `httpx_request`, the last request
+    httpx sent for it, which an instrumentation of the httpx transport sets
+    in place."""
+    return with_sent_trace(request, httpx_request.headers)
+
+
+def _failed(request: Request, first: HttpxRequest, error: RequestError) -> Request:
+    """`request` with the trace headers of the request that raised `error`,
+    which is `first` unless a redirect was followed."""
+    try:
+        failed = error.request
+    except RuntimeError:
+        failed = first
+    return _sent(request, failed)
+
+
 def _transport_error(request: Request, error: RequestError) -> SupabaseTransportError:
     if isinstance(error, TimeoutException):
         return SupabaseRequestTimeoutError(request)
@@ -138,29 +156,38 @@ class HttpxSession:
         self.owns_client = owns_client
 
     def send(self, request: Request) -> Response:
+        httpx_request = to_httpx_request(request)
         try:
-            return to_supabase_response(request, self._send(request, stream=False))
+            response = self._send(request, httpx_request, stream=False)
         except RequestError as error:
-            raise _transport_error(request, error) from error
+            raise _transport_error(
+                _failed(request, httpx_request, error), error
+            ) from error
+        return to_supabase_response(_sent(request, response.request), response)
 
     @contextmanager
     def stream(self, request: Request) -> Generator[StreamedResponse]:
+        httpx_request = to_httpx_request(request)
         try:
-            response = self._send(request, stream=True)
+            response = self._send(request, httpx_request, stream=True)
         except RequestError as error:
-            raise _transport_error(request, error) from error
+            raise _transport_error(
+                _failed(request, httpx_request, error), error
+            ) from error
+        sent = _sent(request, response.request)
         try:
             yield StreamedResponse(
                 headers=Headers.from_mapping(response.headers),
                 status_code=response.status_code,
-                request=request,
-                body=_sync_body(request, response),
+                request=sent,
+                body=_sync_body(sent, response),
             )
         finally:
             response.close()
 
-    def _send(self, request: Request, *, stream: bool) -> HttpxResponse:
-        httpx_request = to_httpx_request(request)
+    def _send(
+        self, request: Request, httpx_request: HttpxRequest, *, stream: bool
+    ) -> HttpxResponse:
         response = self.client.send(
             httpx_request,
             auth=_request_auth(self.client, httpx_request),
@@ -210,30 +237,38 @@ class AsyncHttpxSession:
         self.owns_client = owns_client
 
     async def send(self, request: Request) -> Response:
+        httpx_request = to_async_httpx_request(request)
         try:
-            response = await self._send(request, stream=False)
+            response = await self._send(request, httpx_request, stream=False)
         except RequestError as error:
-            raise _transport_error(request, error) from error
-        return to_supabase_response(request, response)
+            raise _transport_error(
+                _failed(request, httpx_request, error), error
+            ) from error
+        return to_supabase_response(_sent(request, response.request), response)
 
     @asynccontextmanager
     async def stream(self, request: Request) -> AsyncGenerator[AsyncStreamedResponse]:
+        httpx_request = to_async_httpx_request(request)
         try:
-            response = await self._send(request, stream=True)
+            response = await self._send(request, httpx_request, stream=True)
         except RequestError as error:
-            raise _transport_error(request, error) from error
+            raise _transport_error(
+                _failed(request, httpx_request, error), error
+            ) from error
+        sent = _sent(request, response.request)
         try:
             yield AsyncStreamedResponse(
                 headers=Headers.from_mapping(response.headers),
                 status_code=response.status_code,
-                request=request,
-                body=_async_body(request, response),
+                request=sent,
+                body=_async_body(sent, response),
             )
         finally:
             await response.aclose()
 
-    async def _send(self, request: Request, *, stream: bool) -> HttpxResponse:
-        httpx_request = to_async_httpx_request(request)
+    async def _send(
+        self, request: Request, httpx_request: HttpxRequest, *, stream: bool
+    ) -> HttpxResponse:
         response = await self.client.send(
             httpx_request,
             auth=_request_auth(self.client, httpx_request),
