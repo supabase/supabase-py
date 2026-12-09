@@ -95,9 +95,20 @@ def to_supabase_response(req: Request, resp: HttpxResponse) -> Response:
 
 
 def _sent(request: Request, httpx_request: HttpxRequest) -> Request:
-    """`request` with the trace headers httpx sent, which an instrumentation
-    of the httpx transport sets on `httpx_request` in place."""
+    """`request` with the trace headers of `httpx_request`, the last request
+    httpx sent for it, which an instrumentation of the httpx transport sets
+    in place."""
     return with_sent_trace(request, httpx_request.headers)
+
+
+def _failed(request: Request, first: HttpxRequest, error: RequestError) -> Request:
+    """`request` with the trace headers of the request that raised `error`,
+    which is `first` unless a redirect was followed."""
+    try:
+        failed = error.request
+    except RuntimeError:
+        failed = first
+    return _sent(request, failed)
 
 
 def _transport_error(request: Request, error: RequestError) -> SupabaseTransportError:
@@ -149,8 +160,10 @@ class HttpxSession:
         try:
             response = self._send(request, httpx_request, stream=False)
         except RequestError as error:
-            raise _transport_error(_sent(request, httpx_request), error) from error
-        return to_supabase_response(_sent(request, httpx_request), response)
+            raise _transport_error(
+                _failed(request, httpx_request, error), error
+            ) from error
+        return to_supabase_response(_sent(request, response.request), response)
 
     @contextmanager
     def stream(self, request: Request) -> Generator[StreamedResponse]:
@@ -158,8 +171,10 @@ class HttpxSession:
         try:
             response = self._send(request, httpx_request, stream=True)
         except RequestError as error:
-            raise _transport_error(_sent(request, httpx_request), error) from error
-        sent = _sent(request, httpx_request)
+            raise _transport_error(
+                _failed(request, httpx_request, error), error
+            ) from error
+        sent = _sent(request, response.request)
         try:
             yield StreamedResponse(
                 headers=Headers.from_mapping(response.headers),
@@ -226,8 +241,10 @@ class AsyncHttpxSession:
         try:
             response = await self._send(request, httpx_request, stream=False)
         except RequestError as error:
-            raise _transport_error(_sent(request, httpx_request), error) from error
-        return to_supabase_response(_sent(request, httpx_request), response)
+            raise _transport_error(
+                _failed(request, httpx_request, error), error
+            ) from error
+        return to_supabase_response(_sent(request, response.request), response)
 
     @asynccontextmanager
     async def stream(self, request: Request) -> AsyncGenerator[AsyncStreamedResponse]:
@@ -235,8 +252,10 @@ class AsyncHttpxSession:
         try:
             response = await self._send(request, httpx_request, stream=True)
         except RequestError as error:
-            raise _transport_error(_sent(request, httpx_request), error) from error
-        sent = _sent(request, httpx_request)
+            raise _transport_error(
+                _failed(request, httpx_request, error), error
+            ) from error
+        sent = _sent(request, response.request)
         try:
             yield AsyncStreamedResponse(
                 headers=Headers.from_mapping(response.headers),

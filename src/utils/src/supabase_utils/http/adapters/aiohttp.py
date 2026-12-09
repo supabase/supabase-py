@@ -72,7 +72,7 @@ class _SentHeaders:
         self, request: ClientRequest, handler: ClientHandlerType
     ) -> AioResponse:
         if self.headers is None:
-            self.headers = request.headers
+            self.headers = request.headers.copy()
         return await handler(request)
 
     def applied_to(self, request: Request) -> Request:

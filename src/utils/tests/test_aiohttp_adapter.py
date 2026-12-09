@@ -14,6 +14,7 @@ from supabase_utils.http.headers import Headers
 from supabase_utils.http.io import AsyncHttpIO, HttpMethod
 from supabase_utils.http.query import URLQuery
 from supabase_utils.http.request import EmptyRequest, JSONRequest, Request, Response
+from supabase_utils.http.retry import RetryPolicy
 from yarl import URL
 
 
@@ -334,6 +335,7 @@ async def test_session_closes_the_client_it_owns(owns_client: bool) -> None:
 
 INSTRUMENTED_TRACEPARENT = "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01"
 INSTRUMENTED_TRACE_ID = "4bf92f3577b34da6a3ce929d0e0e4736"
+NO_RETRY = RetryPolicy(max_retries=0)
 
 
 def instrumented_session() -> aiohttp.ClientSession:
@@ -383,7 +385,7 @@ async def test_transport_error_has_the_trace_id_it_sent(server: TestServer) -> N
     unreachable = server.make_url("/api").with_port(1)
     async with AsyncAiohttpSession(instrumented_session()) as session:
         with pytest.raises(SupabaseTransportError) as error:
-            await AsyncHttpIO(session, retry=None).communicate(
+            await AsyncHttpIO(session, retry=NO_RETRY).communicate(
                 unreachable, Headers.empty(), get_items()
             )
     assert error.value.trace_id == INSTRUMENTED_TRACE_ID
