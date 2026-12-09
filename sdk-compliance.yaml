@@ -284,6 +284,47 @@ features:
       - AuthMFAGetAuthenticatorAssuranceLevelResponse
       - AMREntry
 
+  auth.mfa_recovery_codes.generate:
+    status: implemented
+    note: "Accessible via mfa.recovery_codes.generate(...)."
+    symbols:
+      - AsyncSupabaseAuthMFARecoveryCodesClient.generate
+      - SyncSupabaseAuthMFARecoveryCodesClient.generate
+    supporting_symbols:
+      - AuthMFARecoveryCodesGenerateResponse
+  auth.mfa_recovery_codes.get_status:
+    status: implemented
+    note: "Accessible via mfa.recovery_codes.get_status(...)."
+    symbols:
+      - AsyncSupabaseAuthMFARecoveryCodesClient.get_status
+      - SyncSupabaseAuthMFARecoveryCodesClient.get_status
+    supporting_symbols:
+      - AuthMFARecoveryCodesStatusResponse
+  auth.mfa_recovery_codes.regenerate:
+    status: implemented
+    note: "Accessible via mfa.recovery_codes.regenerate(...)."
+    symbols:
+      - AsyncSupabaseAuthMFARecoveryCodesClient.regenerate
+      - SyncSupabaseAuthMFARecoveryCodesClient.regenerate
+    supporting_symbols:
+      - AuthMFARecoveryCodesGenerateResponse
+  auth.mfa_recovery_codes.unenroll:
+    status: implemented
+    note: "Accessible via mfa.recovery_codes.unenroll(...)."
+    symbols:
+      - AsyncSupabaseAuthMFARecoveryCodesClient.unenroll
+      - SyncSupabaseAuthMFARecoveryCodesClient.unenroll
+    supporting_symbols:
+      - AuthMFAUnenrollResponse
+  auth.mfa_recovery_codes.verify:
+    status: implemented
+    note: "Accessible via mfa.recovery_codes.verify(...)."
+    symbols:
+      - AsyncSupabaseAuthMFARecoveryCodesClient.verify
+      - SyncSupabaseAuthMFARecoveryCodesClient.verify
+    supporting_symbols:
+      - AuthMFAVerifyResponse
+
   auth.admin.create_user:
     status: implemented
     symbols:
@@ -512,12 +553,6 @@ features:
       - SupabaseAuthAdminOAuth.update_client
     supporting_symbols:
       - UpdateOAuthClientParams
-
-  auth.mfa_recovery_codes.generate: not_implemented
-  auth.mfa_recovery_codes.get_status: not_implemented
-  auth.mfa_recovery_codes.regenerate: not_implemented
-  auth.mfa_recovery_codes.unenroll: not_implemented
-  auth.mfa_recovery_codes.verify: not_implemented
 
   # ── Client ─────────────────────────────────────────────────────────────────
 
@@ -2027,6 +2062,9 @@ supporting_symbols:
   - AsyncSupabaseAuthMFAClient
   - SyncSupabaseAuthMFAClient
   - SupabaseAuthMFAHttpClient
+  - AsyncSupabaseAuthMFARecoveryCodesClient
+  - SyncSupabaseAuthMFARecoveryCodesClient
+  - SupabaseAuthMFARecoveryCodesHttpClient
   - AsyncSupabaseAuthOAuthServerClient
   - SyncSupabaseAuthOAuthServerClient
   - SupabaseAuthOAuthServerHttpClient
