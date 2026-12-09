@@ -21,7 +21,12 @@ from postgrest import (
     TypedBuilder,
     TypedFilterBuilder,
 )
-from postgrest.request_builder import RPCCountRequestBuilder, TextRequestBuilder
+from postgrest.request_builder import (
+    CountedRequestBuilder,
+    CountRequestBuilder,
+    HeadRequestBuilder,
+    TextRequestBuilder,
+)
 from postgrest.types import CountMethod
 
 if TYPE_CHECKING:
@@ -47,12 +52,14 @@ def sync_rpc(client: SyncPostgrestClient) -> None:
     query = client.rpc("fn", {}).csv()
     assert_type(query, TextRequestBuilder[SyncHttpIO])
     assert_type(query.execute(), TextAPIResponse)
-    counted = client.rpc("fn", {}, count=CountMethod.EXACT).csv()
-    assert_type(counted, TextRequestBuilder[SyncHttpIO])
-    assert_type(
-        client.rpc("fn", {}, count=CountMethod.EXACT, head=True),
-        RPCCountRequestBuilder[SyncHttpIO],
-    )
+    counted = client.rpc("fn", {}).csv().count(CountMethod.EXACT)
+    assert_type(counted, CountedRequestBuilder[SyncHttpIO, str])
+    assert_type(counted.execute(), CountedResponse[str])
+    assert_type(client.rpc("fn").head(), HeadRequestBuilder[SyncHttpIO])
+    assert_type(client.rpc("fn").head().execute(), None)
+    total = client.rpc("fn", {}).count().head()
+    assert_type(total, CountRequestBuilder[SyncHttpIO])
+    assert_type(total.execute(), int)
 
 
 async def async_rpc(client: AsyncPostgrestClient) -> None:
@@ -64,8 +71,10 @@ async def async_rpc(client: AsyncPostgrestClient) -> None:
 def rejected(client: SyncPostgrestClient) -> None:
     client.rpc("fn", {}).csv().strip_nulls()  # error: nothing chains after csv()
     client.rpc("fn", {}).csv().eq("id", 1)  # error: nothing chains after csv()
-    client.rpc("fn", {}, head=True, count=None, get=False).csv()  # error: no csv()
-    client.rpc("fn", {}, count=CountMethod.EXACT, head=True).csv()  # error: no csv()
+    client.rpc("fn", {}).head().csv()  # error: no csv()
+    client.rpc("fn", {}).count().head().csv()  # error: no csv()
+    client.rpc("fn", {}).count().csv()  # error: count() comes last
+    client.rpc("fn", {}, head=True)  # error: head() is a method
 
 
 def sync_typed_rpc(client: SyncPostgrestClient) -> None:

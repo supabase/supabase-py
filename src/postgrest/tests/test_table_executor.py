@@ -25,7 +25,6 @@ from postgrest import (
     PostgrestAPIError,
     RequestOptions,
     ResultShape,
-    ReturnMethod,
     SyncPostgrestClient,
     Table,
     TableDefinition,
@@ -181,7 +180,7 @@ SAME_QUERY: dict[str, tuple[TableRequest, StringQuery]] = {
         lambda c: c.from_("books")
         .select("*")
         .or_("id.gt.1,title.eq.a")
-        .order("title", desc=True, nullsfirst=False)
+        .order("title", desc=True, nulls_first=False)
         .range(10, 19),
     ),
     "select and with a negation": (
@@ -198,15 +197,15 @@ SAME_QUERY: dict[str, tuple[TableRequest, StringQuery]] = {
     ),
     "select count": (
         books(TableOperation.SELECT, count=CountMethod.EXACT),
-        lambda c: c.from_("books").select("*", count=CountMethod.EXACT),
+        lambda c: c.from_("books").select("*").count(CountMethod.EXACT),
     ),
     "select head": (
         books(TableOperation.SELECT, shape=ResultShape.HEAD),
-        lambda c: c.from_("books").select("*", head=True),
+        lambda c: c.from_("books").select("*").head(),
     ),
     "select head count": (
         books(TableOperation.SELECT, shape=ResultShape.HEAD, count=CountMethod.PLANNED),
-        lambda c: c.from_("books").select("*", count=CountMethod.PLANNED, head=True),
+        lambda c: c.from_("books").select("*").count(CountMethod.PLANNED).head(),
     ),
     "select single": (
         books(TableOperation.SELECT, shape=ResultShape.SINGLE),
@@ -259,19 +258,15 @@ SAME_QUERY: dict[str, tuple[TableRequest, StringQuery]] = {
     ),
     "insert": (
         books(TableOperation.INSERT, payload=ROW),
-        lambda c: c.from_("books").insert(ROW, returning=ReturnMethod.MINIMAL),
+        lambda c: c.from_("books").insert(ROW),
     ),
     "insert rows": (
         books(TableOperation.INSERT, payload=ROWS),
-        lambda c: c.from_("books").insert(
-            ROWS, returning=ReturnMethod.MINIMAL, default_to_null=False
-        ),
+        lambda c: c.from_("books").insert(ROWS, default_to_null=False),
     ),
     "insert count": (
         books(TableOperation.INSERT, payload=ROW, count=CountMethod.EXACT),
-        lambda c: c.from_("books").insert(
-            ROW, count=CountMethod.EXACT, returning=ReturnMethod.MINIMAL
-        ),
+        lambda c: c.from_("books").insert(ROW).count(CountMethod.EXACT),
     ),
     "insert returning": (
         books(TableOperation.INSERT, payload=ROW, returning=True),
@@ -294,11 +289,11 @@ SAME_QUERY: dict[str, tuple[TableRequest, StringQuery]] = {
         books(
             TableOperation.INSERT, payload=ROW, returning=True, count=CountMethod.EXACT
         ),
-        lambda c: c.from_("books").insert(ROW, count=CountMethod.EXACT).select(),
+        lambda c: c.from_("books").insert(ROW).select().count(CountMethod.EXACT),
     ),
     "upsert": (
         books(TableOperation.UPSERT, payload=ROW),
-        lambda c: c.from_("books").upsert(ROW, returning=ReturnMethod.MINIMAL),
+        lambda c: c.from_("books").upsert(ROW),
     ),
     "upsert on conflict ignoring duplicates": (
         books(
@@ -309,7 +304,6 @@ SAME_QUERY: dict[str, tuple[TableRequest, StringQuery]] = {
         ),
         lambda c: c.from_("books").upsert(
             ROW,
-            returning=ReturnMethod.MINIMAL,
             ignore_duplicates=True,
             on_conflict="id,title",
         ),
@@ -320,13 +314,11 @@ SAME_QUERY: dict[str, tuple[TableRequest, StringQuery]] = {
     ),
     "update": (
         books(TableOperation.UPDATE, payload=ROW, filter=Books.id.eq(1)),
-        lambda c: c.from_("books")
-        .update(ROW, returning=ReturnMethod.MINIMAL)
-        .eq("id", 1),
+        lambda c: c.from_("books").update(ROW).eq("id", 1),
     ),
     "update every row": (
         books(TableOperation.UPDATE, payload=ROW),
-        lambda c: c.from_("books").update(ROW, returning=ReturnMethod.MINIMAL).all(),
+        lambda c: c.from_("books").update(ROW).all(),
     ),
     "update returning": (
         books(
@@ -338,14 +330,11 @@ SAME_QUERY: dict[str, tuple[TableRequest, StringQuery]] = {
         books(
             TableOperation.UPDATE, payload=ROW, filter=Books.id.eq(1), max_affected=1
         ),
-        lambda c: c.from_("books")
-        .update(ROW, returning=ReturnMethod.MINIMAL)
-        .eq("id", 1)
-        .max_affected(1),
+        lambda c: c.from_("books").update(ROW).eq("id", 1).max_affected(1),
     ),
     "delete": (
         books(TableOperation.DELETE, filter=Books.id.eq(1)),
-        lambda c: c.from_("books").delete(returning=ReturnMethod.MINIMAL).eq("id", 1),
+        lambda c: c.from_("books").delete().eq("id", 1),
     ),
     "delete returning csv": (
         books(
@@ -359,12 +348,14 @@ SAME_QUERY: dict[str, tuple[TableRequest, StringQuery]] = {
     "count": (
         books(TableOperation.COUNT, filter=Books.id.eq(1)),
         lambda c: c.from_("books")
-        .select("*", count=CountMethod.EXACT, head=True)
-        .eq("id", 1),
+        .select("*")
+        .eq("id", 1)
+        .count(CountMethod.EXACT)
+        .head(),
     ),
     "count estimated": (
         books(TableOperation.COUNT, count=CountMethod.ESTIMATED),
-        lambda c: c.from_("books").select("*", count=CountMethod.ESTIMATED, head=True),
+        lambda c: c.from_("books").select("*").count(CountMethod.ESTIMATED).head(),
     ),
     "rpc": (
         search(payload={"query": "x"}),
@@ -376,21 +367,19 @@ SAME_QUERY: dict[str, tuple[TableRequest, StringQuery]] = {
     ),
     "rpc read only": (
         search(payload={"query": "x", "ids": [1, 2]}, read_only=True),
-        lambda c: c.rpc("search_books", {"query": "x", "ids": [1, 2]}, get=True),
+        lambda c: c.rpc("search_books", {"query": "x", "ids": [1, 2]}, read_only=True),
     ),
     "rpc head": (
         search(payload={"query": "x"}, shape=ResultShape.HEAD),
-        lambda c: c.rpc("search_books", {"query": "x"}, head=True),
+        lambda c: c.rpc("search_books", {"query": "x"}).head(),
     ),
     "rpc head count": (
         search(payload={"query": "x"}, shape=ResultShape.HEAD, count=CountMethod.EXACT),
-        lambda c: c.rpc(
-            "search_books", {"query": "x"}, head=True, count=CountMethod.EXACT
-        ),
+        lambda c: c.rpc("search_books", {"query": "x"}).count(CountMethod.EXACT).head(),
     ),
     "rpc count": (
         search(payload={"query": "x"}, count=CountMethod.EXACT),
-        lambda c: c.rpc("search_books", {"query": "x"}, count=CountMethod.EXACT),
+        lambda c: c.rpc("search_books", {"query": "x"}).count(CountMethod.EXACT),
     ),
     "rpc filter, order and limit": (
         search(
@@ -776,6 +765,28 @@ class TestDecodesByShape:
 
         assert result == TableResult(data=None, count=None)
 
+    def test_counted_maybe_single_write_that_affects_no_row_counts_zero(
+        self,
+    ) -> None:
+        transport = Transport(
+            status=406,
+            content=b'{"code": "PGRST116", "message": "Cannot coerce the result '
+            b'to a single JSON object", "details": "The result contains 0 rows"}',
+        )
+
+        result = self.execute(
+            transport,
+            books(
+                TableOperation.DELETE,
+                filter=Books.id.eq(1),
+                returning=True,
+                shape=ResultShape.MAYBE_SINGLE,
+                count=CountMethod.EXACT,
+            ),
+        )
+
+        assert result == TableResult(data=None, count=0)
+
     def test_maybe_single_write_of_more_than_one_row_raises(self) -> None:
         transport = Transport(
             status=406,
@@ -1004,7 +1015,7 @@ class TestSends:
 
         HttpTableExecutor(client).execute(request)
         client.from_("books").select("id,title").or_("id.gt.1,title.eq.a").order(
-            "title", desc=True, nullsfirst=False
+            "title", desc=True, nulls_first=False
         ).range(10, 19).execute()
 
         typed_request, untyped_request = transport.seen

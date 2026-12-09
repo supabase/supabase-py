@@ -279,12 +279,12 @@ async def test_async_rpc_calls_a_function_with_rows() -> None:
 
 @pytest.mark.parametrize(
     "options",
-    [{"params": {"q": "dune"}}, {"head": True}, {"count": "exact"}, {"get": True}],
+    [{"arguments": {"q": "dune"}}, {"read_only": True}],
 )
 def test_rpc_of_a_function_call_rejects_the_options_of_a_name(
     options: dict[str, Any],
 ) -> None:
     with create_client(URL, KEY) as client:
         rpc: Callable[..., object] = client.rpc
-        with pytest.raises(TypeError, match="takes no params"):
+        with pytest.raises(TypeError, match="takes no arguments"):
             rpc(SEARCH_BOOKS, **options)

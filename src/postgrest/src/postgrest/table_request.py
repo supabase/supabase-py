@@ -12,7 +12,7 @@ from .column_expression import Column, NullableColumn
 from .filter import Filter, Ordering, Selectable
 from .relation import EmbeddedScope
 from .table import TableDefinition
-from .types import CountMethod
+from .types import CountMethod, ResultShape
 
 
 class TableOperation(StrEnum):
@@ -39,37 +39,6 @@ class TableOperation(StrEnum):
     RPC = "rpc"
     """Calls the function the table of the request is named after, with the
     payload as its arguments."""
-
-
-class ResultShape(StrEnum):
-    """The form a `TableRequest` asks its result back in."""
-
-    ROWS = "rows"
-    """Every matching row."""
-
-    SINGLE = "single"
-    """Exactly one row; anything else is an error."""
-
-    MAYBE_SINGLE = "maybe_single"
-    """At most one row, or nothing."""
-
-    NONE = "none"
-    """No rows; the request runs for its effect only."""
-
-    HEAD = "head"
-    """No rows and no body, a `HEAD` request."""
-
-    CSV = "csv"
-    """The rows rendered as csv text."""
-
-    GEOJSON = "geojson"
-    """The rows as one GeoJSON object."""
-
-    EXPLAIN = "explain"
-    """The query plan instead of the rows."""
-
-    VALUE = "value"
-    """The response body of a function call as decoded, whatever its shape."""
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -214,7 +183,7 @@ class TableRequest:
     read-only transaction and is retried like a select.
 
     `HttpTableExecutor` sends such a call as a `GET`, with the payload as
-    query parameters, as the string builder's `rpc(get=True)` does.
+    query parameters, as the string builder's `rpc(read_only=True)` does.
     """
 
     on_conflict: tuple[Column[Any, Any] | NullableColumn[Any, Any], ...] | None = None

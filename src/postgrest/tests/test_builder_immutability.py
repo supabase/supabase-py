@@ -199,12 +199,12 @@ def test_mutation_builders_return_copies() -> None:
 
     assert insert.select("id").request.query.get("select") == "id"
     assert update.max_affected(1).request.headers.get_list("prefer") == [
-        "return=representation",
+        "return=minimal",
         "handling=strict",
         "max-affected=1",
     ]
     assert "select" not in insert.request.query
-    assert update.request.headers.get_list("prefer") == ["return=representation"]
+    assert update.request.headers.get_list("prefer") == ["return=minimal"]
 
 
 def test_rpc_builders_return_copies() -> None:

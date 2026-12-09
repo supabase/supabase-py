@@ -10,11 +10,9 @@ Query = Callable[[SyncPostgrestClient], object]
 
 BODYLESS: dict[str, Query] = {
     "select": lambda client: client.from_("items").select("*").execute(),
-    "head select": lambda client: client.from_("items")
-    .select("*", head=True)
-    .execute(),
-    "rpc get": lambda client: client.rpc("fn", {"x": 1}, get=True).execute(),
-    "rpc head": lambda client: client.rpc("fn", {"x": 1}, head=True).execute(),
+    "head select": lambda client: client.from_("items").select("*").head().execute(),
+    "rpc get": lambda client: client.rpc("fn", {"x": 1}, read_only=True).execute(),
+    "rpc head": lambda client: client.rpc("fn", {"x": 1}).head().execute(),
     "delete": lambda client: client.from_("items").delete().eq("id", 1).execute(),
 }
 

@@ -16,14 +16,17 @@ from postgrest.request_builder import (
     MaybeSingleRequestBuilder,
     MutationRequestBuilder,
     PostgrestRequest,
-    QueryRequestBuilder,
     RequestBuilder,
     SingleAPIResponse,
     SingleRequestBuilder,
     TextAPIResponse,
     TextRequestBuilder,
+    WriteRequestBuilder,
+    _asked_for_count,
+    _content_range_count,
+    _response_count,
 )
-from postgrest.types import CountMethod, Mutation, ReturnMethod, TextSearchType
+from postgrest.types import CountMethod, Mutation, TextSearchType
 
 
 def accept_header(request: PostgrestRequest) -> str | None:
@@ -52,7 +55,7 @@ class TestSelect:
     def test_select_with_count(
         self, request_builder: RequestBuilder[SyncHttpIO]
     ) -> None:
-        builder = request_builder.select(count=CountMethod.EXACT)
+        builder = request_builder.select().count(CountMethod.EXACT)
 
         assert builder.request.query["select"] == "*"
         assert builder.request.headers["prefer"] == "count=exact"
@@ -62,7 +65,7 @@ class TestSelect:
     def test_select_with_head(
         self, request_builder: RequestBuilder[SyncHttpIO]
     ) -> None:
-        builder = request_builder.select("col1", "col2", head=True)
+        builder = request_builder.select("col1", "col2").head()
 
         assert builder.request.query.get("select") == "col1,col2"
         assert builder.request.headers.get("prefer") is None
@@ -76,21 +79,36 @@ class TestSelect:
         assert isinstance(builder, TextRequestBuilder)
 
 
+class TestCount:
+    def test_count_then_head(self, request_builder: RequestBuilder[SyncHttpIO]) -> None:
+        builder = request_builder.select("id").eq("id", 1).count(CountMethod.PLANNED)
+
+        assert builder.head().request.method == "HEAD"
+        assert builder.head().request.headers["prefer"] == "count=planned"
+        assert builder.request.method == "GET"
+
+    def test_head_of_a_write_raises(
+        self, request_builder: RequestBuilder[SyncHttpIO]
+    ) -> None:
+        with pytest.raises(ValueError, match="head"):
+            request_builder.insert({"key1": "val1"}).count().head()
+
+
 class TestInsert:
     def test_insert(self, request_builder: RequestBuilder[SyncHttpIO]) -> None:
         builder = request_builder.insert({"key1": "val1"})
 
-        assert builder.request.headers.get_list("prefer") == ["return=representation"]
+        assert builder.request.headers.get_list("prefer") == ["return=minimal"]
         assert builder.request.method == "POST"
         assert builder.request.body == {"key1": "val1"}
 
     def test_insert_with_count(
         self, request_builder: RequestBuilder[SyncHttpIO]
     ) -> None:
-        builder = request_builder.insert({"key1": "val1"}, count=CountMethod.EXACT)
+        builder = request_builder.insert({"key1": "val1"}).count(CountMethod.EXACT)
 
         assert builder.request.headers.get_list("prefer") == [
-            "return=representation",
+            "return=minimal",
             "count=exact",
         ]
         assert builder.request.method == "POST"
@@ -102,7 +120,7 @@ class TestInsert:
         builder = request_builder.insert({"key1": "val1"}, upsert=True)
 
         assert builder.request.headers.get_list("prefer") == [
-            "return=representation",
+            "return=minimal",
             "resolution=merge-duplicates",
         ]
         assert builder.request.method == "POST"
@@ -113,7 +131,7 @@ class TestInsert:
     ) -> None:
         builder = request_builder.upsert([{"key1": "val1"}], default_to_null=False)
         assert builder.request.headers.get_list("prefer") == [
-            "return=representation",
+            "return=minimal",
             "resolution=merge-duplicates",
             "missing=default",
         ]
@@ -128,7 +146,7 @@ class TestInsert:
             [{"key1": "val1", "key2": "val2"}, {"key3": "val3"}], default_to_null=False
         )
         assert builder.request.headers.get_list("prefer") == [
-            "return=representation",
+            "return=minimal",
             "missing=default",
         ]
         assert builder.request.method == "POST"
@@ -155,7 +173,7 @@ class TestInsert:
         builder = request_builder.upsert({"key1": "val1"})
 
         assert builder.request.headers.get_list("prefer") == [
-            "return=representation",
+            "return=minimal",
             "resolution=merge-duplicates",
         ]
         assert builder.request.method == "POST"
@@ -172,9 +190,7 @@ class TestInsert:
     def test_insert_with_select_forces_representation(
         self, request_builder: RequestBuilder[SyncHttpIO]
     ) -> None:
-        builder = request_builder.insert(
-            {"key1": "val1"}, returning=ReturnMethod.MINIMAL
-        ).select("id")
+        builder = request_builder.insert({"key1": "val1"}).select("id")
 
         assert builder.request.query["select"] == "id"
         assert builder.request.headers.get_list("prefer") == [
@@ -217,7 +233,7 @@ class TestInsert:
     ) -> None:
         builder = request_builder.insert({"key1": "val1"})
 
-        assert_type(builder, QueryRequestBuilder[SyncHttpIO])
+        assert_type(builder, WriteRequestBuilder[SyncHttpIO])
         with pytest.raises(AttributeError):
             builder.eq("id", 1)  # pyrefly: ignore[missing-attribute]
         with pytest.raises(AttributeError):
@@ -228,14 +244,14 @@ class TestInsert:
     ) -> None:
         builder = request_builder.upsert({"key1": "val1"})
 
-        assert_type(builder, QueryRequestBuilder[SyncHttpIO])
+        assert_type(builder, WriteRequestBuilder[SyncHttpIO])
         with pytest.raises(AttributeError):
             builder.eq("id", 1)  # pyrefly: ignore[missing-attribute]
         with pytest.raises(AttributeError):
             builder.limit(1)  # pyrefly: ignore[missing-attribute]
 
     def test_insert_with_csv(self, request_builder: RequestBuilder[SyncHttpIO]) -> None:
-        builder = request_builder.insert({"key1": "val1"}).csv()
+        builder = request_builder.insert({"key1": "val1"}).select().csv()
 
         assert isinstance(builder, TextRequestBuilder)
         assert accept_header(builder.request) == "text/csv"
@@ -244,7 +260,7 @@ class TestInsert:
     def test_insert_with_explain(
         self, request_builder: RequestBuilder[SyncHttpIO]
     ) -> None:
-        builder = request_builder.insert({"key1": "val1"}).explain()
+        builder = request_builder.insert({"key1": "val1"}).select().explain()
 
         assert isinstance(builder, ExplainRequestBuilder)
         assert accept_header(builder.request) == (
@@ -259,7 +275,7 @@ class TestInsert:
             [{"key1": "val1", "key2": "val2"}, {"key3": "val3"}], default_to_null=False
         )
         assert builder.request.headers.get_list("prefer") == [
-            "return=representation",
+            "return=minimal",
             "resolution=merge-duplicates",
             "missing=default",
         ]
@@ -290,7 +306,7 @@ class TestUpdate:
         builder = request_builder.update({"key1": "val1"})
 
         assert_type(builder, MutationRequestBuilder[SyncHttpIO])
-        assert builder.request.headers.get_list("prefer") == ["return=representation"]
+        assert builder.request.headers.get_list("prefer") == ["return=minimal"]
         assert builder.request.method == "PATCH"
         assert builder.request.body == {"key1": "val1"}
         assert builder.request.filter_required_by is Mutation.UPDATE
@@ -298,10 +314,10 @@ class TestUpdate:
     def test_update_with_count(
         self, request_builder: RequestBuilder[SyncHttpIO]
     ) -> None:
-        builder = request_builder.update({"key1": "val1"}, count=CountMethod.EXACT)
+        builder = request_builder.update({"key1": "val1"}).count(CountMethod.EXACT)
 
         assert builder.request.headers.get_list("prefer") == [
-            "return=representation",
+            "return=minimal",
             "count=exact",
         ]
         assert builder.request.method == "PATCH"
@@ -314,7 +330,7 @@ class TestUpdate:
 
         assert "handling=strict" in builder.request.headers["prefer"]
         assert "max-affected=5" in builder.request.headers["prefer"]
-        assert "return=representation" in builder.request.headers["prefer"]
+        assert "return=minimal" in builder.request.headers["prefer"]
         assert builder.request.method == "PATCH"
         assert builder.request.body == {"key1": "val1"}
         assert builder.request.filter_required_by is Mutation.UPDATE
@@ -362,7 +378,7 @@ class TestDelete:
         builder = request_builder.delete()
 
         assert_type(builder, MutationRequestBuilder[SyncHttpIO])
-        assert builder.request.headers.get_list("prefer") == ["return=representation"]
+        assert builder.request.headers.get_list("prefer") == ["return=minimal"]
         assert builder.request.method == "DELETE"
         assert builder.request.body == {}
         assert builder.request.filter_required_by is Mutation.DELETE
@@ -370,10 +386,10 @@ class TestDelete:
     def test_delete_with_count(
         self, request_builder: RequestBuilder[SyncHttpIO]
     ) -> None:
-        builder = request_builder.delete(count=CountMethod.EXACT)
+        builder = request_builder.delete().count(CountMethod.EXACT)
 
         assert builder.request.headers.get_list("prefer") == [
-            "return=representation",
+            "return=minimal",
             "count=exact",
         ]
         assert builder.request.method == "DELETE"
@@ -386,7 +402,7 @@ class TestDelete:
 
         assert "handling=strict" in builder.request.headers["prefer"]
         assert "max-affected=10" in builder.request.headers["prefer"]
-        assert "return=representation" in builder.request.headers["prefer"]
+        assert "return=minimal" in builder.request.headers["prefer"]
         assert builder.request.method == "DELETE"
         assert builder.request.body == {}
         assert builder.request.filter_required_by is Mutation.DELETE
@@ -550,14 +566,13 @@ class TestOrder:
             "iso.desc",
         ]
 
-    def test_multiple_orders_on_foreign_table(
+    def test_multiple_orders_on_referenced_table(
         self, request_builder: RequestBuilder[SyncHttpIO]
     ) -> None:
-        foreign_table = "cities"
         builder = (
             request_builder.select()
-            .order("city_name", desc=True, foreign_table=foreign_table)
-            .order("id", desc=True, foreign_table=foreign_table)
+            .order("city_name", desc=True, referenced_table="cities")
+            .order("id", desc=True, referenced_table="cities")
         )
         assert builder.request.query.get("select") == "*"
         assert builder.request.query.get_list("cities.order") == [
@@ -575,14 +590,13 @@ class TestRange:
         assert builder.request.query["limit"] == "2"
         assert builder.request.query["offset"] == "0"
 
-    def test_range_on_foreign_table(
+    def test_range_on_referenced_table(
         self, request_builder: RequestBuilder[SyncHttpIO]
     ) -> None:
-        foreign_table = "cities"
-        builder = request_builder.select("*").range(1, 2, foreign_table)
+        builder = request_builder.select("*").range(1, 2, referenced_table="cities")
         assert builder.request.query["select"] == "*"
-        assert builder.request.query[f"{foreign_table}.limit"] == "2"
-        assert builder.request.query[f"{foreign_table}.offset"] == "1"
+        assert builder.request.query["cities.limit"] == "2"
+        assert builder.request.query["cities.offset"] == "1"
 
 
 @pytest.fixture
@@ -774,69 +788,39 @@ class TestApiResponse:
         result = APIResponse(data=api_response)
         assert result.data == api_response
 
-    def test_parses_valid_response_data_and_count(
-        self, api_response: list[dict[str, JSON]]
-    ) -> None:
-        count = len(api_response)
-        result = APIResponse(data=api_response, count=count)
-        assert result.data == api_response
-        assert result.count == count
-
-    def test_get_count_from_content_range_header_with_count(
+    def test_content_range_count_with_count(
         self, content_range_header_with_count: str
     ) -> None:
-        assert (
-            APIResponse._get_count_from_content_range_header(
-                content_range_header_with_count
-            )
-            == 2
-        )
+        assert _content_range_count(content_range_header_with_count) == 2
 
-    def test_get_count_from_content_range_header_without_count(
+    def test_content_range_count_without_count(
         self, content_range_header_without_count: str
     ) -> None:
-        assert (
-            APIResponse._get_count_from_content_range_header(
-                content_range_header_without_count
-            )
-            is None
-        )
+        assert _content_range_count(content_range_header_without_count) is None
 
-    def test_is_count_in_prefer_header_true(
-        self, prefer_header_with_count: str
-    ) -> None:
-        assert APIResponse._is_count_in_prefer_header(prefer_header_with_count)
+    def test_asked_for_count_true(self, prefer_header_with_count: str) -> None:
+        assert _asked_for_count(prefer_header_with_count)
 
-    def test_is_count_in_prefer_header_false(
-        self, prefer_header_without_count: str
-    ) -> None:
-        assert not APIResponse._is_count_in_prefer_header(prefer_header_without_count)
+    def test_asked_for_count_false(self, prefer_header_without_count: str) -> None:
+        assert not _asked_for_count(prefer_header_without_count)
 
-    def test_get_count_from_http_request_response_without_prefer_header(
+    def test_response_count_without_prefer_header(
         self, request_response_without_prefer_header: Response
     ) -> None:
-        assert (
-            APIResponse._get_count_from_http_request_response(
-                request_response_without_prefer_header
-            )
-            is None
-        )
+        assert _response_count(request_response_without_prefer_header) is None
 
-    def test_get_count_from_http_request_response_with_prefer_header_without_count(
+    def test_response_count_with_prefer_header_without_count(
         self, request_response_with_prefer_header_without_count: Response
     ) -> None:
         assert (
-            APIResponse._get_count_from_http_request_response(
-                request_response_with_prefer_header_without_count
-            )
-            is None
+            _response_count(request_response_with_prefer_header_without_count) is None
         )
 
-    def test_get_count_from_http_request_response_with_count_and_content_range(
+    def test_response_count_with_count_and_content_range(
         self, request_response_with_prefer_header_with_count_and_content_range: Response
     ) -> None:
         assert (
-            APIResponse._get_count_from_http_request_response(
+            _response_count(
                 request_response_with_prefer_header_with_count_and_content_range
             )
             == 2
@@ -847,7 +831,6 @@ class TestApiResponse:
     ) -> None:
         result = APIResponse.from_http_request_response(request_response_with_data)
         assert result.data == api_response
-        assert result.count == 2
 
     def test_single_from_http_request_response_constructor(
         self,
@@ -859,7 +842,6 @@ class TestApiResponse:
         )
         assert isinstance(result.data, dict)
         assert result.data == single_api_response
-        assert result.count == 2
 
     def test_text_from_http_request_response_constructor(
         self, request_response_with_csv_data: Response, csv_api_response: str
@@ -868,4 +850,3 @@ class TestApiResponse:
             request_response_with_csv_data
         )
         assert result.data == csv_api_response
-        assert result.count is None

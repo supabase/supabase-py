@@ -4,10 +4,11 @@ import asyncio
 from abc import ABC, abstractmethod
 from functools import cached_property
 from types import MappingProxyType
-from typing import TYPE_CHECKING, Any, Literal, Never, Self, overload, override
+from typing import TYPE_CHECKING, Any, Never, Self, overload, override
 
 from postgrest import AsyncPostgrestClient, SyncPostgrestClient
 from postgrest.typed_builder import _select_builder
+from postgrest.utils import _renamed
 from realtime import RealtimeClient
 from storage3 import AsyncStorageClient, SyncStorageClient
 from supabase_auth import (
@@ -32,6 +33,7 @@ from supabase_utils.http.io import (
     _SharedHttpSession,
 )
 from supabase_utils.http.request import validate_request_timeout
+from typing_extensions import deprecated
 from yarl import URL
 
 from ._access_token import _AccessTokenHttpSession, _AsyncAccessTokenHttpSession
@@ -74,11 +76,9 @@ if TYPE_CHECKING:
     from postgrest.client import PostgrestClient, _HasTableExecutor
     from postgrest.request_builder import (
         RequestBuilder,
-        RPCCountRequestBuilder,
         RPCFilterRequestBuilder,
     )
     from postgrest.typed_builder import _ProjectionOf, _Reads
-    from postgrest.types import CountMethod
     from storage3.client import StorageClient
     from supabase_auth.client import SupabaseAuthHttpClient
     from supabase_auth.types import AuthStateChange
@@ -633,47 +633,34 @@ class SupabaseClient[
     @overload
     def rpc(
         self,
-        fn: str,
-        params: Mapping[str, JSON] | None = None,
+        name: str,
+        /,
+        arguments: Mapping[str, JSON] | None = None,
         *,
-        head: Literal[False] = False,
-        count: CountMethod | None = None,
-        get: bool = False,
+        read_only: bool = False,
     ) -> RPCFilterRequestBuilder[HttpIO]: ...
-
     @overload
+    @deprecated("params and get are renamed to arguments and read_only")
     def rpc(
-        self,
-        fn: str,
-        params: Mapping[str, JSON] | None = None,
-        *,
-        head: Literal[True],
-        count: CountMethod | None = None,
-        get: bool = False,
-    ) -> RPCCountRequestBuilder[HttpIO]: ...
-
+        self, name: str, /, *, params: Mapping[str, JSON], get: bool = False
+    ) -> RPCFilterRequestBuilder[HttpIO]: ...
     @overload
+    @deprecated("get is renamed to read_only")
     def rpc(
-        self,
-        fn: str,
-        params: Mapping[str, JSON] | None = None,
-        *,
-        head: bool,
-        count: CountMethod | None = None,
-        get: bool = False,
-    ) -> RPCFilterRequestBuilder[HttpIO] | RPCCountRequestBuilder[HttpIO]: ...
+        self, name: str, /, arguments: Mapping[str, JSON] | None = None, *, get: bool
+    ) -> RPCFilterRequestBuilder[HttpIO]: ...
 
     def rpc(
         self: SupabaseClient[Any, Any],
-        fn: str | FunctionCall[Any, Any],
-        params: Mapping[str, JSON] | None = None,
+        name: str | FunctionCall[Any, Any],
+        /,
+        arguments: Mapping[str, JSON] | None = None,
         *,
-        head: bool = False,
-        count: CountMethod | None = None,
-        get: bool = False,
+        read_only: bool | None = None,
+        params: Mapping[str, JSON] | None = None,
+        get: bool | None = None,
     ) -> (
         RPCFilterRequestBuilder[Any]
-        | RPCCountRequestBuilder[Any]
         | TypedFilterBuilder[Any, Any, Any]
         | TypedBuilder[Any, Any]
     ):
@@ -691,34 +678,35 @@ class SupabaseClient[
             )
 
         Args:
-            fn: The name of the stored procedure to call, or a `FunctionCall`,
+            name: The name of the function to call, or a `FunctionCall`,
                 which carries its arguments and takes none of the other
                 parameters.
-            params: Parameters passed into the stored procedure call.
-            head: When set to `true`, `data` will not be returned. Useful if you only need the count.
-            count: The method to use to get the count of rows returned.
-            get: When set to `true`, the function will be called with read-only access mode.
+            arguments: The named arguments of the call.
+            read_only: Call the function with a read-only `GET` request.
+            params: Deprecated, use `arguments`.
+            get: Deprecated, use `read_only`.
 
         Returns:
             A filter builder that lets you apply filters on the response of
-            the RPC. An RPCCountRequestBuilder when `head` is true. For a
-            `FunctionCall`, a TypedFilterBuilder for one built with
-            `FunctionCall.rows` and a TypedBuilder for one built with
+            the call. For a `FunctionCall`, a TypedFilterBuilder for one built
+            with `FunctionCall.rows` and a TypedBuilder for one built with
             `FunctionCall.value`.
 
         Raises:
-            TypeError: If `fn` is a `FunctionCall` and `params`, `head`, `count` or
-                `get` is given, since the call carries its arguments.
+            TypeError: If `name` is a `FunctionCall` and `arguments` or
+                `read_only` is given, since the call carries its arguments.
         """
-        if isinstance(fn, str):
-            return self.postgrest.rpc(fn, params or {}, head=head, count=count, get=get)
-        if params is not None or head or count is not None or get:
+        arguments = _renamed("params", params, "arguments", arguments)
+        read_only = _renamed("get", get, "read_only", read_only)
+        if isinstance(name, str):
+            return self.postgrest.rpc(name, arguments, read_only=bool(read_only))
+        if arguments is not None or read_only:
             raise TypeError(
-                "rpc() of a FunctionCall takes no params, head, count or get; "
-                "the call carries its arguments"
+                "rpc() of a FunctionCall takes no arguments or read_only; "
+                "the call carries them"
             )
         builder: TypedFilterBuilder[Any, Any, Any] | TypedBuilder[Any, Any] = (
-            self.postgrest.rpc(fn)
+            self.postgrest.rpc(name)
         )
         return builder
 

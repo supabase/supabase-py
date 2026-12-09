@@ -14,7 +14,6 @@ from postgrest import (
     AsyncHttpTableExecutor,
     AsyncPostgrestClient,
     CountedResponse,
-    CountMethod,
     FunctionCall,
     HttpTableExecutor,
     ResultShape,
@@ -132,7 +131,7 @@ class TestBuilds:
 
     @pytest.mark.parametrize(
         "options",
-        [{"params": {}}, {"head": True}, {"count": CountMethod.EXACT}, {"get": True}],
+        [{"arguments": {}}, {"read_only": True}],
     )
     def test_a_call_rejects_the_options_of_a_name(
         self, options: dict[str, Any]
@@ -151,12 +150,10 @@ class TestBuilds:
         with pytest.raises(ValueError, match="head"):
             client.rpc(call).head().execute()
 
-    def test_a_name_without_params_is_rejected(self) -> None:
+    def test_a_name_without_arguments_calls_with_none(self) -> None:
         client = sync_client(Transport())
-        name: Any = "search_books"
 
-        with pytest.raises(TypeError):
-            client.rpc(name)
+        assert client.rpc("search_books").request.body == {}
 
 
 class TestSends:

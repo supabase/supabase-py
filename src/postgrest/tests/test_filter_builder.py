@@ -161,13 +161,13 @@ def test_contains_non_string_items(
 
 
 def test_cs_non_string_items(filter_request_builder: BaseFilterRequestBuilder) -> None:
-    builder = filter_request_builder.cs("x", [1, 2, 3])
+    builder = filter_request_builder.contains("x", [1, 2, 3])
 
     assert builder.request.query.get("x") == "cs.{1,2,3}"
 
 
 def test_cd_non_string_items(filter_request_builder: BaseFilterRequestBuilder) -> None:
-    builder = filter_request_builder.cd("x", [1, 2, 3])
+    builder = filter_request_builder.contained_by("x", [1, 2, 3])
 
     assert builder.request.query.get("x") == "cd.{1,2,3}"
 
@@ -214,7 +214,7 @@ def test_contains_quotes_element_containing_the_delimiter(
 def test_cs_quotes_element_containing_the_delimiter(
     filter_request_builder: BaseFilterRequestBuilder,
 ) -> None:
-    builder = filter_request_builder.cs("x", ["a,b"])
+    builder = filter_request_builder.contains("x", ["a,b"])
 
     assert builder.request.query.get("x") == 'cs.{"a,b"}'
 
@@ -222,7 +222,7 @@ def test_cs_quotes_element_containing_the_delimiter(
 def test_cd_quotes_element_containing_the_delimiter(
     filter_request_builder: BaseFilterRequestBuilder,
 ) -> None:
-    builder = filter_request_builder.cd("x", ["a,b"])
+    builder = filter_request_builder.contained_by("x", ["a,b"])
 
     assert builder.request.query.get("x") == 'cd.{"a,b"}'
 
@@ -427,7 +427,7 @@ def test_not_or_(filter_request_builder: BaseFilterRequestBuilder) -> None:
     assert "or" not in builder.request.query
     assert builder.eq("y", "2").request.query.get("y") == "eq.2"
 
-    foreign = filter_request_builder.not_.or_("x.eq.1", reference_table="cities")
+    foreign = filter_request_builder.not_.or_("x.eq.1", referenced_table="cities")
     assert foreign.request.query.get("cities.not.or") == "(x.eq.1)"
     assert foreign.eq("y", "2").request.query.get("y") == "eq.2"
 

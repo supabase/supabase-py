@@ -2498,6 +2498,7 @@ dependencies = [
     { name = "supabase-auth" },
     { name = "supabase-functions" },
     { name = "supabase-utils", extra = ["httpx"] },
+    { name = "typing-extensions" },
     { name = "yarl" },
 ]
 
@@ -2553,6 +2554,7 @@ requires-dist = [
     { name = "supabase-functions", editable = "src/functions" },
     { name = "supabase-utils", extras = ["aiohttp"], marker = "extra == 'aiohttp'", editable = "src/utils" },
     { name = "supabase-utils", extras = ["httpx"], editable = "src/utils" },
+    { name = "typing-extensions", specifier = ">=4.12.0" },
     { name = "yarl", specifier = ">=1.22.0" },
 ]
 provides-extras = ["aiohttp", "opentelemetry", "iceberg"]
