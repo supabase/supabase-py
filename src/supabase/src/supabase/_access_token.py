@@ -19,7 +19,7 @@ if TYPE_CHECKING:
 
 
 def _authorize(request: Request, token: str | None, fallback: str | None) -> Request:
-    authorization = fallback if token is None else f"Bearer {token}"
+    authorization = f"Bearer {token}" if token else fallback
     if authorization is None:
         return request
     return replace(
@@ -30,7 +30,8 @@ def _authorize(request: Request, token: str | None, fallback: str | None) -> Req
 class _AccessTokenHttpSession:
     """Sends each request with the token of `access_token` as its
     `Authorization` header, unless the request sets one itself. When
-    `access_token` returns None, `fallback` is sent instead. The session it
+    `access_token` returns None or an empty string, `fallback` is sent
+    instead. The session it
     wraps is closed by another client."""
 
     def __init__(

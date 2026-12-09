@@ -136,7 +136,8 @@ With a
 such as Clerk, Firebase Auth, Auth0, AWS Cognito or WorkOS, pass `access_token`.
 The client calls it before every request and sends the JWT it returns, or the
 API key when it returns `None`. The async client also uses it for realtime. Such
-a client has no auth client, so using `client.auth` raises `SupabaseClientError`.
+a client has no auth client, so using `client.auth` raises
+`SupabaseClientError`.
 
 ```python
 import os

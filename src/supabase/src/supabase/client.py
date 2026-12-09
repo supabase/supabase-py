@@ -40,6 +40,7 @@ from ._keys import (
     _find_authorization,
     _is_new_api_key,
     _is_secret_key,
+    _validate_access_token,
     _validate_string_argument,
 )
 from ._tracing import trace_propagator
@@ -182,16 +183,9 @@ class SupabaseClient[
         """
         _validate_string_argument("supabase_url", supabase_url)
         _validate_string_argument("supabase_key", supabase_key)
-        if uses_access_token and auth is not None:
-            raise ValueError(
-                "access_token and auth cannot be used together, since a client"
-                " with access_token has no auth client"
-            )
-        if uses_access_token and _find_authorization(headers or {}) is not None:
-            raise ValueError(
-                "access_token and an Authorization header cannot be used"
-                " together, since access_token sets the Authorization header"
-            )
+        _validate_access_token(
+            uses_access_token=uses_access_token, auth=auth, headers=headers
+        )
         self._uses_access_token = uses_access_token
         self.supabase_url = _parse_supabase_url(
             supabase_url, allow_insecure_http=allow_insecure_http
@@ -246,6 +240,9 @@ class SupabaseClient[
         signed in user, or the API key when nobody is signed in. A client
         created with a secret or `service_role` key always sends that key, so
         a sign-in on it does not make its data calls run as the user.
+
+        A client created with `access_token` holds the API key here, and
+        replaces it with the token of `access_token` on every request.
         """
         return MappingProxyType(self._headers)
 
@@ -842,19 +839,38 @@ class AsyncClient(SupabaseClient[AsyncHttpIO, AsyncSupportedStorage]):
     ) -> None:
         """Instantiate the client.
 
-        `http_session` sends the requests and stays open when the client is
-        closed. `realtime` configures the realtime client. See
-        `SupabaseClient` for the other arguments.
+        See `SupabaseClient` for the arguments not listed here.
 
-        `access_token` is for a project that uses a third-party auth
-        provider, such as Clerk, Firebase Auth, Auth0, AWS Cognito or WorkOS.
-        It is awaited before every request to the database, storage and edge
-        functions, and whenever realtime needs a token, possibly concurrently,
-        and the JWT it returns is sent as the `Authorization` header. When it
-        returns None, the API key is sent instead. A client with
-        `access_token` has no auth client, so using its `auth` raises
-        `SupabaseClientError`, and it cannot be combined with `auth` or an
-        `Authorization` header.
+        Args:
+            supabase_url: The URL of the Supabase project.
+            supabase_key: The API key of the Supabase project.
+            http_session: Sends the requests and stays open when the client
+                is closed.
+            headers: Headers sent with every request.
+            request_timeout: Seconds a request may go without progress.
+            retry: How failed requests are retried.
+            postgrest: Options for the database client.
+            auth: Options for the auth client.
+            storage: Options for the storage client.
+            functions: Options for the edge functions client.
+            realtime: Options for the realtime client.
+            trace_propagation: Send the active OpenTelemetry trace context
+                with each request, see `TracePropagationOptions`.
+            allow_insecure_http: Accept an `http` URL on a non-loopback host.
+            originate_traces: Give a request without a `traceparent` a new
+                trace id, so the Supabase logs of every request have one.
+            access_token: For a project that uses a third-party auth
+                provider, such as Clerk, Firebase Auth, Auth0, AWS Cognito or
+                WorkOS. It is awaited before every request to the database,
+                storage and edge functions, and whenever realtime needs a
+                token, possibly concurrently, and the JWT it returns is sent
+                as the `Authorization` header. When it returns None, the API
+                key is sent instead. The client has no auth client, so using
+                its `auth` raises `SupabaseClientError`.
+
+        Raises:
+            ValueError: If `access_token` is given together with `auth` or an
+                `Authorization` header.
         """
         self.http_session = http_session
         self._owns_http_session = False
@@ -1100,8 +1116,7 @@ class AsyncClient(SupabaseClient[AsyncHttpIO, AsyncSupportedStorage]):
 
     async def _realtime_access_token(self) -> str | None:
         if self._access_token_callback is not None:
-            token = await self._access_token_callback()
-            return self._access_token if token is None else token
+            return await self._access_token_callback() or self._access_token
         if self._auth is None or self._uses_secret_key:
             return self._access_token
         session = await self._auth.get_session()
@@ -1116,7 +1131,9 @@ class AsyncClient(SupabaseClient[AsyncHttpIO, AsyncSupportedStorage]):
         refreshed first. Without a session, or on a client created with a
         secret or `service_role` key, it sends the `Authorization` token of
         this client, which is the API key by default. A refresh
-        that fails raises from `subscribe()`.
+        that fails raises from `subscribe()`. A client created with
+        `access_token` awaits it instead, and sends the API key when it
+        returns None.
 
         It connects when the first channel subscribes, and disconnects a while
         after its last channel is removed, or when this client is closed. When the
@@ -1163,17 +1180,37 @@ class Client(SupabaseClient[SyncHttpIO, SyncSupportedStorage]):
     ) -> None:
         """Instantiate the client.
 
-        `http_session` sends the requests and stays open when the client is
-        closed. See `SupabaseClient` for the other arguments.
+        See `SupabaseClient` for the arguments not listed here.
 
-        `access_token` is for a project that uses a third-party auth
-        provider, such as Clerk, Firebase Auth, Auth0, AWS Cognito or WorkOS.
-        It is called before every request to the database, storage and edge
-        functions, possibly from several threads at once, and the JWT it
-        returns is sent as the `Authorization` header. When it returns None,
-        the API key is sent instead. A client with `access_token` has no auth
-        client, so using its `auth` raises `SupabaseClientError`, and it cannot
-        be combined with `auth` or an `Authorization` header.
+        Args:
+            supabase_url: The URL of the Supabase project.
+            supabase_key: The API key of the Supabase project.
+            http_session: Sends the requests and stays open when the client
+                is closed.
+            headers: Headers sent with every request.
+            request_timeout: Seconds a request may go without progress.
+            retry: How failed requests are retried.
+            postgrest: Options for the database client.
+            auth: Options for the auth client.
+            storage: Options for the storage client.
+            functions: Options for the edge functions client.
+            trace_propagation: Send the active OpenTelemetry trace context
+                with each request, see `TracePropagationOptions`.
+            allow_insecure_http: Accept an `http` URL on a non-loopback host.
+            originate_traces: Give a request without a `traceparent` a new
+                trace id, so the Supabase logs of every request have one.
+            access_token: For a project that uses a third-party auth
+                provider, such as Clerk, Firebase Auth, Auth0, AWS Cognito or
+                WorkOS. It is called before every request to the database,
+                storage and edge functions, possibly from several threads at
+                once, and the JWT it returns is sent as the `Authorization`
+                header. When it returns None, the API key is sent instead.
+                The client has no auth client, so using its `auth` raises
+                `SupabaseClientError`.
+
+        Raises:
+            ValueError: If `access_token` is given together with `auth` or an
+                `Authorization` header.
         """
         self.http_session = http_session
         self._owns_http_session = False

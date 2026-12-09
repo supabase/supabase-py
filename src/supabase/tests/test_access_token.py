@@ -244,3 +244,107 @@ def test_sync_create_with_access_token_skips_the_stored_session() -> None:
             URL, KEY, HttpxSession(client=http_client), access_token=lambda: TOKEN
         )
         assert client._auth is None
+
+
+async def async_token() -> str | None:
+    return TOKEN
+
+
+async def test_async_access_token_is_sent_with_a_streamed_request() -> None:
+    requests: list[httpx.Request] = []
+    async with AsyncHttpxClient(transport=recording_transport(requests)) as http_client:
+        client = AsyncClient(
+            URL, KEY, AsyncHttpxSession(client=http_client), access_token=async_token
+        )
+        async with client.functions.invoke_stream("hello"):
+            pass
+
+    assert requests[0].headers.get("authorization") == f"Bearer {TOKEN}"
+
+
+def test_sync_access_token_is_sent_with_a_streamed_request() -> None:
+    requests: list[httpx.Request] = []
+    with SyncHttpxClient(transport=recording_transport(requests)) as http_client:
+        client = Client(
+            URL, KEY, HttpxSession(client=http_client), access_token=lambda: TOKEN
+        )
+        with client.functions.invoke_stream("hello"):
+            pass
+
+    assert requests[0].headers.get("authorization") == f"Bearer {TOKEN}"
+
+
+async def test_async_access_token_keeps_an_authorization_header_of_the_request() -> (
+    None
+):
+    requests: list[httpx.Request] = []
+    async with AsyncHttpxClient(transport=recording_transport(requests)) as http_client:
+        client = AsyncClient(
+            URL, KEY, AsyncHttpxSession(client=http_client), access_token=async_token
+        )
+        await client.functions.invoke(
+            "hello", headers={"Authorization": "Bearer other"}
+        )
+
+    assert requests[0].headers.get("authorization") == "Bearer other"
+
+
+def test_sync_access_token_returning_an_empty_string_falls_back_to_the_key() -> None:
+    requests: list[httpx.Request] = []
+    with SyncHttpxClient(transport=recording_transport(requests)) as http_client:
+        client = Client(
+            URL, KEY, HttpxSession(client=http_client), access_token=lambda: ""
+        )
+        client.table("todos").select("*").execute()
+
+    assert requests[0].headers.get("authorization") == f"Bearer {KEY}"
+
+
+async def test_async_access_token_rejects_auth_options() -> None:
+    async with AsyncHttpxClient() as http_client:
+        with pytest.raises(ValueError, match="access_token and auth"):
+            AsyncClient(
+                URL,
+                KEY,
+                AsyncHttpxSession(client=http_client),
+                auth=AuthClientOptions(),
+                access_token=async_token,
+            )
+
+
+async def test_async_access_token_rejects_an_authorization_header() -> None:
+    async with AsyncHttpxClient() as http_client:
+        with pytest.raises(ValueError, match="Authorization header"):
+            AsyncClient(
+                URL,
+                KEY,
+                AsyncHttpxSession(client=http_client),
+                headers={"Authorization": f"Bearer {TOKEN}"},
+                access_token=async_token,
+            )
+
+
+async def test_factories_reject_access_token_before_creating_an_http_client(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def fail() -> None:
+        raise AssertionError("an HTTP client was created")
+
+    monkeypatch.setattr(supabase.httpx, "SyncHttpxClient", fail)
+    monkeypatch.setattr(supabase.httpx, "AsyncHttpxClient", fail)
+    monkeypatch.setattr(supabase.aiohttp, "_default_session", fail)
+    with pytest.raises(ValueError, match="access_token and auth"):
+        supabase.httpx.create_client(
+            URL, KEY, auth=AuthClientOptions(), access_token=lambda: TOKEN
+        )
+    with pytest.raises(ValueError, match="Authorization header"):
+        await supabase.httpx.create_async_client(
+            URL,
+            KEY,
+            headers={"Authorization": f"Bearer {TOKEN}"},
+            access_token=async_token,
+        )
+    with pytest.raises(ValueError, match="access_token and auth"):
+        await supabase.aiohttp.create_async_client(
+            URL, KEY, auth=AuthClientOptions(), access_token=async_token
+        )

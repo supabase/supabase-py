@@ -36,6 +36,23 @@ def _find_authorization(headers: Mapping[str, str]) -> str | None:
     )
 
 
+def _validate_access_token(
+    *, uses_access_token: bool, auth: object, headers: Mapping[str, str] | None
+) -> None:
+    if not uses_access_token:
+        return
+    if auth is not None:
+        raise ValueError(
+            "access_token and auth cannot be used together, since a client"
+            " with access_token has no auth client"
+        )
+    if _find_authorization(headers or {}) is not None:
+        raise ValueError(
+            "access_token and an Authorization header cannot be used"
+            " together, since access_token sets the Authorization header"
+        )
+
+
 def _is_new_api_key(key: str) -> bool:
     return key.startswith("sb_")
 
