@@ -131,6 +131,16 @@ ALIASES: list[tuple[str, Build, Build]] = [
         lambda books: books.adj("period", (1, 2)),
         lambda books: books.range_adjacent("period", "1", "2"),
     ),
+    (
+        "range_lt",
+        lambda books: books.sl("period", "1", "2"),
+        lambda books: books.range_lt("period", "1", "2"),
+    ),
+    (
+        "range_adjacent",
+        lambda books: books.adj("period", "1", "2"),
+        lambda books: books.range_adjacent("period", "1", "2"),
+    ),
 ]
 
 
@@ -171,3 +181,13 @@ def test_rpc_old_names_warn_and_build_the_new_request(
     new = client.rpc("add", {"a": 1}, read_only=name == "get")
     assert sent(builder.request) == sent(new.request)
     assert warnings[0].filename == __file__
+
+
+def test_cs_and_cd_send_any_iterable_as_an_array(books: Any) -> None:
+    with pytest.warns(DeprecationWarning, match="contains"):
+        contains = books.cs("tags", {"draft": 1})
+    with pytest.warns(DeprecationWarning, match="contained_by"):
+        contained_by = books.cd("tags", ("a", "b"))
+
+    assert contains.request.query["tags"] == "cs.{draft}"
+    assert contained_by.request.query["tags"] == "cd.{a,b}"

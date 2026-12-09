@@ -169,3 +169,13 @@ async def test_async_write_without_filter_raises_before_sending() -> None:
         ("DELETE", [("id", "eq.1")]),
         ("DELETE", []),
     ]
+
+
+@pytest.mark.parametrize(("write", "method"), WRITES.values(), ids=WRITES)
+def test_select_keeps_a_pending_negation(write: Write, method: str) -> None:
+    seen: list[Request] = []
+    table = recording_client(seen).from_("users")
+    write(table).not_.select("id").eq("id", 7).execute()
+
+    assert seen[0].method == method
+    assert ("id", "not.eq.7") in query_parameters(seen[0])

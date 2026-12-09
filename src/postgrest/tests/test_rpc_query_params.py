@@ -297,3 +297,18 @@ def test_rpc_head_rejects_params_postgrest_would_misread(
         )
         with pytest.raises(ValueError, match="head"):
             client.rpc("fn", params).count(CountMethod.EXACT).head()
+
+
+def test_head_keeps_an_argument_and_a_filter_of_the_same_name() -> None:
+    with Client() as http:
+        client = SyncPostgrestClient(
+            "https://example.com", http_session=HttpxSession(client=http)
+        )
+        builder = (
+            client.rpc("find_items", {"status": "open"})
+            .eq("status", "active")
+            .count(CountMethod.EXACT)
+            .head()
+        )
+
+        assert builder.request.query.get_list("status") == ["eq.active", "open"]

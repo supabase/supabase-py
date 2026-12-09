@@ -649,8 +649,13 @@ def _content_range_rows(response: Response) -> int | None:
     return int(last) - int(first) + 1
 
 
-def _range_operand(range: tuple[FilterValue, FilterValue]) -> str:
-    return f"({range[0]},{range[1]})"
+def _range_operand(
+    range: tuple[FilterValue, FilterValue] | str, max: str | None
+) -> str:
+    """The bounds of a deprecated range filter, given as the tuple of v2 or as
+    the `min` and `max` of the 3.0 alphas."""
+    lower, upper = (range, max) if isinstance(range, str) else range
+    return f"({lower},{upper})"
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -1016,11 +1021,15 @@ class BaseFilterRequestBuilder:
 
     @deprecated("Use contains() instead")
     def cs(self: Self, column: str, values: Iterable[FilterValue]) -> Self:
-        return self.contains(column, values)
+        return self.filter(
+            column, FilterOperator.CONTAINS, _sanitize_array_param(values)
+        )
 
     @deprecated("Use contained_by() instead")
     def cd(self: Self, column: str, values: Iterable[FilterValue]) -> Self:
-        return self.contained_by(column, values)
+        return self.filter(
+            column, FilterOperator.CONTAINED_BY, _sanitize_array_param(values)
+        )
 
     @deprecated("Use overlaps() instead")
     def ov(
@@ -1029,24 +1038,51 @@ class BaseFilterRequestBuilder:
         return self.overlaps(column, value)
 
     @deprecated("Use range_lt() instead")
-    def sl(self: Self, column: str, range: tuple[FilterValue, FilterValue]) -> Self:
-        return self.filter(column, FilterOperator.RANGE_LT, _range_operand(range))
+    def sl(
+        self: Self,
+        column: str,
+        range: tuple[FilterValue, FilterValue] | str,
+        max: str | None = None,
+    ) -> Self:
+        return self.filter(column, FilterOperator.RANGE_LT, _range_operand(range, max))
 
     @deprecated("Use range_gt() instead")
-    def sr(self: Self, column: str, range: tuple[FilterValue, FilterValue]) -> Self:
-        return self.filter(column, FilterOperator.RANGE_GT, _range_operand(range))
+    def sr(
+        self: Self,
+        column: str,
+        range: tuple[FilterValue, FilterValue] | str,
+        max: str | None = None,
+    ) -> Self:
+        return self.filter(column, FilterOperator.RANGE_GT, _range_operand(range, max))
 
     @deprecated("Use range_gte() instead")
-    def nxl(self: Self, column: str, range: tuple[FilterValue, FilterValue]) -> Self:
-        return self.filter(column, FilterOperator.RANGE_GTE, _range_operand(range))
+    def nxl(
+        self: Self,
+        column: str,
+        range: tuple[FilterValue, FilterValue] | str,
+        max: str | None = None,
+    ) -> Self:
+        return self.filter(column, FilterOperator.RANGE_GTE, _range_operand(range, max))
 
     @deprecated("Use range_lte() instead")
-    def nxr(self: Self, column: str, range: tuple[FilterValue, FilterValue]) -> Self:
-        return self.filter(column, FilterOperator.RANGE_LTE, _range_operand(range))
+    def nxr(
+        self: Self,
+        column: str,
+        range: tuple[FilterValue, FilterValue] | str,
+        max: str | None = None,
+    ) -> Self:
+        return self.filter(column, FilterOperator.RANGE_LTE, _range_operand(range, max))
 
     @deprecated("Use range_adjacent() instead")
-    def adj(self: Self, column: str, range: tuple[FilterValue, FilterValue]) -> Self:
-        return self.filter(column, FilterOperator.RANGE_ADJACENT, _range_operand(range))
+    def adj(
+        self: Self,
+        column: str,
+        range: tuple[FilterValue, FilterValue] | str,
+        max: str | None = None,
+    ) -> Self:
+        return self.filter(
+            column, FilterOperator.RANGE_ADJACENT, _range_operand(range, max)
+        )
 
     def match(self: Self, query: dict[str, str | int]) -> Self:
         updated_query = self
@@ -1409,9 +1445,9 @@ def _head(request: PostgrestRequest) -> PostgrestRequest:
             "head() sends the arguments as query parameters, where PostgREST "
             "would read some of them as options or filters, or a None as text"
         )
-    query = URLQuery.from_mapping(
-        {name: _rpc_query_param(value) for name, value in arguments.items()}
-    ).merge(request.query)
+    query = request.query
+    for name, value in arguments.items():
+        query = query.set(name, _rpc_query_param(value))
     return replace(request, method="HEAD", query=query, body={})
 
 
@@ -2040,6 +2076,7 @@ class MutationRequestBuilder[HttpIO: (SyncHttpIO, AsyncHttpIO)](
             base_url=self.base_url,
             default_headers=self.default_headers,
             request=_select_returned(self.request, *columns),
+            negate_next=self.negate_next,
         )
 
     @override
