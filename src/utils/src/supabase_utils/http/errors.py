@@ -43,10 +43,10 @@ class SupabaseAPIError(SupabaseError):
     def trace_id(self) -> str | None:
         """The trace id of the `traceparent` the request was sent with, to
         find the request in the Supabase logs. The SDK originates one when
-        the request carries none of its own. None without a response, or
-        when the request was sent without a `traceparent`. An HTTP client
-        instrumentation that replaces the `traceparent` on the wire, such as
-        OpenTelemetry's, sends a trace id other than this one."""
+        the request carries none of its own, and an HTTP client
+        instrumentation, such as OpenTelemetry's, can replace it. None
+        without a response, or when the request was sent without a
+        `traceparent`."""
         if self.response is None:
             return None
         return trace_id_of(self.response.request.headers)
@@ -79,10 +79,9 @@ class SupabaseTransportError(SupabaseError):
     def trace_id(self) -> str | None:
         """The trace id of the `traceparent` the request was sent with, to
         find the request in the Supabase logs. The SDK originates one when
-        the request carries none of its own. None when the request was sent
-        without a `traceparent`. An HTTP client
-        instrumentation that replaces the `traceparent` on the wire, such as
-        OpenTelemetry's, sends a trace id other than this one."""
+        the request carries none of its own, and an HTTP client
+        instrumentation, such as OpenTelemetry's, can replace it. None when
+        the request was sent without a `traceparent`."""
         return trace_id_of(self.request.headers)
 
 

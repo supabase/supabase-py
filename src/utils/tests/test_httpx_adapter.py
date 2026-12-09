@@ -506,3 +506,78 @@ async def test_async_session_closes_the_client_it_owns(owns_client: bool) -> Non
         pass
     assert client.is_closed is owns_client
     await client.aclose()
+
+
+INSTRUMENTED_TRACEPARENT = "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01"
+INSTRUMENTED_TRACE_ID = "4bf92f3577b34da6a3ce929d0e0e4736"
+
+
+def instrumented(
+    handler: Callable[[httpx.Request], httpx.Response],
+) -> Callable[[httpx.Request], httpx.Response]:
+    """`handler` behind a stand-in for OpenTelemetry's httpx instrumentation,
+    which replaces the `traceparent` on the request it is handed."""
+
+    def send(request: httpx.Request) -> httpx.Response:
+        request.headers["traceparent"] = INSTRUMENTED_TRACEPARENT
+        return handler(request)
+
+    return send
+
+
+def test_sync_session_reports_the_traceparent_it_sent() -> None:
+    client = httpx.Client(transport=httpx.MockTransport(instrumented(echo)))
+    with HttpxSession(client) as session:
+        response = SyncHttpIO(session).communicate(
+            BASE_URL, Headers.empty(), get_items()
+        )
+    assert response.request.headers.get("traceparent") == INSTRUMENTED_TRACEPARENT
+
+
+def test_sync_stream_reports_the_traceparent_it_sent() -> None:
+    client = httpx.Client(transport=httpx.MockTransport(instrumented(echo)))
+    with (
+        HttpxSession(client) as session,
+        session.stream(make_request()) as response,
+    ):
+        assert response.request.headers.get("traceparent") == INSTRUMENTED_TRACEPARENT
+
+
+def test_sync_transport_error_has_the_trace_id_it_sent() -> None:
+    client = httpx.Client(transport=httpx.MockTransport(instrumented(refuse)))
+    with (
+        HttpxSession(client) as session,
+        pytest.raises(SupabaseTransportError) as error,
+    ):
+        SyncHttpIO(session, retry=None).communicate(
+            BASE_URL, Headers.empty(), get_items()
+        )
+    assert error.value.trace_id == INSTRUMENTED_TRACE_ID
+
+
+async def test_async_session_reports_the_traceparent_it_sent() -> None:
+    client = httpx.AsyncClient(transport=httpx.MockTransport(instrumented(echo)))
+    async with AsyncHttpxSession(client) as session:
+        response = await AsyncHttpIO(session).communicate(
+            BASE_URL, Headers.empty(), get_items()
+        )
+    assert response.request.headers.get("traceparent") == INSTRUMENTED_TRACEPARENT
+
+
+async def test_async_stream_reports_the_traceparent_it_sent() -> None:
+    client = httpx.AsyncClient(transport=httpx.MockTransport(instrumented(echo)))
+    async with (
+        AsyncHttpxSession(client) as session,
+        session.stream(make_request()) as response,
+    ):
+        assert response.request.headers.get("traceparent") == INSTRUMENTED_TRACEPARENT
+
+
+async def test_async_transport_error_has_the_trace_id_it_sent() -> None:
+    client = httpx.AsyncClient(transport=httpx.MockTransport(instrumented(refuse)))
+    async with AsyncHttpxSession(client) as session:
+        with pytest.raises(SupabaseTransportError) as error:
+            await AsyncHttpIO(session, retry=None).communicate(
+                BASE_URL, Headers.empty(), get_items()
+            )
+    assert error.value.trace_id == INSTRUMENTED_TRACE_ID

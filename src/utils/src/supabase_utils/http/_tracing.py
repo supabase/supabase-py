@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import re
 import secrets
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING
 
@@ -68,6 +68,20 @@ def with_traceparent(request: Request, trace_id: str) -> Request:
             "traceparent", originated_traceparent(trace_id)
         ),
     )
+
+
+def with_sent_trace(request: Request, sent: Mapping[str, str]) -> Request:
+    """`request` with the trace headers in `sent`, the headers the HTTP
+    client sent it with, since an HTTP client instrumentation such as
+    OpenTelemetry's can replace the ones the SDK added."""
+    headers = request.headers
+    for name in TRACE_HEADERS:
+        value = sent.get(name)
+        if value is not None and value != headers.get(name):
+            headers = headers.override(name, value)
+    if headers is request.headers:
+        return request
+    return replace(request, headers=headers)
 
 
 def _parse_traceparent(traceparent: str) -> re.Match[str] | None:

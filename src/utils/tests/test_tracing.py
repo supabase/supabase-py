@@ -8,6 +8,7 @@ from supabase_utils.http._tracing import (
     originated_traceparent,
     trace_id_of,
     trace_request,
+    with_sent_trace,
 )
 from supabase_utils.http.errors import SupabaseAPIError, SupabaseTransportError
 from supabase_utils.http.headers import Headers
@@ -385,3 +386,33 @@ def test_an_unsampled_active_trace_sends_only_its_traceparent(sampled: bool) -> 
     )
     assert ("tracestate" in request.headers) is sampled
     assert ("baggage" in request.headers) is sampled
+
+
+def make_traced_request() -> Request:
+    return Request(
+        url=BASE_URL,
+        method="GET",
+        headers=Headers.from_mapping(
+            {"apikey": "key", "traceparent": f"00-{'a' * 32}-{'b' * 16}-00"}
+        ),
+        content=None,
+        delay=None,
+    )
+
+
+def test_with_sent_trace_keeps_a_request_sent_as_it_is() -> None:
+    request = make_traced_request()
+    sent = {"apikey": "key", "traceparent": f"00-{'a' * 32}-{'b' * 16}-00"}
+    assert with_sent_trace(request, sent) is request
+
+
+def test_with_sent_trace_takes_the_trace_headers_that_were_sent() -> None:
+    sent = {
+        "apikey": "other",
+        "traceparent": f"00-{'c' * 32}-{'d' * 16}-01",
+        "tracestate": "vendor=value",
+    }
+    request = with_sent_trace(make_traced_request(), sent)
+    assert request.headers.get("traceparent") == sent["traceparent"]
+    assert request.headers.get("tracestate") == "vendor=value"
+    assert request.headers.get("apikey") == "key"
