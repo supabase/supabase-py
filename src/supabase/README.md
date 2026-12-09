@@ -128,6 +128,30 @@ async def list_todos(access_token: str) -> object:
 
 To verify the token, use `await shared.auth.get_claims(access_token)`.
 
+### Third-party auth
+
+With a third-party auth provider, such as Clerk, Firebase Auth, Auth0, AWS
+Cognito or WorkOS, pass `access_token`, an async callable that returns the
+provider's JWT. It is awaited before every request, so a rotated token is picked
+up. The client then has no `auth`.
+
+```python
+import os
+
+from supabase import create_async_client
+
+
+async def provider_token() -> str | None:
+    return os.environ.get("PROVIDER_JWT")
+
+
+client = await create_async_client(
+    os.environ["SUPABASE_URL"],
+    os.environ["SUPABASE_KEY"],
+    access_token=provider_token,
+)
+```
+
 ## Auth
 
 ```python

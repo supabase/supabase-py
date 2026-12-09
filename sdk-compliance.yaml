@@ -521,7 +521,14 @@ features:
 
   # ── Client ─────────────────────────────────────────────────────────────────
 
-  client.authentication_integration.third_party_auth: not_implemented
+  client.authentication_integration.third_party_auth:
+    status: implemented
+    note: "access_token keyword argument of AsyncClient, Client, their create class methods, and create_client and create_async_client. AsyncClient takes an async callable and Client a sync one, returning the JWT of the third-party provider or None. It is called before every request to the database, storage and edge functions, and AsyncClient also passes it to realtime. When it returns None, the API key (or the Authorization of headers) is sent. A client with access_token has no auth client: its auth raises SupabaseClientError, and passing auth with it raises TypeError."
+    symbols:
+      - AsyncClient
+      - Client
+      - create_client
+      - create_async_client
   client.authentication_integration.cross_client_token_sync:
     status: implemented
     note: "Every auth event that carries a session, including INITIAL_SESSION, sets the Authorization header used by auth, postgrest, storage and functions to that session's access token, and an event without a session resets it to the project key. AsyncClient also sends the token to the joined realtime channels right away, and every channel join carries it. Realtime pulls the token through auth.get_session() when it connects, joins or sends a heartbeat, so an expiring session is refreshed first. The sync Client has no realtime client. SupabaseClient.with_token returns a client that shares the HTTP session and options and sends a given user JWT to every sub-client, for servers that act for one user per request. Like a supabase-js client with accessToken, it has no auth client: its auth raises."

@@ -1,4 +1,4 @@
-from collections.abc import Mapping
+from collections.abc import Awaitable, Callable, Mapping
 
 from httpx import AsyncClient as AsyncHttpxClient
 from httpx import Client as SyncHttpxClient
@@ -9,7 +9,12 @@ from supabase_utils.http.retry import RetryPolicy
 
 from ._defaults import DEFAULT_REQUEST_TIMEOUT
 from ._keys import _validate_string_argument
-from .client import AsyncClient, Client, _parse_supabase_url
+from .client import (
+    AsyncClient,
+    Client,
+    _check_access_token_without_auth,
+    _parse_supabase_url,
+)
 from .types import (
     AuthClientOptions,
     FunctionsClientOptions,
@@ -32,6 +37,7 @@ def create_client(
     storage: StorageClientOptions | None = None,
     functions: FunctionsClientOptions | None = None,
     allow_insecure_http: bool = False,
+    access_token: Callable[[], str | None] | None = None,
 ) -> Client:
     """Create a sync client that sends its requests with httpx.
 
@@ -43,6 +49,9 @@ def create_client(
     _parse_supabase_url(supabase_url, allow_insecure_http=allow_insecure_http)
     _validate_string_argument("supabase_key", supabase_key)
     validate_request_timeout(request_timeout)
+    _check_access_token_without_auth(
+        third_party_auth=access_token is not None, auth=auth
+    )
     httpx_client = http_session or SyncHttpxClient(
         http2=True,
         verify=True,
@@ -61,6 +70,7 @@ def create_client(
         storage=storage,
         functions=functions,
         allow_insecure_http=allow_insecure_http,
+        access_token=access_token,
     )
     client._owns_http_session = http_session is None
     try:
@@ -85,6 +95,7 @@ async def create_async_client(
     functions: FunctionsClientOptions | None = None,
     realtime: RealtimeClientOptions | None = None,
     allow_insecure_http: bool = False,
+    access_token: Callable[[], Awaitable[str | None]] | None = None,
 ) -> AsyncClient:
     """Create an async client that sends its requests with httpx.
 
@@ -96,6 +107,9 @@ async def create_async_client(
     _parse_supabase_url(supabase_url, allow_insecure_http=allow_insecure_http)
     _validate_string_argument("supabase_key", supabase_key)
     validate_request_timeout(request_timeout)
+    _check_access_token_without_auth(
+        third_party_auth=access_token is not None, auth=auth
+    )
     httpx_client = http_session or AsyncHttpxClient(
         http2=True,
         verify=True,
@@ -115,6 +129,7 @@ async def create_async_client(
         functions=functions,
         realtime=realtime,
         allow_insecure_http=allow_insecure_http,
+        access_token=access_token,
     )
     client._owns_http_session = http_session is None
     try:

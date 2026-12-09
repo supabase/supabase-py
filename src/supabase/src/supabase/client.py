@@ -34,6 +34,7 @@ from supabase_utils.http.io import (
 from supabase_utils.http.request import validate_request_timeout
 from yarl import URL
 
+from ._access_token import _AccessTokenHttpSession, _AsyncAccessTokenHttpSession
 from ._keys import (
     _DEFAULT_HEADERS,
     _find_authorization,
@@ -53,7 +54,7 @@ from .types import (
 logger = get_logger("client")
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
+    from collections.abc import Awaitable, Callable, Mapping
     from types import TracebackType
 
     from postgrest import (
@@ -104,6 +105,14 @@ def _parse_supabase_url(supabase_url: str, *, allow_insecure_http: bool) -> URL:
     return url if url.path.endswith("/") else url.with_path(url.path + "/")
 
 
+def _check_access_token_without_auth(*, third_party_auth: bool, auth: object) -> None:
+    if third_party_auth and auth is not None:
+        raise TypeError(
+            "access_token and auth cannot be used together, since a client"
+            " with access_token has no auth client"
+        )
+
+
 class SupabaseClient[
     HttpIO: (SyncHttpIO, AsyncHttpIO),
     Storage: (AsyncSupportedStorage, SyncSupportedStorage),
@@ -123,6 +132,7 @@ class SupabaseClient[
         storage: StorageClientOptions | None,
         functions: FunctionsClientOptions | None,
         allow_insecure_http: bool,
+        third_party_auth: bool,
     ) -> None:
         """Instantiate the client.
 
@@ -158,7 +168,13 @@ class SupabaseClient[
                 only `https` URLs, and `http` URLs on `localhost`, `127.0.0.0/8`
                 or `::1`, are accepted, since `http` sends the API key and the
                 session of the user in clear text.
+            third_party_auth: Whether the subclass got an `access_token` callable,
+                which replaces the auth client.
+
+        Raises:
+            TypeError: If `third_party_auth` is set together with `auth`.
         """
+        _check_access_token_without_auth(third_party_auth=third_party_auth, auth=auth)
         _validate_string_argument("supabase_url", supabase_url)
         _validate_string_argument("supabase_key", supabase_key)
         self.supabase_url = _parse_supabase_url(
@@ -168,6 +184,7 @@ class SupabaseClient[
         validate_request_timeout(request_timeout)
         self.supabase_key = supabase_key
         self._allow_insecure_http = allow_insecure_http
+        self._third_party_auth = third_party_auth
         self._uses_secret_key = _is_secret_key(supabase_key)
         self._warned_about_secret_key_sign_in = False
         self._request_timeout = request_timeout
@@ -211,7 +228,9 @@ class SupabaseClient[
         `Authorization` follows the session: it holds the access token of the
         signed in user, or the API key when nobody is signed in. A client
         created with a secret or `service_role` key always sends that key, so
-        a sign-in on it does not make its data calls run as the user.
+        a sign-in on it does not make its data calls run as the user. On a
+        client created with `access_token`, it holds what is sent when the
+        callable returns None.
         """
         return MappingProxyType(self._headers)
 
@@ -243,6 +262,11 @@ class SupabaseClient[
     def _without_auth(self, headers: Mapping[str, str]) -> Self: ...
 
     def _no_auth_error(self) -> SupabaseClientError:
+        if self._third_party_auth:
+            return SupabaseClientError(
+                "The client was created with access_token, so it has no auth"
+                " client. Use the auth of the third-party provider instead."
+            )
         return SupabaseClientError(
             "The client was created with with_token(), so it has no auth"
             " client. Use the auth of the client that with_token() was called on."
@@ -687,7 +711,7 @@ class SupabaseClient[
         return builder
 
     def _uses_stored_session(self, headers: Mapping[str, str] | None) -> bool:
-        return not self._uses_secret_key and (
+        return not (self._third_party_auth or self._uses_secret_key) and (
             headers is None or _find_authorization(headers) is None
         )
 
@@ -723,8 +747,25 @@ class SupabaseClient[
         authorization = self._functions_authorization(headers.pop("Authorization"))
         return (
             headers
-            if authorization is None
+            if authorization is None or self._third_party_auth
             else {**headers, "Authorization": authorization}
+        )
+
+    def _service_headers(self) -> dict[str, str]:
+        if not self._third_party_auth:
+            return self._headers
+        return {
+            key: value
+            for key, value in self._headers.items()
+            if key.lower() != "authorization"
+        }
+
+    def _token_authorization(self, token: str | None, *, functions: bool) -> str | None:
+        authorization = (
+            self._create_auth_header(token) if token else self._headers["Authorization"]
+        )
+        return (
+            self._functions_authorization(authorization) if functions else authorization
         )
 
     def _listen_to_auth_events(self, change: AuthStateChange) -> None:
@@ -786,15 +827,26 @@ class AsyncClient(SupabaseClient[AsyncHttpIO, AsyncSupportedStorage]):
         functions: FunctionsClientOptions | None = None,
         realtime: RealtimeClientOptions | None = None,
         allow_insecure_http: bool = False,
+        access_token: Callable[[], Awaitable[str | None]] | None = None,
     ) -> None:
         """Instantiate the client.
 
         `http_session` sends the requests and stays open when the client is
         closed. `realtime` configures the realtime client. See
         `SupabaseClient` for the other arguments.
+
+        `access_token` is an async callable that returns the JWT of a
+        third-party auth provider, such as Clerk, Firebase Auth, Auth0, AWS
+        Cognito or WorkOS. It is awaited before every request to the database,
+        storage and edge functions, and whenever realtime needs a token,
+        possibly concurrently. When it returns None, the client sends the API
+        key, or the `Authorization` of `headers`. A client with `access_token`
+        has no auth client, so using its `auth` raises `SupabaseClientError`,
+        and passing `auth` with it raises `TypeError`.
         """
         self.http_session = http_session
         self._owns_http_session = False
+        self._access_token_callback = access_token
         self._realtime_options = realtime or RealtimeClientOptions()
         self._realtime_auth_tasks: set[asyncio.Task[None]] = set()
         super().__init__(
@@ -808,10 +860,14 @@ class AsyncClient(SupabaseClient[AsyncHttpIO, AsyncSupportedStorage]):
             storage=storage,
             functions=functions,
             allow_insecure_http=allow_insecure_http,
+            third_party_auth=access_token is not None,
         )
         self.realtime_url = self.supabase_url.joinpath("realtime", "v1").with_scheme(
             "wss" if self.supabase_url.scheme == "https" else "ws"
         )
+        self._auth: AsyncSupabaseAuthClient | None = None
+        if access_token is not None:
+            return
         auth_client = AsyncSupabaseAuthClient(
             url=str(self.auth_url),
             http_session=_SharedAsyncHttpSession(self.http_session),
@@ -824,7 +880,7 @@ class AsyncClient(SupabaseClient[AsyncHttpIO, AsyncSupportedStorage]):
             request_timeout=self._timeout_for(self._auth_options),
             retry=self._retry_for(self._auth_options.retry),
         )
-        self._auth: AsyncSupabaseAuthClient | None = auth_client
+        self._auth = auth_client
         auth_client.on_auth_state_change(self._listen_to_auth_events)
 
     @classmethod
@@ -843,6 +899,7 @@ class AsyncClient(SupabaseClient[AsyncHttpIO, AsyncSupportedStorage]):
         functions: FunctionsClientOptions | None = None,
         realtime: RealtimeClientOptions | None = None,
         allow_insecure_http: bool = False,
+        access_token: Callable[[], Awaitable[str | None]] | None = None,
     ) -> AsyncClient:
         """Create a client that uses the session in the session storage, if any.
 
@@ -864,6 +921,7 @@ class AsyncClient(SupabaseClient[AsyncHttpIO, AsyncSupportedStorage]):
             functions=functions,
             realtime=realtime,
             allow_insecure_http=allow_insecure_http,
+            access_token=access_token,
         )
         await client._restore_session(headers)
         return client
@@ -929,6 +987,17 @@ class AsyncClient(SupabaseClient[AsyncHttpIO, AsyncSupportedStorage]):
         client._auth = None
         return client
 
+    def _service_session(self, *, functions: bool) -> AsyncHttpSession:
+        session = _SharedAsyncHttpSession(self.http_session)
+        access_token = self._access_token_callback
+        if access_token is None:
+            return session
+
+        async def authorization() -> str | None:
+            return self._token_authorization(await access_token(), functions=functions)
+
+        return _AsyncAccessTokenHttpSession(session, authorization)
+
     @property
     @override
     def auth(self) -> AsyncSupabaseAuthClient:
@@ -941,8 +1010,8 @@ class AsyncClient(SupabaseClient[AsyncHttpIO, AsyncSupportedStorage]):
     def postgrest(self) -> AsyncPostgrestClient:
         return AsyncPostgrestClient(
             str(self.rest_url),
-            http_session=_SharedAsyncHttpSession(self.http_session),
-            headers=self._headers,
+            http_session=self._service_session(functions=False),
+            headers=self._service_headers(),
             schema=self._postgrest_options.schema,
             request_timeout=self._timeout_for(self._postgrest_options),
             retry=self._postgrest_options.retry,
@@ -953,8 +1022,8 @@ class AsyncClient(SupabaseClient[AsyncHttpIO, AsyncSupportedStorage]):
     def storage(self) -> AsyncStorageClient:
         return AsyncStorageClient(
             url=str(self.storage_url),
-            headers=self._headers,
-            http_session=_SharedAsyncHttpSession(self.http_session),
+            headers=self._service_headers(),
+            http_session=self._service_session(functions=False),
             request_timeout=self._timeout_for(self._storage_options),
             max_retries=self._storage_options.max_retries,
         )
@@ -965,7 +1034,7 @@ class AsyncClient(SupabaseClient[AsyncHttpIO, AsyncSupportedStorage]):
         return AsyncFunctionsClient(
             url=str(self.functions_url),
             headers=self._functions_headers(),
-            http_session=_SharedAsyncHttpSession(self.http_session),
+            http_session=self._service_session(functions=True),
             request_timeout=self._timeout_for(self._functions_options),
             retry=self._retry_for(self._functions_options.retry),
         )
@@ -1001,6 +1070,8 @@ class AsyncClient(SupabaseClient[AsyncHttpIO, AsyncSupportedStorage]):
             )
 
     async def _realtime_access_token(self) -> str | None:
+        if self._access_token_callback is not None:
+            return await self._access_token_callback() or self._access_token
         if self._auth is None or self._uses_secret_key:
             return self._access_token
         session = await self._auth.get_session()
@@ -1015,7 +1086,8 @@ class AsyncClient(SupabaseClient[AsyncHttpIO, AsyncSupportedStorage]):
         refreshed first. Without a session, or on a client created with a
         secret or `service_role` key, it sends the `Authorization` token of
         this client, which is the API key by default. A refresh
-        that fails raises from `subscribe()`.
+        that fails raises from `subscribe()`. On a client created with
+        `access_token`, it awaits that callable instead.
 
         It connects when the first channel subscribes, and disconnects a while
         after its last channel is removed, or when this client is closed. When the
@@ -1053,14 +1125,25 @@ class Client(SupabaseClient[SyncHttpIO, SyncSupportedStorage]):
         storage: StorageClientOptions | None = None,
         functions: FunctionsClientOptions | None = None,
         allow_insecure_http: bool = False,
+        access_token: Callable[[], str | None] | None = None,
     ) -> None:
         """Instantiate the client.
 
         `http_session` sends the requests and stays open when the client is
         closed. See `SupabaseClient` for the other arguments.
+
+        `access_token` is a callable that returns the JWT of a third-party
+        auth provider, such as Clerk, Firebase Auth, Auth0, AWS Cognito or
+        WorkOS. It is called before every request to the database, storage and
+        edge functions, possibly from several threads at once. When it returns
+        None, the client sends the API key, or the `Authorization` of
+        `headers`. A client with `access_token` has no auth client, so using
+        its `auth` raises `SupabaseClientError`, and passing `auth` with it
+        raises `TypeError`.
         """
         self.http_session = http_session
         self._owns_http_session = False
+        self._access_token_callback = access_token
         super().__init__(
             supabase_url,
             supabase_key,
@@ -1072,7 +1155,11 @@ class Client(SupabaseClient[SyncHttpIO, SyncSupportedStorage]):
             storage=storage,
             functions=functions,
             allow_insecure_http=allow_insecure_http,
+            third_party_auth=access_token is not None,
         )
+        self._auth: SyncSupabaseAuthClient | None = None
+        if access_token is not None:
+            return
         auth_client = SyncSupabaseAuthClient(
             url=str(self.auth_url),
             http_session=_SharedHttpSession(self.http_session),
@@ -1085,7 +1172,7 @@ class Client(SupabaseClient[SyncHttpIO, SyncSupportedStorage]):
             request_timeout=self._timeout_for(self._auth_options),
             retry=self._retry_for(self._auth_options.retry),
         )
-        self._auth: SyncSupabaseAuthClient | None = auth_client
+        self._auth = auth_client
         auth_client.on_auth_state_change(self._listen_to_auth_events)
 
     @classmethod
@@ -1103,6 +1190,7 @@ class Client(SupabaseClient[SyncHttpIO, SyncSupportedStorage]):
         storage: StorageClientOptions | None = None,
         functions: FunctionsClientOptions | None = None,
         allow_insecure_http: bool = False,
+        access_token: Callable[[], str | None] | None = None,
     ) -> Client:
         """Create a client that uses the session in the session storage, if any.
 
@@ -1123,6 +1211,7 @@ class Client(SupabaseClient[SyncHttpIO, SyncSupportedStorage]):
             storage=storage,
             functions=functions,
             allow_insecure_http=allow_insecure_http,
+            access_token=access_token,
         )
         client._restore_session(headers)
         return client
@@ -1180,6 +1269,17 @@ class Client(SupabaseClient[SyncHttpIO, SyncSupportedStorage]):
         client._auth = None
         return client
 
+    def _service_session(self, *, functions: bool) -> HttpSession:
+        session = _SharedHttpSession(self.http_session)
+        access_token = self._access_token_callback
+        if access_token is None:
+            return session
+
+        def authorization() -> str | None:
+            return self._token_authorization(access_token(), functions=functions)
+
+        return _AccessTokenHttpSession(session, authorization)
+
     @property
     @override
     def auth(self) -> SyncSupabaseAuthClient:
@@ -1192,8 +1292,8 @@ class Client(SupabaseClient[SyncHttpIO, SyncSupportedStorage]):
     def postgrest(self) -> SyncPostgrestClient:
         return SyncPostgrestClient(
             str(self.rest_url),
-            http_session=_SharedHttpSession(self.http_session),
-            headers=self._headers,
+            http_session=self._service_session(functions=False),
+            headers=self._service_headers(),
             schema=self._postgrest_options.schema,
             request_timeout=self._timeout_for(self._postgrest_options),
             retry=self._postgrest_options.retry,
@@ -1204,8 +1304,8 @@ class Client(SupabaseClient[SyncHttpIO, SyncSupportedStorage]):
     def storage(self) -> SyncStorageClient:
         return SyncStorageClient(
             url=str(self.storage_url),
-            headers=self._headers,
-            http_session=_SharedHttpSession(self.http_session),
+            headers=self._service_headers(),
+            http_session=self._service_session(functions=False),
             request_timeout=self._timeout_for(self._storage_options),
             max_retries=self._storage_options.max_retries,
         )
@@ -1216,7 +1316,7 @@ class Client(SupabaseClient[SyncHttpIO, SyncSupportedStorage]):
         return SyncFunctionsClient(
             url=str(self.functions_url),
             headers=self._functions_headers(),
-            http_session=_SharedHttpSession(self.http_session),
+            http_session=self._service_session(functions=True),
             request_timeout=self._timeout_for(self._functions_options),
             retry=self._retry_for(self._functions_options.retry),
         )
