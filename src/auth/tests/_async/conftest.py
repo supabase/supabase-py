@@ -75,9 +75,9 @@ def mock_app_metadata() -> dict[str, list[str]]:
     }
 
 
-AUTH_URL = "http://127.0.0.1:57321/auth/v1"
+AUTH_URL = "http://127.0.0.1:53321/auth/v1"
 
-GOTRUE_JWT_SECRET = "37c304f8-51aa-419a-a1af-06154e63707a"
+GOTRUE_JWT_SECRET = "super-secret-jwt-token-with-at-least-32-characters-long"
 
 
 @pytest.fixture

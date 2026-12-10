@@ -6,7 +6,8 @@ from supabase_utils.http.adapters.httpx import HttpxSession
 
 from postgrest import SyncPostgrestClient
 
-REST_URL = "http://127.0.0.1:56321/rest/v1"
+REST_URL = "http://127.0.0.1:53321/rest/v1"
+SCHEMA = "postgrest_tests"
 
 
 def httpx_client() -> Client:
@@ -32,6 +33,7 @@ def postgrest_client(
 ) -> Iterable[SyncPostgrestClient]:
     with SyncPostgrestClient(
         base_url=REST_URL,
+        schema=SCHEMA,
         http_session=request.param(),
     ) as client:
         yield client

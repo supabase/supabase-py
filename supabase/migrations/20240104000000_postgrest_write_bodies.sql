@@ -3,7 +3,7 @@
 -- of the bodies the string builder sends. The tests write rows with random
 -- ids and delete them.
 
-create table public.files (
+create table postgrest_tests.files (
     id uuid primary key,
     name text not null,
     content bytea,
@@ -11,4 +11,4 @@ create table public.files (
     uploaded_on date
 );
 
-grant select, insert, update, delete on public.files to anon;
+grant select, insert, update, delete on postgrest_tests.files to anon;

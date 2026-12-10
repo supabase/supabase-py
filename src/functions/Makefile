@@ -4,18 +4,6 @@ help::
 
 include ../../infra.mk
 
-FUNCTIONS_EXCLUDED_SERVICES := studio,gotrue,postgrest,mailpit,realtime,storage-api,imgproxy,logflare,vector,supavisor,postgres-meta
-
-start-infra:
-	@$(call retry_start_infra,$(call supabase_cleanup,functions-py-tests),supabase --workdir infra start -x $(FUNCTIONS_EXCLUDED_SERVICES))
-help::
-	@echo "  start-infra    -- start containers for tests"
-
-stop-infra:
-	supabase --workdir infra stop
-help::
-	@echo "  stop-infra     -- stop containers for tests"
-
 tests: pyrefly pytest
 help::
 	@echo "  tests          -- run all tests for supabase_functions package"

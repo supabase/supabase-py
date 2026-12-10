@@ -164,22 +164,10 @@ jobs:
       PYTHON_VERSION: ${{ matrix.python-version }}
       UV_RESOLUTION: ${{ matrix.resolution }}
       USES_SUPABASE_CLI: ${{ contains(fromJSON('["realtime", "storage", "auth", "postgrest", "functions"]'), matrix.package) }}
+      INFRA_EXCLUDED_SERVICES: studio
     steps:
       - name: Clone Repository
         uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
-
-      - name: Install supabase cli
-        if: ${{ env.USES_SUPABASE_CLI == 'true' }}
-        uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13 # v3.2.0
-        with:
-          version: latest
-
-      # The image versions come from the cli, so a new cli release must not
-      # reuse images cached by an older one.
-      - name: Print supabase cli version
-        if: ${{ env.USES_SUPABASE_CLI == 'true' }}
-        id: supabase-cli
-        run: echo "version=$(supabase --version | head -n 1)" >> "$GITHUB_OUTPUT"
 
       - *install-uv
       - *retry-install-uv
@@ -189,17 +177,19 @@ jobs:
       # fails the container start with "address already in use".
       - name: Reserve infra ports
         if: ${{ env.USES_SUPABASE_CLI == 'true' }}
-        run: sudo sysctl -w net.ipv4.ip_local_reserved_ports=54320-54329,55320-55329,56320-56329,57320-57329,59320-59329
+        run: sudo sysctl -w net.ipv4.ip_local_reserved_ports=53320-53329
 
       # Pulling images from the registries on every job gets throttled
-      # (429 / "Data limit exceeded"), so reuse the images between runs.
+      # (429 / "Data limit exceeded"), so reuse the images between runs. The
+      # cli that infra.mk pins picks the image versions, and every job and the
+      # examples start the same stack, so they share one cache.
       - name: Cache docker images
         if: ${{ env.USES_SUPABASE_CLI == 'true' }}
         id: docker-images
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: /tmp/docker-images
-          key: docker-images-${{ matrix.package }}-${{ steps.supabase-cli.outputs.version }}-${{ hashFiles(format('src/{0}/infra/**', matrix.package)) }}
+          key: docker-images-${{ hashFiles('infra.mk', 'supabase/config.jsonc') }}
 
       - name: Load cached docker images
         if: ${{ steps.docker-images.outputs.cache-hit == 'true' }}
@@ -237,6 +227,8 @@ jobs:
     if: ${{ needs.changes.outputs.examples == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    env:
+      INFRA_EXCLUDED_SERVICES: studio
     defaults:
       run:
         working-directory: examples
@@ -249,17 +241,17 @@ jobs:
         with:
           python-version: "3.12"
 
-      # The ports of the examples stack, for the reason the test job gives.
+      # For the reason the test job gives.
       - name: Reserve infra ports
-        run: sudo sysctl -w net.ipv4.ip_local_reserved_ports=58320-58329
+        run: sudo sysctl -w net.ipv4.ip_local_reserved_ports=53320-53329
 
-      # The Makefile pins the cli, which picks the image versions.
+      # The same cache as the test job, for the same stack.
       - name: Cache docker images
         id: docker-images
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: /tmp/docker-images
-          key: docker-images-examples-${{ hashFiles('examples/Makefile', 'examples/supabase/config.jsonc') }}
+          key: docker-images-${{ hashFiles('infra.mk', 'supabase/config.jsonc') }}
 
       - name: Load cached docker images
         if: ${{ steps.docker-images.outputs.cache-hit == 'true' }}
@@ -269,7 +261,7 @@ jobs:
         run: uv sync --frozen --package taskboard
 
       - name: Start the local stack
-        run: make start
+        run: make start-infra
 
       - name: Check the generated types
         run: make check-types

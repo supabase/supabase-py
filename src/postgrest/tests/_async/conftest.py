@@ -8,7 +8,8 @@ from supabase_utils.http.adapters.httpx import AsyncHttpxSession
 
 from postgrest import AsyncPostgrestClient
 
-REST_URL = "http://127.0.0.1:56321/rest/v1"
+REST_URL = "http://127.0.0.1:53321/rest/v1"
+SCHEMA = "postgrest_tests"
 
 
 def httpx_client() -> AsyncClient:
@@ -38,6 +39,7 @@ async def postgrest_client(
 ) -> AsyncIterable[AsyncPostgrestClient]:
     async with AsyncPostgrestClient(
         base_url=REST_URL,
+        schema=SCHEMA,
         http_session=request.param(),
     ) as client:
         yield client

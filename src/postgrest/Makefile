@@ -18,18 +18,6 @@ help::
 
 include ../../infra.mk
 
-POSTGREST_EXCLUDED_SERVICES := studio,gotrue,mailpit,realtime,storage-api,imgproxy,edge-runtime,logflare,vector,supavisor,postgres-meta
-
-start-infra:
-	@$(call retry_start_infra,$(call supabase_cleanup,postgrest-py-tests),supabase --workdir infra start -x $(POSTGREST_EXCLUDED_SERVICES))
-help::
-	@echo "  start-infra    -- start containers for tests"
-
-stop-infra:
-	supabase --workdir infra stop
-help::
-	@echo "  stop-infra     -- stop containers for tests"
-
 clean:
 	rm -rf htmlcov .pytest_cache .ruff_cache
 	rm -f .coverage coverage.xml

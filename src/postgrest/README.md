@@ -35,7 +35,7 @@ from supabase_utils.http.adapters.httpx import AsyncHttpxSession
 
 async def main() -> None:
     async with AsyncPostgrestClient(
-        "http://127.0.0.1:56321/rest/v1", AsyncHttpxSession(AsyncClient())
+        "http://127.0.0.1:54321/rest/v1", AsyncHttpxSession(AsyncClient())
     ) as client:
         response = await client.from_("countries").select("*").execute()
         print(response.data)
@@ -93,10 +93,7 @@ await client.rpc("foobar", {"arg1": "value1", "arg2": "value2"}).execute()
 
 ## Local development
 
-Start a local PostgREST with the
-[Supabase CLI](https://supabase.com/docs/guides/local-development/cli/getting-started).
-It listens on <http://127.0.0.1:56321/rest/v1>:
-
-```sh
-supabase --workdir infra start
-```
+The tests run against the local Supabase stack of the repository, which
+`make start-infra` starts. Its PostgREST listens on
+<http://127.0.0.1:53321/rest/v1>, and the tables of the tests are in the
+`postgrest_tests` schema.

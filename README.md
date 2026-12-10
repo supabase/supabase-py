@@ -58,8 +58,10 @@ Storage `list()` needs Storage v1.19.0 or newer.
 ## Local Development
 
 You need [uv](https://docs.astral.sh/uv/), `make`, and for the `auth`,
-`functions`, `postgrest`, `storage` and `realtime` tests, the Supabase CLI and
-Docker.
+`functions`, `postgrest`, `storage` and `realtime` tests and the examples,
+Node.js for `npx` and Docker. They all run against one local Supabase stack in
+[`supabase/`](supabase), on the Supabase CLI release that [`infra.mk`](infra.mk)
+pins.
 
 ```bash
 git clone https://github.com/supabase/supabase-py.git
@@ -74,7 +76,8 @@ run it from the root:
 make ci              # run every check and test, as CI does
 make realtime.tests  # run the tests of one package
 make install-hooks   # install the git hooks
-make stop-infra      # stop the test containers
+make start-infra     # start the local stack, which the tests also do
+make stop-infra      # stop it
 make clean           # delete test and cache files
 make help            # list every target
 ```

@@ -1,8 +1,9 @@
 """The tables of the typed query builder tests, declared by hand the way the
 generator will declare them, over the schema of
-`infra/supabase/migrations/20240102000000_typed_api.sql`,
-`20240106000000_relations.sql`, `20240109000000_server_time.sql` and
-`20240110000000_numeric.sql`."""
+`supabase/migrations/20240102000000_postgrest_typed_api.sql`,
+`20240106000000_postgrest_relations.sql`,
+`20240109000000_postgrest_server_time.sql` and
+`20240110000000_postgrest_numeric.sql` at the root of the repository."""
 
 from __future__ import annotations
 
@@ -65,7 +66,7 @@ class Books(Table[BooksRow, BooksInsert, BooksUpdate]):
     next_publication = ComputedField[BooksRow, date]("next_publication", date)
     __primary_key__ = (id,)
     __computed_fields__ = (title_upper, next_publication)
-    __schema__ = "public"
+    __schema__ = "postgrest_tests"
 
 
 class BookTitlesRow(BaseModel):
