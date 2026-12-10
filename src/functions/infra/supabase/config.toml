@@ -1,0 +1,41 @@
+project_id = "functions-py-tests"
+
+[api]
+enabled = true
+port = 59321
+
+[db]
+port = 59322
+shadow_port = 59320
+major_version = 15
+
+[db.pooler]
+enabled = false
+port = 59329
+
+[realtime]
+enabled = false
+
+[studio]
+enabled = false
+port = 59323
+
+[local_smtp]
+enabled = false
+port = 59324
+
+[storage]
+enabled = false
+
+[auth]
+enabled = false
+
+[analytics]
+enabled = false
+port = 59327
+vector_port = 59328
+
+[edge_runtime]
+enabled = true
+policy = "per_worker"
+inspector_port = 59326

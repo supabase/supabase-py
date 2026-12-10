@@ -163,7 +163,7 @@ jobs:
     env:
       PYTHON_VERSION: ${{ matrix.python-version }}
       UV_RESOLUTION: ${{ matrix.resolution }}
-      USES_SUPABASE_CLI: ${{ contains(fromJSON('["realtime", "storage", "auth", "postgrest"]'), matrix.package) }}
+      USES_SUPABASE_CLI: ${{ contains(fromJSON('["realtime", "storage", "auth", "postgrest", "functions"]'), matrix.package) }}
     steps:
       - name: Clone Repository
         uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
@@ -189,7 +189,7 @@ jobs:
       # fails the container start with "address already in use".
       - name: Reserve infra ports
         if: ${{ env.USES_SUPABASE_CLI == 'true' }}
-        run: sudo sysctl -w net.ipv4.ip_local_reserved_ports=54320-54329,55320-55329,56320-56329,57320-57329
+        run: sudo sysctl -w net.ipv4.ip_local_reserved_ports=54320-54329,55320-55329,56320-56329,57320-57329,59320-59329
 
       # Pulling images from the registries on every job gets throttled
       # (429 / "Data limit exceeded"), so reuse the images between runs.
