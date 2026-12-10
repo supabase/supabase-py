@@ -24,7 +24,7 @@ INFRA_LOCK := $(REPO_ROOT)/supabase/.temp/start-infra.lock
 define retry_start_infra
 attempt=1; \
 while true; do \
-	if $(1); then sleep 2; exit 0; fi; \
+	if $(1); then sleep 2; break; fi; \
 	$(infra_cleanup); \
 	if [ $$attempt -ge $(INFRA_START_ATTEMPTS) ]; then \
 		echo "Starting infrastructure failed after $(INFRA_START_ATTEMPTS) attempts" >&2; \
@@ -47,7 +47,8 @@ $(SIGNING_KEYS):
 .PHONY: start-infra stop-infra reset-infra
 
 # Test suites that run at once share the stack, so only one of them starts it
-# and the others wait. A running stack gets the migrations it lacks.
+# and the others wait. A running or restarted stack gets the migrations it
+# lacks.
 start-infra: $(SIGNING_KEYS)
 	@mkdir -p $(dir $(INFRA_LOCK)); \
 	waited=0; \
@@ -60,11 +61,10 @@ start-infra: $(SIGNING_KEYS)
 	done; \
 	trap 'rmdir $(INFRA_LOCK)' EXIT; \
 	trap 'exit 1' INT TERM; \
-	if $(SUPABASE) --workdir $(REPO_ROOT) status >/dev/null 2>&1; then \
-		$(SUPABASE) --workdir $(REPO_ROOT) migration up; \
-	else \
+	if ! $(SUPABASE) --workdir $(REPO_ROOT) status >/dev/null 2>&1; then \
 		$(call retry_start_infra,$(SUPABASE) --workdir $(REPO_ROOT) start $(if $(INFRA_EXCLUDED_SERVICES),-x $(INFRA_EXCLUDED_SERVICES))); \
-	fi
+	fi; \
+	$(SUPABASE) --workdir $(REPO_ROOT) migration up
 help::
 	@echo "  start-infra    -- start the local stack the tests run against"
 
