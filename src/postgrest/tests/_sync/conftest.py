@@ -6,7 +6,7 @@ from supabase_utils.http.adapters.httpx import HttpxSession
 
 from postgrest import SyncPostgrestClient
 
-REST_URL = "http://127.0.0.1:53321/rest/v1"
+REST_URL = "http://127.0.0.1:23321/rest/v1"
 SCHEMA = "postgrest_tests"
 
 

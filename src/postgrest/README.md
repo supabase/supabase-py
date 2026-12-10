@@ -95,5 +95,5 @@ await client.rpc("foobar", {"arg1": "value1", "arg2": "value2"}).execute()
 
 The tests run against the local Supabase stack of the repository, which
 `make start-infra` starts. Its PostgREST listens on
-<http://127.0.0.1:53321/rest/v1>, and the tables of the tests are in the
+<http://127.0.0.1:23321/rest/v1>, and the tables of the tests are in the
 `postgrest_tests` schema.

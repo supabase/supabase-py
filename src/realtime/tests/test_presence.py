@@ -48,7 +48,7 @@ def raw_diff(joins: object, leaves: object) -> RawPresenceDiff:
     return RawPresenceDiff.model_validate({"joins": joins, "leaves": leaves})
 
 
-URL = os.getenv("SUPABASE_URL") or "http://127.0.0.1:53321"
+URL = os.getenv("SUPABASE_URL") or "http://127.0.0.1:23321"
 PUBLISHABLE_KEY = (
     os.getenv("SUPABASE_PUBLISHABLE_KEY")
     or "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZS1kZW1vIiwicm9sZSI6ImFub24iLCJleHAiOjE5ODM4MTI5OTZ9.CRXP1A7WOeoJeXxjNni43kdQwgnWNReilDMblYTn_I0"

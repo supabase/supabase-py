@@ -22,8 +22,8 @@ make tests              # type check it and run its tests
 
 The Makefile runs the Supabase CLI release that `SUPABASE_CLI_VERSION` in
 [`infra.mk`](../infra.mk) pins through `npx`. Pass `SUPABASE=supabase` to use
-the CLI on your `PATH` instead. The stack uses ports 53320 to 53327, and Studio
-runs on <http://127.0.0.1:53323>.
+the CLI on your `PATH` instead. The stack uses ports 23320 to 23327, and Studio
+runs on <http://127.0.0.1:23323>.
 
 ## Layout
 

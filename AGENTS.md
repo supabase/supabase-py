@@ -40,6 +40,8 @@ Setup and commands:
   Supabase stack in `supabase/`, which every package and the examples share;
   `make stop-infra` when done. Test objects of a package live in their own
   schema, like `postgrest_tests`, so they stay out of the example types.
+- The stack publishes host ports below 32768, outside the Linux ephemeral range,
+  so an outgoing connection on the runner can never hold one. Keep them there.
 - Fast loop for tests that need no infra: from `src/<pkg>`,
   `uv run --frozen --package <import name> pytest tests/<file>.py`.
 - Code must run on Python 3.12, CI tests 3.12 to 3.15
