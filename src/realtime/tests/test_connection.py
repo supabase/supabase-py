@@ -41,7 +41,7 @@ from realtime.types import ChannelEvents
 load_dotenv()
 
 
-SUPABASE_URL = os.getenv("SUPABASE_URL") or "http://127.0.0.1:53321"
+SUPABASE_URL = os.getenv("SUPABASE_URL") or "http://127.0.0.1:23321"
 SCHEMA = "realtime_tests"
 PUBLISHABLE_KEY = (
     os.getenv("SUPABASE_PUBLISHABLE_KEY")

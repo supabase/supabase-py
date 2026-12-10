@@ -172,13 +172,6 @@ jobs:
       - *install-uv
       - *retry-install-uv
 
-      # The supabase cli publishes host ports inside the ephemeral range, and
-      # parallel image pulls can take one as an outgoing source port, which
-      # fails the container start with "address already in use".
-      - name: Reserve infra ports
-        if: ${{ env.USES_SUPABASE_CLI == 'true' }}
-        run: sudo sysctl -w net.ipv4.ip_local_reserved_ports=53320-53329
-
       # Pulling images from the registries on every job gets throttled
       # (429 / "Data limit exceeded"), so reuse the images between runs. The
       # cli that infra.mk pins picks the image versions, and every job and the
@@ -240,10 +233,6 @@ jobs:
         uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           python-version: "3.12"
-
-      # For the reason the test job gives.
-      - name: Reserve infra ports
-        run: sudo sysctl -w net.ipv4.ip_local_reserved_ports=53320-53329
 
       # The same cache as the test job, for the same stack.
       - name: Cache docker images

@@ -5,15 +5,15 @@
   "project_id": "supabase-py",
 
   "api": {
-    "port": 53321,
+    "port": 23321,
     "schemas": ["public", "graphql_public", "postgrest_tests", "realtime_tests"],
     "extra_search_path": ["public", "extensions"],
     "max_rows": 1000
   },
 
   "db": {
-    "port": 53322,
-    "shadow_port": 53320,
+    "port": 23322,
+    "shadow_port": 23320,
     "major_version": 17,
     "seed": {
       "enabled": true,
@@ -27,12 +27,12 @@
 
   "studio": {
     "enabled": true,
-    "port": 53323
+    "port": 23323
   },
 
   "local_smtp": {
     "enabled": true,
-    "port": 53324
+    "port": 23324
   },
 
   "storage": {
@@ -107,12 +107,12 @@
   "edge_runtime": {
     "enabled": true,
     "policy": "per_worker",
-    "inspector_port": 53383,
+    "inspector_port": 23383,
     "deno_version": 2
   },
 
   "analytics": {
     "enabled": false,
-    "port": 53327
+    "port": 23327
   }
 }
