@@ -80,7 +80,7 @@ def mock_app_metadata() -> dict[str, list[str]]:
 
 AUTH_URL = "http://127.0.0.1:23321/auth/v1"
 
-MAILPIT_URL = "http://127.0.0.1:53324/api/v1"
+MAILPIT_URL = "http://127.0.0.1:23324/api/v1"
 
 GOTRUE_JWT_SECRET = "super-secret-jwt-token-with-at-least-32-characters-long"
 

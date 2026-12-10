@@ -6,7 +6,13 @@
 
   "api": {
     "port": 23321,
-    "schemas": ["public", "graphql_public", "postgrest_tests", "realtime_tests"],
+    "schemas": [
+      "public",
+      "graphql_public",
+      "postgrest_tests",
+      "realtime_tests",
+      "supabase_tests"
+    ],
     "extra_search_path": ["public", "extensions"],
     "max_rows": 1000
   },

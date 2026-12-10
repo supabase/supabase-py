@@ -8,7 +8,7 @@ tests: pyrefly pytest
 help::
 	@echo "  tests          -- run all tests for supabase package"
 
-pytest:
+pytest: start-infra
 	uv run --package supabase pytest --cov=./ --cov-report=xml --cov-report=html -vv
 help::
 	@echo "  pytest         -- run pytest on supabase package"
@@ -17,6 +17,8 @@ pyrefly:
 	uv run --package supabase pyrefly check
 help::
 	@echo "  pyrefly        -- run pyrefly on supabase"
+
+include ../../infra.mk
 
 clean:
 	rm -rf htmlcov .pytest_cache .ruff_cache
