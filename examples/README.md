@@ -30,7 +30,10 @@ runs on <http://127.0.0.1:53323>.
 - [`../supabase/`](../supabase) is the shared stack: `config.jsonc`, the
   migrations, the seed and the Edge Functions. The test objects of the packages
   live in their own schemas, like `postgrest_tests`, so `make types` only
-  generates the `public` schema of the examples.
+  generates the `public` schema of the examples. Some of its settings are only
+  there for those tests, like anonymous sign-ins, the fake Twilio and Google
+  credentials and the PostgREST settings on the `authenticator` role, so do not
+  copy it as the config of a real project.
 - [`taskboard/`](taskboard) is a Python project of the uv workspace, so it runs
   on the packages under `src/`.
 

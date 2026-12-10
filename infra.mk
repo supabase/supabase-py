@@ -15,17 +15,18 @@ SIGNING_KEYS := $(REPO_ROOT)/supabase/signing_keys.json
 INFRA_EXCLUDED_SERVICES ?=
 
 INFRA_START_ATTEMPTS := 3
+INFRA_LOCK := $(REPO_ROOT)/supabase/.temp/start-infra.lock
 
 # Start the stack, retrying after cleaning up a partial start. A failed start
 # can leave containers holding host ports, which makes every following attempt
-# fail with "address already in use".
+# fail with "address already in use". The first attempt keeps the data of a
+# stopped stack.
 define retry_start_infra
 attempt=1; \
 while true; do \
-	$(infra_cleanup); \
 	if $(1); then sleep 2; exit 0; fi; \
+	$(infra_cleanup); \
 	if [ $$attempt -ge $(INFRA_START_ATTEMPTS) ]; then \
-		$(infra_cleanup); \
 		echo "Starting infrastructure failed after $(INFRA_START_ATTEMPTS) attempts" >&2; \
 		exit 1; \
 	fi; \
@@ -45,9 +46,22 @@ $(SIGNING_KEYS):
 
 .PHONY: start-infra stop-infra reset-infra
 
+# Test suites that run at once share the stack, so only one of them starts it
+# and the others wait. A running stack gets the migrations it lacks.
 start-infra: $(SIGNING_KEYS)
-	@if $(SUPABASE) --workdir $(REPO_ROOT) status >/dev/null 2>&1; then \
-		echo "The local stack is already running"; \
+	@mkdir -p $(dir $(INFRA_LOCK)); \
+	waited=0; \
+	until mkdir $(INFRA_LOCK) 2>/dev/null; do \
+		if [ $$waited -ge 600 ]; then \
+			echo "Another start-infra holds $(INFRA_LOCK); remove it if none runs" >&2; \
+			exit 1; \
+		fi; \
+		sleep 2; waited=$$((waited + 2)); \
+	done; \
+	trap 'rmdir $(INFRA_LOCK)' EXIT; \
+	trap 'exit 1' INT TERM; \
+	if $(SUPABASE) --workdir $(REPO_ROOT) status >/dev/null 2>&1; then \
+		$(SUPABASE) --workdir $(REPO_ROOT) migration up; \
 	else \
 		$(call retry_start_infra,$(SUPABASE) --workdir $(REPO_ROOT) start $(if $(INFRA_EXCLUDED_SERVICES),-x $(INFRA_EXCLUDED_SERVICES))); \
 	fi
