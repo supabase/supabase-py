@@ -1,5 +1,4 @@
 import time
-import uuid
 
 import pytest
 from storage3 import StorageAPIError
@@ -14,26 +13,29 @@ from ..live_stack import (
     PASSWORD,
     PUBLISHABLE_KEY,
     ROW_LEVEL_SECURITY_VIOLATION,
+    SCHEMA,
     TRACEPARENT,
     URL,
     active_span,
     new_email,
     new_path,
-    third_party_token,
+    third_party_session,
 )
 from .conftest import SyncClientCallable
 
 
 def request_context(client: Client) -> dict[str, JSON]:
-    response = client.rpc("request_context").execute()
+    response = client.schema(SCHEMA).rpc("request_context").execute()
     assert isinstance(response.data, dict)
     return response.data
 
 
 def function_headers(client: Client) -> dict[str, JSON]:
-    body = client.functions.invoke("echo").json()
+    body = client.functions.invoke("inspect").json()
     assert isinstance(body, dict)
-    return body
+    headers = body["headers"]
+    assert isinstance(headers, dict)
+    return headers
 
 
 def upload(client: Client) -> None:
@@ -42,7 +44,7 @@ def upload(client: Client) -> None:
 
 def assert_anonymous(client: Client) -> None:
     assert request_context(client)["role"] == "anon"
-    assert function_headers(client)["authorization"] is None
+    assert function_headers(client).get("authorization") is None
     with pytest.raises(StorageAPIError, match=ROW_LEVEL_SECURITY_VIOLATION):
         upload(client)
 
@@ -53,7 +55,7 @@ def assert_signed_in(client: Client, session: Session) -> None:
     assert context["role"] == "authenticated"
     assert context["sub"] == str(session.user.id)
     assert context["authorization"] == authorization
-    assert function_headers(client)["authorization"] == authorization
+    assert function_headers(client).get("authorization") == authorization
     upload(client)
 
 
@@ -104,15 +106,15 @@ def test_signing_out_sends_the_api_key_again(
 def test_access_token_reaches_every_service(
     create_client: SyncClientCallable,
 ) -> None:
-    sub = str(uuid.uuid4())
-    token = third_party_token(sub)
+    session = third_party_session()
+    token = session.access_token
 
     with create_client(URL, PUBLISHABLE_KEY, access_token=lambda: token) as client:
         context = request_context(client)
         assert context["role"] == "authenticated"
-        assert context["sub"] == sub
+        assert context["sub"] == str(session.user.id)
         assert context["authorization"] == f"Bearer {token}"
-        assert function_headers(client)["authorization"] == f"Bearer {token}"
+        assert function_headers(client).get("authorization") == f"Bearer {token}"
         upload(client)
 
 

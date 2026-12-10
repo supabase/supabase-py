@@ -1,24 +1,23 @@
-"""The local Supabase stack of `infra/`, which `make start-infra` starts."""
+"""The shared local Supabase stack in `supabase/`, which `make start-infra`
+starts."""
 
-import base64
-import hashlib
-import hmac
-import json
 import re
-import time
 import uuid
 from collections.abc import Generator
 from contextlib import contextmanager
 
 from opentelemetry import context, trace
 from opentelemetry.trace import NonRecordingSpan, SpanContext, TraceFlags
+from supabase_auth import Session
 
-URL = "http://127.0.0.1:53321"
+from supabase.httpx import create_client
+
+URL = "http://127.0.0.1:23321"
 PUBLISHABLE_KEY = "sb_publishable_ACJWlzQHlZjBrEguHvfOxg_3BJgxAaH"
-JWT_SECRET = "super-secret-jwt-token-with-at-least-32-characters-long"
 PASSWORD = "password123"
 ROW_LEVEL_SECURITY_VIOLATION = "row-level security policy"
-BUCKET = "private"
+BUCKET = "supabase-tests"
+SCHEMA = "supabase_tests"
 TRACEPARENT = "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01"
 ORIGINATED_TRACEPARENT = re.compile(r"00-[0-9a-f]{32}-[0-9a-f]{16}-00")
 
@@ -35,24 +34,13 @@ def new_topic() -> str:
     return f"room-{uuid.uuid4()}"
 
 
-def _base64url(data: bytes) -> str:
-    return base64.urlsafe_b64encode(data).rstrip(b"=").decode()
-
-
-def third_party_token(sub: str) -> str:
-    """A JWT of an authenticated user, signed with the project's JWT secret."""
-    header = _base64url(json.dumps({"alg": "HS256", "typ": "JWT"}).encode())
-    claims = {
-        "sub": sub,
-        "role": "authenticated",
-        "aud": "authenticated",
-        "exp": int(time.time()) + 600,
-    }
-    payload = _base64url(json.dumps(claims).encode())
-    signature = hmac.new(
-        JWT_SECRET.encode(), f"{header}.{payload}".encode(), hashlib.sha256
-    ).digest()
-    return f"{header}.{payload}.{_base64url(signature)}"
+def third_party_session() -> Session:
+    """The session of a new user, whose access token stands in for one of a
+    third-party auth provider the project trusts."""
+    with create_client(URL, PUBLISHABLE_KEY) as client:
+        session = client.auth.sign_up(email=new_email(), password=PASSWORD).session
+    assert session is not None
+    return session
 
 
 @contextmanager

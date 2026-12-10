@@ -1,5 +1,4 @@
 import asyncio
-import uuid
 
 import pytest
 from realtime import RealtimeChannelOptions
@@ -15,28 +14,31 @@ from ..live_stack import (
     PASSWORD,
     PUBLISHABLE_KEY,
     ROW_LEVEL_SECURITY_VIOLATION,
+    SCHEMA,
     TRACEPARENT,
     URL,
     active_span,
     new_email,
     new_path,
     new_topic,
-    third_party_token,
+    third_party_session,
 )
 from .conftest import AsyncClientCallable
 
 
 async def request_context(client: AsyncClient) -> dict[str, JSON]:
-    response = await client.rpc("request_context").execute()
+    response = await client.schema(SCHEMA).rpc("request_context").execute()
     assert isinstance(response.data, dict)
     return response.data
 
 
 async def function_headers(client: AsyncClient) -> dict[str, JSON]:
-    response = await client.functions.invoke("echo")
+    response = await client.functions.invoke("inspect")
     body = response.json()
     assert isinstance(body, dict)
-    return body
+    headers = body["headers"]
+    assert isinstance(headers, dict)
+    return headers
 
 
 async def upload(client: AsyncClient) -> None:
@@ -51,7 +53,7 @@ async def join_private_channel(client: AsyncClient) -> None:
 
 async def assert_anonymous(client: AsyncClient) -> None:
     assert (await request_context(client))["role"] == "anon"
-    assert (await function_headers(client))["authorization"] is None
+    assert (await function_headers(client)).get("authorization") is None
     with pytest.raises(StorageAPIError, match=ROW_LEVEL_SECURITY_VIOLATION):
         await upload(client)
 
@@ -62,7 +64,7 @@ async def assert_signed_in(client: AsyncClient, session: Session) -> None:
     assert context["role"] == "authenticated"
     assert context["sub"] == str(session.user.id)
     assert context["authorization"] == authorization
-    assert (await function_headers(client))["authorization"] == authorization
+    assert (await function_headers(client)).get("authorization") == authorization
     await upload(client)
 
 
@@ -115,8 +117,8 @@ async def test_signing_out_sends_the_api_key_again(
 async def test_access_token_reaches_every_service(
     create_async_client: AsyncClientCallable,
 ) -> None:
-    sub = str(uuid.uuid4())
-    token = third_party_token(sub)
+    session = third_party_session()
+    token = session.access_token
 
     async def access_token() -> str:
         return token
@@ -126,9 +128,11 @@ async def test_access_token_reaches_every_service(
     ) as client:
         context = await request_context(client)
         assert context["role"] == "authenticated"
-        assert context["sub"] == sub
+        assert context["sub"] == str(session.user.id)
         assert context["authorization"] == f"Bearer {token}"
-        assert (await function_headers(client))["authorization"] == f"Bearer {token}"
+        assert (await function_headers(client)).get(
+            "authorization"
+        ) == f"Bearer {token}"
         await upload(client)
         await join_private_channel(client)
 
