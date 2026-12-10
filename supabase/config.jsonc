@@ -46,6 +46,9 @@
     "file_size_limit": "50MiB",
     "image_transformation": {
       "enabled": true
+    },
+    "vector": {
+      "enabled": true
     }
   },
 

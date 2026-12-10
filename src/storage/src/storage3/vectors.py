@@ -534,12 +534,11 @@ class StorageVectorsClient[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
         Returns:
             One page of the buckets, with the token of the next page.
         """
-        body = {"prefix": prefix, "maxResults": max_results, "nextToken": next_token}
+        body = remove_none(prefix=prefix, maxResults=max_results, nextToken=next_token)
         response = yield JSONRequest(
             method="POST",
             path=["ListVectorBuckets"],
             body=body,
-            exclude_none=True,
         )
         return _validate_model(response, ListVectorBucketsResponse)
 

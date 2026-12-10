@@ -64,6 +64,7 @@ start-infra: $(SIGNING_KEYS)
 	if ! $(SUPABASE) --workdir $(REPO_ROOT) status >/dev/null 2>&1; then \
 		$(call retry_start_infra,$(SUPABASE) --workdir $(REPO_ROOT) start $(if $(INFRA_EXCLUDED_SERVICES),-x $(INFRA_EXCLUDED_SERVICES))); \
 	fi; \
+	$(REPO_ROOT)/src/storage/infra/enable-versioning.sh $(SUPABASE_PROJECT_ID) || exit $$?; \
 	$(SUPABASE) --workdir $(REPO_ROOT) migration up
 help::
 	@echo "  start-infra    -- start the local stack the tests run against"
