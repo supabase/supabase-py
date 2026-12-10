@@ -1,4 +1,4 @@
-.PHONY: ci, default, clean, start-infra, stop-infra
+.PHONY: ci, default, clean
 
 PACKAGES := utils functions realtime storage auth postgrest supabase typegen
 FORALL_PKGS = $(foreach pkg, $(PACKAGES), $(pkg).$(1))
@@ -19,16 +19,7 @@ help::
 publish: $(call FORALL_PKGS,build)
 	uv publish
 
-# not all packages have infra, so just manually instantiate the ones that do for now
-start-infra: realtime.start-infra storage.start-infra auth.start-infra postgrest.start-infra functions.start-infra
-help::
-	@echo "  start-infra    -- Start all containers necessary for tests."
-	@echo "                    NOTE: it is not necessary to this command before running CI tests"
-
-stop-infra: realtime.stop-infra storage.stop-infra auth.stop-infra postgrest.stop-infra functions.stop-infra
-help::
-	@echo "  stop-infra     -- Stop all infra used by tests."
-	@echo "                    NOTE: run this command to ensure all containers are stopped after tests"
+include infra.mk
 
 snippets:
 	uv run --all-packages --all-extras python .github/scripts/check_markdown_snippets.py

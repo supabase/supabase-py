@@ -18,18 +18,6 @@ help::
 
 include ../../infra.mk
 
-REALTIME_EXCLUDED_SERVICES := studio,mailpit,edge-runtime,logflare,vector,supavisor,imgproxy,storage-api
-
-start-infra:
-	@$(call retry_start_infra,$(call supabase_cleanup,realtime-py-tests),supabase --workdir infra start -x $(REALTIME_EXCLUDED_SERVICES))
-help::
-	@echo "  stop-infra     -- start containers for tests"
-
-stop-infra:
-	supabase --workdir infra stop
-help::
-	@echo "  stop-infra     -- stop containers for tests"
-
 clean:
 	rm -rf htmlcov .pytest_cache .ruff_cache
 	rm -f .coverage coverage.xml

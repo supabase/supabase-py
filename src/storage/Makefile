@@ -4,18 +4,6 @@ help::
 
 include ../../infra.mk
 
-STORAGE_EXCLUDED_SERVICES := studio,gotrue,postgrest,mailpit,realtime,edge-runtime,logflare,vector,supavisor
-
-start-infra:
-	@$(call retry_start_infra,$(call supabase_cleanup,storage-py),supabase --workdir infra start -x $(STORAGE_EXCLUDED_SERVICES))
-help::
-	@echo "  start-infra    -- start containers for tests"
-
-stop-infra:
-	supabase --workdir infra stop
-help::
-	@echo "  stop-infra     -- stop containers for tests"
-
 tests: pyrefly pytest
 help::
 	@echo "  tests          -- run all tests for storage3"

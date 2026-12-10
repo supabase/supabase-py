@@ -36,8 +36,10 @@ Setup and commands:
 ## Checks
 
 - `make <pkg>.tests` runs pyrefly and pytest. For `auth`, `functions`,
-  `postgrest`, `storage` and `realtime`, pytest first starts Docker / Supabase
-  CLI infra; `make stop-infra` when done.
+  `postgrest`, `storage` and `realtime`, pytest first starts the one local
+  Supabase stack in `supabase/`, which every package and the examples share;
+  `make stop-infra` when done. Test objects of a package live in their own
+  schema, like `postgrest_tests`, so they stay out of the example types.
 - Fast loop for tests that need no infra: from `src/<pkg>`,
   `uv run --frozen --package <import name> pytest tests/<file>.py`.
 - Code must run on Python 3.12, CI tests 3.12 to 3.15

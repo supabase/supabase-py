@@ -20,7 +20,7 @@ if TYPE_CHECKING:
 @pytest.fixture(scope="session")
 def settings() -> Settings:
     if not os.environ.get("SUPABASE_URL"):
-        pytest.skip("Run `make start env` in examples/ and pass the .env file")
+        pytest.skip("Run `make start-infra env` in examples/ and pass the .env file")
     return Settings.from_env()
 
 

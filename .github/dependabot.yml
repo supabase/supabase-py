@@ -8,7 +8,6 @@ updates:
       default-days: 7
       exclude:
         - "supabase/sdk*"
-        - "supabase/setup-cli"
     target-branch: "main"
   - package-ecosystem: "pip"
     directory: "/"

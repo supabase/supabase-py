@@ -41,7 +41,8 @@ from realtime.types import ChannelEvents
 load_dotenv()
 
 
-SUPABASE_URL = os.getenv("SUPABASE_URL") or "http://127.0.0.1:54321"
+SUPABASE_URL = os.getenv("SUPABASE_URL") or "http://127.0.0.1:53321"
+SCHEMA = "realtime_tests"
 PUBLISHABLE_KEY = (
     os.getenv("SUPABASE_PUBLISHABLE_KEY")
     or "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZS1kZW1vIiwicm9sZSI6ImFub24iLCJleHAiOjE5ODM4MTI5OTZ9.CRXP1A7WOeoJeXxjNni43kdQwgnWNReilDMblYTn_I0"
@@ -94,7 +95,7 @@ async def realtime_send(
 ) -> None:
     """
     Trigger a `realtime.send` through PostgREST's rpc endpoint.
-    This is done through a public function created in the migration,
+    This is done through a function created in the migration,
     `send_realtime`, that internally calls the unexposed counterpart.
     """
     url = f"{SUPABASE_URL}/rest/v1/rpc/send_realtime"
@@ -102,6 +103,7 @@ async def realtime_send(
         "apikey": PUBLISHABLE_KEY,
         "Authorization": f"Bearer {token}",
         "Content-Type": "application/json",
+        "Content-Profile": SCHEMA,
     }
     data = {
         "payload": payload,
@@ -295,10 +297,18 @@ async def test_postgrest_changes(socket: RealtimeClient) -> None:
 
     channel_options = (
         RealtimeChannelOptions()
-        .postgres_changes(RealtimePostgresChangesListenEvent.ALL, table="todos")
-        .postgres_changes(RealtimePostgresChangesListenEvent.INSERT, table="todos")
-        .postgres_changes(RealtimePostgresChangesListenEvent.UPDATE, table="todos")
-        .postgres_changes(RealtimePostgresChangesListenEvent.DELETE, table="todos")
+        .postgres_changes(
+            RealtimePostgresChangesListenEvent.ALL, table="todos", schema=SCHEMA
+        )
+        .postgres_changes(
+            RealtimePostgresChangesListenEvent.INSERT, table="todos", schema=SCHEMA
+        )
+        .postgres_changes(
+            RealtimePostgresChangesListenEvent.UPDATE, table="todos", schema=SCHEMA
+        )
+        .postgres_changes(
+            RealtimePostgresChangesListenEvent.DELETE, table="todos", schema=SCHEMA
+        )
     )
 
     async with socket.channel("test-postgres-changes", channel_options) as chan:
@@ -324,7 +334,7 @@ async def test_postgrest_changes(socket: RealtimeClient) -> None:
         assert isinstance(delete, PostgresChangesMessage)
 
     assert insert.payload.event == RealtimePostgresChangesListenEvent.INSERT
-    assert insert.payload.schema_ == "public"
+    assert insert.payload.schema_ == SCHEMA
     assert insert.payload.table == "todos"
     assert insert.payload.commit_timestamp.tzinfo is not None
     assert insert.payload.old_record is None
@@ -357,8 +367,12 @@ async def test_postgrest_changes_on_different_tables(socket: RealtimeClient) -> 
 
     channel_options = (
         RealtimeChannelOptions()
-        .postgres_changes(RealtimePostgresChangesListenEvent.INSERT, table="todos")
-        .postgres_changes(RealtimePostgresChangesListenEvent.INSERT, table="messages")
+        .postgres_changes(
+            RealtimePostgresChangesListenEvent.INSERT, table="todos", schema=SCHEMA
+        )
+        .postgres_changes(
+            RealtimePostgresChangesListenEvent.INSERT, table="messages", schema=SCHEMA
+        )
     )
     async with socket.channel(
         "test-postgres-changes", options=channel_options
@@ -405,7 +419,7 @@ class Messages(Table[MessagesRow]):
     message = NullableColumn[MessagesRow, str]("message")
     inserted_at = Column[MessagesRow, datetime.datetime]("inserted_at")
     __primary_key__ = (id,)
-    __schema__ = "public"
+    __schema__ = SCHEMA
 
 
 @pytest.mark.asyncio
@@ -458,7 +472,9 @@ async def test_postgres_changes_can_wait_for_the_server_to_stream_them(
     await socket.set_auth(token)
     options = (
         RealtimeChannelOptions()
-        .postgres_changes(RealtimePostgresChangesListenEvent.INSERT, table="todos")
+        .postgres_changes(
+            RealtimePostgresChangesListenEvent.INSERT, table="todos", schema=SCHEMA
+        )
         .wait_for_postgres_changes()
     )
 
@@ -485,7 +501,9 @@ async def test_waiting_for_postgres_changes_raises_the_reason_of_the_server(
     options = (
         RealtimeChannelOptions()
         .postgres_changes(
-            RealtimePostgresChangesListenEvent.INSERT, table="does_not_exist"
+            RealtimePostgresChangesListenEvent.INSERT,
+            table="does_not_exist",
+            schema=SCHEMA,
         )
         .wait_for_postgres_changes()
     )
@@ -508,6 +526,7 @@ async def create_todo(access_token: str, todo: dict[str, object]) -> str:
         "apikey": PUBLISHABLE_KEY,
         "Authorization": f"Bearer {access_token}",
         "Content-Type": "application/json",
+        "Content-Profile": SCHEMA,
         "Accept": "application/vnd.pgrst.object+json",
         "Prefer": "return=representation",
     }
@@ -531,6 +550,7 @@ async def update_todo(access_token: str, id: str, todo: dict[str, object]) -> No
         "apikey": PUBLISHABLE_KEY,
         "Authorization": f"Bearer {access_token}",
         "Content-Type": "application/json",
+        "Content-Profile": SCHEMA,
     }
 
     async with (
@@ -551,6 +571,7 @@ async def create_message(access_token: str, message: dict[str, object]) -> int:
         "apikey": PUBLISHABLE_KEY,
         "Authorization": f"Bearer {access_token}",
         "Content-Type": "application/json",
+        "Content-Profile": SCHEMA,
         "Accept": "application/vnd.pgrst.object+json",
         "Prefer": "return=representation",
     }
@@ -574,6 +595,7 @@ async def delete_todo(access_token: str, id: str) -> None:
         "apikey": PUBLISHABLE_KEY,
         "Authorization": f"Bearer {access_token}",
         "Content-Type": "application/json",
+        "Content-Profile": SCHEMA,
     }
 
     async with (
