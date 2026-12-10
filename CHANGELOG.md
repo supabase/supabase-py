@@ -1,5 +1,58 @@
 # Changelog
 
+## [3.0.0-a3](https://github.com/supabase/supabase-py/compare/v3.0.0-a2...v3.0.0-a3) (2026-12-10)
+
+
+### ⚠ BREAKING CHANGES
+
+* **postgrest:** align the string builder with the typed api ([#2208](https://github.com/supabase/supabase-py/issues/2208))
+* **auth:** take keyword arguments in the sign-in methods ([#2206](https://github.com/supabase/supabase-py/issues/2206))
+* name every error class *Error with one casing ([#2203](https://github.com/supabase/supabase-py/issues/2203))
+* **supabase:** restore the stored session in create_client and create_async_client ([#2205](https://github.com/supabase/supabase-py/issues/2205))
+* count storage retries like RetryPolicy and drop the http_send timeout ([#2207](https://github.com/supabase/supabase-py/issues/2207))
+* one lifecycle for set_auth, closing and the HTTP status name ([#2202](https://github.com/supabase/supabase-py/issues/2202))
+* raise errors within their documented base classes ([#2204](https://github.com/supabase/supabase-py/issues/2204))
+* **storage:** align vector and analytics buckets with file buckets ([#2201](https://github.com/supabase/supabase-py/issues/2201))
+* snake_case fields, datetime timestamps and open enums in response models ([#2200](https://github.com/supabase/supabase-py/issues/2200))
+* **storage:** make upload and vector options keyword-only ([#2199](https://github.com/supabase/supabase-py/issues/2199))
+* rename enum members to upper case ([#2197](https://github.com/supabase/supabase-py/issues/2197))
+* export the types that public signatures use ([#2198](https://github.com/supabase/supabase-py/issues/2198))
+* **realtime:** make messages a method and default private() to True ([#2193](https://github.com/supabase/supabase-py/issues/2193))
+
+### Features
+
+* **auth:** add mfa recovery codes ([#2221](https://github.com/supabase/supabase-py/issues/2221)) ([6df8bf9](https://github.com/supabase/supabase-py/commit/6df8bf98cd05c2af023db690f26a19d2cf80f248))
+* **auth:** take keyword arguments in the sign-in methods ([#2206](https://github.com/supabase/supabase-py/issues/2206)) ([b750438](https://github.com/supabase/supabase-py/commit/b750438e7773755cbea7392a9479115537374d58))
+* **auth:** verify ES384 and ES512 jwts locally in get_claims ([#2190](https://github.com/supabase/supabase-py/issues/2190)) ([4210c1a](https://github.com/supabase/supabase-py/commit/4210c1ad1f1d51caaeb84c908c4e0dab18c70576))
+* export the types that public signatures use ([#2198](https://github.com/supabase/supabase-py/issues/2198)) ([69db287](https://github.com/supabase/supabase-py/commit/69db287c37ebe491c276b72621b20cfd43b30ac5))
+* name every error class *Error with one casing ([#2203](https://github.com/supabase/supabase-py/issues/2203)) ([96077bd](https://github.com/supabase/supabase-py/commit/96077bd9025d9d791eb6b81158e77776afca2d0d))
+* one lifecycle for set_auth, closing and the HTTP status name ([#2202](https://github.com/supabase/supabase-py/issues/2202)) ([b81da75](https://github.com/supabase/supabase-py/commit/b81da751b27b5e132db8a8d7723c9a91eb9e8742))
+* **postgrest:** align the string builder with the typed api ([#2208](https://github.com/supabase/supabase-py/issues/2208)) ([fc0ff2c](https://github.com/supabase/supabase-py/commit/fc0ff2ca4931705d4d0f244f3f7d47fbd2730808))
+* snake_case fields, datetime timestamps and open enums in response models ([#2200](https://github.com/supabase/supabase-py/issues/2200)) ([c253bae](https://github.com/supabase/supabase-py/commit/c253bae3e81e0a635ddfab67991d30e2a1fe2ef7))
+* **storage:** align vector and analytics buckets with file buckets ([#2201](https://github.com/supabase/supabase-py/issues/2201)) ([a346dcf](https://github.com/supabase/supabase-py/commit/a346dcf7939f346f8ebec574ffd668036d901413))
+* **supabase:** add access_token for third-party auth ([#2216](https://github.com/supabase/supabase-py/issues/2216)) ([4c72b80](https://github.com/supabase/supabase-py/commit/4c72b80dbd7ed30220224bb3feea1465652f30e0))
+* **supabase:** originate a trace context when no trace is active ([#2218](https://github.com/supabase/supabase-py/issues/2218)) ([41a1894](https://github.com/supabase/supabase-py/commit/41a1894dedc223c8c97b924834b23c09b0c16c1d))
+* **supabase:** propagate the active opentelemetry trace context ([#2219](https://github.com/supabase/supabase-py/issues/2219)) ([cc5b662](https://github.com/supabase/supabase-py/commit/cc5b66232bea78d242936341cdca7114cffad279))
+
+
+### Bug Fixes
+
+* **auth:** match list_clients and link_identity entries in sdk-compliance.yaml ([#2195](https://github.com/supabase/supabase-py/issues/2195)) ([14a85dd](https://github.com/supabase/supabase-py/commit/14a85ddc3c748810c1c35c0571366c5adabad73d))
+* count storage retries like RetryPolicy and drop the http_send timeout ([#2207](https://github.com/supabase/supabase-py/issues/2207)) ([e6b706d](https://github.com/supabase/supabase-py/commit/e6b706d65b7f4fedb9a97b3130b5b3d8ee587e38))
+* **functions:** only accept json values in a mapping or sequence invoke body ([#2191](https://github.com/supabase/supabase-py/issues/2191)) ([02193d9](https://github.com/supabase/supabase-py/commit/02193d9c3e30303ce393f95bac1fbf956917b333))
+* raise errors within their documented base classes ([#2204](https://github.com/supabase/supabase-py/issues/2204)) ([a936110](https://github.com/supabase/supabase-py/commit/a93611027d5b4280af10bf87fde32ed03b271447))
+* **realtime:** rejoin a channel after a server phx_error ([#2212](https://github.com/supabase/supabase-py/issues/2212)) ([5720fd2](https://github.com/supabase/supabase-py/commit/5720fd21982d54258d38beb53a6958e951e9ab86))
+* **storage:** list vector buckets without sending null options ([#2225](https://github.com/supabase/supabase-py/issues/2225)) ([9f76566](https://github.com/supabase/supabase-py/commit/9f765665c6a08ed1d9c2937b04ee34ad35a5e16d))
+* **storage:** make upload and vector options keyword-only ([#2199](https://github.com/supabase/supabase-py/issues/2199)) ([5a72704](https://github.com/supabase/supabase-py/commit/5a7270483f958a91a2cad6bedda2ff267a9b3c5f))
+* **supabase:** restore the stored session in create_client and create_async_client ([#2205](https://github.com/supabase/supabase-py/issues/2205)) ([c5ed0d1](https://github.com/supabase/supabase-py/commit/c5ed0d1323bbb730e2aa8848820cf46b3f4b6874))
+* **utils:** give errors the trace id that was sent on the wire ([#2220](https://github.com/supabase/supabase-py/issues/2220)) ([0d3466a](https://github.com/supabase/supabase-py/commit/0d3466aaed72874bebe8ccd2582d2c40ee0d256d))
+
+
+### Code Refactoring
+
+* **realtime:** make messages a method and default private() to True ([#2193](https://github.com/supabase/supabase-py/issues/2193)) ([741c692](https://github.com/supabase/supabase-py/commit/741c69272af7fd44d719f921403b9e79e3900e67))
+* rename enum members to upper case ([#2197](https://github.com/supabase/supabase-py/issues/2197)) ([359b6f1](https://github.com/supabase/supabase-py/commit/359b6f10470123c8f113ffeb628c2fcac9d15243))
+
 ## [3.0.0-a2](https://github.com/supabase/supabase-py/compare/v3.0.0-a1...v3.0.0-a2) (2026-12-03)
 
 
