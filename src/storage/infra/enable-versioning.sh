@@ -1,10 +1,15 @@
 #!/usr/bin/env bash
 # The Supabase CLI does not expose storage-api's STORAGE_VERSIONING_ENABLED, so
 # this recreates the storage container it started with the flag set. A container
-# that already has it is left running.
+# that already has it is left running, and a stack started without storage is
+# left as it is.
 set -euo pipefail
 
 container="supabase_storage_${1:?usage: enable-versioning.sh <project id>}"
+
+if ! docker inspect "$container" > /dev/null 2>&1; then
+  exit 0
+fi
 
 env="$(docker inspect "$container" --format '{{range .Config.Env}}{{println .}}{{end}}')"
 if grep -qx 'STORAGE_VERSIONING_ENABLED=true' <<< "$env"; then
