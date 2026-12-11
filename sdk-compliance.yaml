@@ -1984,9 +1984,6 @@ features:
     status: implemented
     note: "Via the standard pyiceberg RestCatalog returned by catalog()."
     no_public_symbols: true
-  storage.analytics.register_table: not_implemented
-  storage.analytics.rename_table: not_implemented
-  storage.analytics.update_namespace_properties: not_implemented
 
 supporting_symbols:
   - dropped_headers
