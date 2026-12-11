@@ -123,6 +123,28 @@ reach `aal2`. Each code works once.
 client.mfa.recovery_codes.verify("K4M9-X7QP-2AB8-HT3Z")
 ```
 
+## Passkeys
+
+The client runs the server side of the WebAuthn ceremony. The browser runs the
+rest: pass it the options, and send back the credential that
+`PublicKeyCredential.toJSON()` returns.
+
+```python
+from supabase_utils.types import JSON
+
+credential: dict[str, JSON] = {}  # From the browser
+
+authentication = client.passkey.start_authentication()
+# The browser calls navigator.credentials.get(authentication.options)
+response = client.passkey.verify_authentication(
+    challenge_id=authentication.challenge_id, credential=credential
+)
+```
+
+Registering works the same way with `start_registration` and
+`verify_registration`. On a server, `admin.passkey` lists and deletes the
+passkeys of a user.
+
 ## OAuth 2.1 server consent
 
 When your project acts as an OAuth 2.1 server, your consent page receives an

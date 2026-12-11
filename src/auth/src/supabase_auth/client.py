@@ -89,6 +89,10 @@ from .oauth_server import (
     AsyncSupabaseAuthOAuthServerClient,
     SyncSupabaseAuthOAuthServerClient,
 )
+from .passkey import (
+    AsyncSupabaseAuthPasskeyClient,
+    SyncSupabaseAuthPasskeyClient,
+)
 from .session import (
     AsyncMemoryStorage,
     AsyncSupportedStorage,
@@ -659,6 +663,12 @@ class AsyncSupabaseAuthClient(
             _session_manager=self._session_manager,
         )
         self.oauth = AsyncSupabaseAuthOAuthServerClient(
+            base_url=self.base_url,
+            executor=executor,
+            default_headers=default_headers,
+            _session_manager=self._session_manager,
+        )
+        self.passkey = AsyncSupabaseAuthPasskeyClient(
             base_url=self.base_url,
             executor=executor,
             default_headers=default_headers,
@@ -1687,6 +1697,12 @@ class SyncSupabaseAuthClient(SupabaseAuthHttpClient[SyncHttpIO, _SyncSessionMana
             _session_manager=self._session_manager,
         )
         self.oauth = SyncSupabaseAuthOAuthServerClient(
+            base_url=self.base_url,
+            executor=executor,
+            default_headers=default_headers,
+            _session_manager=self._session_manager,
+        )
+        self.passkey = SyncSupabaseAuthPasskeyClient(
             base_url=self.base_url,
             executor=executor,
             default_headers=default_headers,
