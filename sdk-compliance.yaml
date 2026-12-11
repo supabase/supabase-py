@@ -422,14 +422,62 @@ features:
     supporting_symbols:
       - UpdateSSOProviderParams
 
-  auth.passkey.register_passkey: not_implemented
-  auth.passkey.sign_in_with_passkey: not_implemented
-  auth.passkey.delete_passkey: not_implemented
-  auth.passkey.list_passkeys: not_implemented
-  auth.passkey.update_passkey: not_implemented
+  auth.passkey.register_passkey:
+    status: implemented
+    note: "Accessible via passkey.start_registration() and passkey.verify_registration(challenge_id=..., credential=...). The WebAuthn ceremony runs where the authenticator is, like a browser, and the credential is passed as the JSON PublicKeyCredential.toJSON() returns."
+    symbols:
+      - AsyncSupabaseAuthPasskeyClient.start_registration
+      - AsyncSupabaseAuthPasskeyClient.verify_registration
+      - SyncSupabaseAuthPasskeyClient.start_registration
+      - SyncSupabaseAuthPasskeyClient.verify_registration
+    supporting_symbols:
+      - Passkey
+      - PasskeyCeremonyOptions
+  auth.passkey.sign_in_with_passkey:
+    status: implemented
+    note: "Accessible via passkey.start_authentication(captcha_token=...) and passkey.verify_authentication(challenge_id=..., credential=...), which saves the session and emits SIGNED_IN. The WebAuthn ceremony runs where the authenticator is, like a browser."
+    symbols:
+      - AsyncSupabaseAuthPasskeyClient.start_authentication
+      - AsyncSupabaseAuthPasskeyClient.verify_authentication
+      - SyncSupabaseAuthPasskeyClient.start_authentication
+      - SyncSupabaseAuthPasskeyClient.verify_authentication
+    supporting_symbols:
+      - PasskeyCeremonyOptions
+  auth.passkey.delete_passkey:
+    status: implemented
+    note: "Accessible via passkey.delete_passkey(passkey_id)."
+    symbols:
+      - AsyncSupabaseAuthPasskeyClient.delete_passkey
+      - SyncSupabaseAuthPasskeyClient.delete_passkey
+  auth.passkey.list_passkeys:
+    status: implemented
+    note: "Accessible via passkey.list_passkeys(), which returns a list of passkeys."
+    symbols:
+      - AsyncSupabaseAuthPasskeyClient.list_passkeys
+      - SyncSupabaseAuthPasskeyClient.list_passkeys
+    supporting_symbols:
+      - Passkey
+  auth.passkey.update_passkey:
+    status: implemented
+    note: "Accessible via passkey.update_passkey(passkey_id, friendly_name=...)."
+    symbols:
+      - AsyncSupabaseAuthPasskeyClient.update_passkey
+      - SyncSupabaseAuthPasskeyClient.update_passkey
+    supporting_symbols:
+      - Passkey
 
-  auth.passkey_admin.list_passkeys: not_implemented
-  auth.passkey_admin.delete_passkey: not_implemented
+  auth.passkey_admin.list_passkeys:
+    status: implemented
+    note: "Accessible via admin.passkey.list_passkeys(user_id), which returns a list of passkeys."
+    symbols:
+      - SupabaseAuthAdminPasskey.list_passkeys
+    supporting_symbols:
+      - Passkey
+  auth.passkey_admin.delete_passkey:
+    status: implemented
+    note: "Accessible via admin.passkey.delete_passkey(user_id=..., passkey_id=...)."
+    symbols:
+      - SupabaseAuthAdminPasskey.delete_passkey
 
   auth.oauth_server.approve_authorization:
     status: implemented
@@ -2036,12 +2084,16 @@ supporting_symbols:
   - AsyncSupabaseAuthOAuthServerClient
   - SyncSupabaseAuthOAuthServerClient
   - SupabaseAuthOAuthServerHttpClient
+  - AsyncSupabaseAuthPasskeyClient
+  - SyncSupabaseAuthPasskeyClient
+  - SupabaseAuthPasskeyHttpClient
   - SupabaseAuthAdmin
   - AsyncSupabaseAuthAdmin
   - SyncSupabaseAuthAdmin
   - SupabaseAuthAdminCustomProviders
   - SupabaseAuthAdminMFA
   - SupabaseAuthAdminOAuth
+  - SupabaseAuthAdminPasskey
   - SupabaseAuthAdminSSO
   - AuthResponse
   - AuthError

@@ -44,6 +44,7 @@ from .types import (
     OAuthClient,
     OAuthClientListResponse,
     OAuthClientResponse,
+    Passkey,
     SignOutScope,
     SSOProvider,
     UpdateCustomProviderParams,
@@ -53,6 +54,7 @@ from .types import (
     UserList,
     UserResponse,
     _CustomOAuthProviderList,
+    _PasskeyList,
     _SSOProviderList,
 )
 from .version import __version__
@@ -508,6 +510,76 @@ class SupabaseAuthAdminSSO[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
             raise _handle_error_response(response)
 
 
+@dataclass
+class SupabaseAuthAdminPasskey[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
+    """
+    Contains the passkey administration methods.
+
+    Passkeys must be enabled in Supabase Auth.
+    """
+
+    executor: HttpIO
+    base_url: URL
+    default_headers: Headers
+
+    @handle_http_io
+    def list_passkeys(self, user_id: UUID | str) -> HttpMethod[list[Passkey]]:
+        """
+        Lists the passkeys of a user.
+
+        This function should only be called on a server.
+        Never expose your `service_role` key in the browser.
+
+        Args:
+            user_id: The identifier of the user.
+
+        Returns:
+            The passkeys of the user.
+
+        Raises:
+            ValueError: `user_id` is not a single path segment.
+        """
+        _validate_path_segment(user_id, "user_id")
+        response = yield EmptyRequest(
+            method="GET",
+            path=["admin", "users", str(user_id), "passkeys"],
+        )
+        return _validate_adapter(response, _PasskeyList)
+
+    @handle_http_io
+    def delete_passkey(
+        self,
+        *,
+        user_id: UUID | str,
+        passkey_id: UUID | str,
+    ) -> HttpMethod[None]:
+        """
+        Deletes a passkey of a user.
+
+        This function should only be called on a server.
+        Never expose your `service_role` key in the browser.
+
+        Args:
+            user_id: The identifier of the user.
+            passkey_id: The identifier of the passkey.
+
+        Returns:
+            `None`, once the passkey is deleted.
+
+        Raises:
+            AuthAPIError: The passkey does not exist.
+            ValueError: `user_id` or `passkey_id` is not a single path segment.
+        """
+        _validate_path_segment(user_id, "user_id")
+        _validate_path_segment(passkey_id, "passkey_id")
+        response = yield EmptyRequest(
+            method="DELETE",
+            path=["admin", "users", str(user_id), "passkeys", str(passkey_id)],
+        )
+        if not response.is_success:
+            raise _handle_error_response(response)
+
+
 class SupabaseAuthAdmin[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
     def __init__(
         self, executor: HttpIO, base_url: URL, default_headers: Headers
@@ -530,6 +602,9 @@ class SupabaseAuthAdmin[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
             )
         )
         self.sso: SupabaseAuthAdminSSO[HttpIO] = SupabaseAuthAdminSSO(
+            self.executor, self.base_url, default_headers
+        )
+        self.passkey: SupabaseAuthAdminPasskey[HttpIO] = SupabaseAuthAdminPasskey(
             self.executor, self.base_url, default_headers
         )
 

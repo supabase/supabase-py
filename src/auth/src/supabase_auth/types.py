@@ -995,6 +995,37 @@ class OAuthGrant(BaseModel):
     """When the grant was given"""
 
 
+class Passkey(BaseModel):
+    """A passkey (WebAuthn credential) registered to a user."""
+
+    id: UUID
+    """The identifier of the passkey."""
+    friendly_name: str | None = None
+    """The name of the passkey. The server generates it from the
+    authenticator that created the credential, like `iCloud Keychain`."""
+    created_at: datetime
+    """When the passkey was registered."""
+    last_used_at: datetime | None = None
+    """When the passkey was last used to sign in, if ever."""
+
+
+class PasskeyCeremonyOptions(BaseModel):
+    """The options for a WebAuthn ceremony, and the challenge they belong to."""
+
+    challenge_id: UUID
+    """The identifier of the challenge, to send back with the credential."""
+    options: dict[str, JSON]
+    """The options to pass to the WebAuthn API of the platform, like
+    `navigator.credentials.create()` or `navigator.credentials.get()` in a
+    browser. They are in the W3C WebAuthn JSON format, with binary fields
+    encoded as base64url strings."""
+    expires_at: int
+    """Unix time at which the challenge can no longer be used."""
+
+
+_PasskeyList: TypeAdapter[list[Passkey]] = TypeAdapter(list[Passkey])
+
+
 CustomProviderType = Literal["oauth2", "oidc"]
 """
 Type of a custom OIDC or OAuth provider: a generic OAuth 2.0 provider, or an

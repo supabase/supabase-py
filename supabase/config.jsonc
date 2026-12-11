@@ -112,6 +112,14 @@
         "max_frequency": "1s"
       }
     },
+    "passkey": {
+      "enabled": true
+    },
+    "webauthn": {
+      "rp_id": "localhost",
+      "rp_display_name": "Supabase Python tests",
+      "rp_origins": ["http://localhost:3000"]
+    },
     "external": {
       "google": {
         "enabled": true,

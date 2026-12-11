@@ -5,6 +5,7 @@ from .admin_api import (
     SupabaseAuthAdminCustomProviders,
     SupabaseAuthAdminMFA,
     SupabaseAuthAdminOAuth,
+    SupabaseAuthAdminPasskey,
     SupabaseAuthAdminSSO,
     SyncSupabaseAuthAdmin,
 )
@@ -37,6 +38,11 @@ from .mfa import (
 from .oauth_server import (
     AsyncSupabaseAuthOAuthServerClient,
     SyncSupabaseAuthOAuthServerClient,
+)
+from .passkey import (
+    AsyncSupabaseAuthPasskeyClient,
+    SupabaseAuthPasskeyHttpClient,
+    SyncSupabaseAuthPasskeyClient,
 )
 from .session import (
     AsyncMemoryStorage,
@@ -106,6 +112,8 @@ from .types import (
     OtpChannel,
     OtpType,
     Pagination,
+    Passkey,
+    PasskeyCeremonyOptions,
     Provider,
     SAMLAttribute,
     SAMLAttributeMapping,
@@ -138,6 +146,7 @@ __all__ = [
     "AsyncSupabaseAuthMFAClient",
     "AsyncSupabaseAuthMFARecoveryCodesClient",
     "AsyncSupabaseAuthOAuthServerClient",
+    "AsyncSupabaseAuthPasskeyClient",
     "AsyncSupportedStorage",
     "AuthAPIError",
     "AuthChangeEvent",
@@ -210,6 +219,8 @@ __all__ = [
     "OtpChannel",
     "OtpType",
     "Pagination",
+    "Passkey",
+    "PasskeyCeremonyOptions",
     "Provider",
     "SAMLAttribute",
     "SAMLAttributeMapping",
@@ -224,14 +235,17 @@ __all__ = [
     "SupabaseAuthAdminCustomProviders",
     "SupabaseAuthAdminMFA",
     "SupabaseAuthAdminOAuth",
+    "SupabaseAuthAdminPasskey",
     "SupabaseAuthAdminSSO",
     "SupabaseAuthHttpClient",
+    "SupabaseAuthPasskeyHttpClient",
     "SyncMemoryStorage",
     "SyncSupabaseAuthAdmin",
     "SyncSupabaseAuthClient",
     "SyncSupabaseAuthMFAClient",
     "SyncSupabaseAuthMFARecoveryCodesClient",
     "SyncSupabaseAuthOAuthServerClient",
+    "SyncSupabaseAuthPasskeyClient",
     "SyncSupportedStorage",
     "UpdateCustomProviderParams",
     "UpdateOAuthClientParams",
