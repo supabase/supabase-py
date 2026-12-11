@@ -125,9 +125,9 @@ client.mfa.recovery_codes.verify("K4M9-X7QP-2AB8-HT3Z")
 
 ## Passkeys
 
-The client runs the server side of the WebAuthn ceremony. The browser runs the
-rest: pass it the options, and send back the credential that
-`PublicKeyCredential.toJSON()` returns.
+The client talks to the server side of the WebAuthn ceremony in Supabase Auth.
+The browser runs the rest: pass it the options, and send back the credential
+that `PublicKeyCredential.toJSON()` returns.
 
 ```python
 from supabase_utils.types import JSON

@@ -529,6 +529,15 @@ class SupabaseAuthAdminPasskey[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
 
         This function should only be called on a server.
         Never expose your `service_role` key in the browser.
+
+        Args:
+            user_id: The identifier of the user.
+
+        Returns:
+            The passkeys of the user.
+
+        Raises:
+            ValueError: `user_id` is not a single path segment.
         """
         _validate_path_segment(user_id, "user_id")
         response = yield EmptyRequest(
@@ -549,6 +558,17 @@ class SupabaseAuthAdminPasskey[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
 
         This function should only be called on a server.
         Never expose your `service_role` key in the browser.
+
+        Args:
+            user_id: The identifier of the user.
+            passkey_id: The identifier of the passkey.
+
+        Returns:
+            `None`, once the passkey is deleted.
+
+        Raises:
+            AuthAPIError: The passkey does not exist.
+            ValueError: `user_id` or `passkey_id` is not a single path segment.
         """
         _validate_path_segment(user_id, "user_id")
         _validate_path_segment(passkey_id, "passkey_id")
