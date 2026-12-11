@@ -1,5 +1,17 @@
 # Changelog
 
+## [3.0.0-a4](https://github.com/supabase/supabase-py/compare/v3.0.0-a3...v3.0.0-a4) (2026-12-11)
+
+
+### Features
+
+* **auth:** add passkey and admin passkey apis ([#2229](https://github.com/supabase/supabase-py/issues/2229)) ([f84f0be](https://github.com/supabase/supabase-py/commit/f84f0be1f1b7e8b432e3cbac048efd1298781cba))
+
+
+### Bug Fixes
+
+* **storage:** drop iceberg capabilities removed from the registry ([#2230](https://github.com/supabase/supabase-py/issues/2230)) ([50313c3](https://github.com/supabase/supabase-py/commit/50313c3d94802983bf6272537e5bb044a1eb746d))
+
 ## [3.0.0-a3](https://github.com/supabase/supabase-py/compare/v3.0.0-a2...v3.0.0-a3) (2026-12-10)
 
 
