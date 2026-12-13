@@ -10,6 +10,9 @@ from postgrest import AsyncPostgrestClient, SyncPostgrestClient
 @pytest.mark.parametrize(
     "values, expected",
     [
+        ([], "in.()"),
+        ([""], 'in.("")'),
+        (["one", "", "two"], 'in.(one,"",two)'),
         (
             ['ACME, "Pro"', r"C:\Reports,2026"],
             r'in.("ACME, \"Pro\"","C:\\Reports,2026")',
