@@ -57,6 +57,7 @@ from .types import (
 )
 from .utils import (
     _in_members,
+    _jsonable,
     _quote,
     _renamed,
     _row_payload,
@@ -435,7 +436,7 @@ def pre_rpc(
     `params`, see `PostgrestClient.rpc`.
 
     A `GET` or `HEAD` request has no body, so `get` and `head` send the
-    arguments as query parameters, with a list as a PostgreSQL array literal.
+    arguments as query parameters.
     When PostgREST would read an argument as something else, see
     `_rpc_arguments_fit_query`, `get` sends a `POST` instead, which is
     neither read-only nor retried, and `head`, which has no such fallback,
@@ -445,7 +446,8 @@ def pre_rpc(
     if head and not fits_query:
         raise ValueError(
             "head sends the arguments as query parameters, where PostgREST "
-            "would read some of them as options or filters, or a None as text"
+            "would read some of them as options or filters, a None as text, "
+            "or a list or dict as text whose form depends on the parameter type"
         )
     method: HTTPRequestMethod = (
         "HEAD" if head else "GET" if get and fits_query else "POST"
@@ -453,14 +455,14 @@ def pre_rpc(
     headers = (
         Headers.from_mapping({"Prefer": f"count={count}"}) if count else Headers.empty()
     )
-    json, http_params = (
-        (
-            {},
-            URLQuery.from_mapping({k: _rpc_query_param(v) for k, v in params.items()}),
+    json: JSON = {}
+    http_params = URLQuery.empty()
+    if method in ("HEAD", "GET"):
+        http_params = URLQuery.from_mapping(
+            {k: _rpc_query_param(v) for k, v in params.items()}
         )
-        if method in ("HEAD", "GET")
-        else (dict(params), URLQuery.empty())
-    )
+    else:
+        json = _jsonable(dict(params), "rpc() takes a mapping of JSON arguments")
     return PostgrestRequest(
         path=["rpc", func],
         method=method,
@@ -1443,7 +1445,8 @@ def _head(request: PostgrestRequest) -> PostgrestRequest:
     if not _rpc_arguments_fit_query(arguments):
         raise ValueError(
             "head() sends the arguments as query parameters, where PostgREST "
-            "would read some of them as options or filters, or a None as text"
+            "would read some of them as options or filters, a None as text, "
+            "or a list or dict as text whose form depends on the parameter type"
         )
     query = request.query
     for name, value in arguments.items():
@@ -1533,7 +1536,7 @@ class CountedRequestBuilder[HttpIO: (SyncHttpIO, AsyncHttpIO), Data](
                 `HEAD` request cannot perform, or for a function call with an
                 argument PostgREST would read as something else as a query
                 parameter: one named like an option such as `limit`, a
-                `None`, or a value that starts like a filter.
+                `None`, a list or dict, or a value that starts like a filter.
 
         Examples:
             Count rows without reading them:
@@ -1968,7 +1971,8 @@ class RPCFilterRequestBuilder[HttpIO: (SyncHttpIO, AsyncHttpIO)](
         Raises:
             ValueError: If PostgREST would read an argument as something
                 else as a query parameter: one named like an option such as
-                `limit`, a `None`, or a value that starts like a filter.
+                `limit`, a `None`, a list or dict, or a value that starts like
+                a filter.
         """
         return HeadRequestBuilder(
             executor=self.executor,

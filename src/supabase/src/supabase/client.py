@@ -682,7 +682,9 @@ class SupabaseClient[
                 which carries its arguments and takes none of the other
                 parameters.
             arguments: The named arguments of the call.
-            read_only: Call the function with a read-only `GET` request.
+            read_only: Call the function with a read-only `GET` request,
+                or with a `POST` when an argument cannot be a query
+                parameter, such as a list or dict.
             params: Deprecated, use `arguments`.
             get: Deprecated, use `read_only`.
 

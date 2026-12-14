@@ -239,13 +239,7 @@ def _sanitize_array_param(values: Iterable[Any]) -> str:
 
 
 def _rpc_query_param(value: Any) -> Any:
-    """Format an RPC argument sent in the query string, as in GET or HEAD calls.
-
-    Lists and tuples become PostgreSQL array literals, since PostgREST keeps only
-    one value when a non-variadic argument is repeated.
-    """
-    if isinstance(value, (list, tuple)):
-        return _sanitize_array_param(value)
+    """Format an RPC argument sent in the query string, as in GET or HEAD calls."""
     if value is None:
         return ""
     if isinstance(value, (str, int, float)) and not isinstance(value, bool):
@@ -274,25 +268,19 @@ def _rpc_arguments_fit_query(params: Mapping[str, Any]) -> bool:
 
     It does not when a name is an option of the request, such as `limit`, or
     an embed path, when a value is `None`, which a query parameter can only
-    carry as text, when a value starts like a filter, such as `eq.x`, which
-    it applies to the result instead, or when a value is a nested list,
-    which the array literal of a query parameter flattens.
+    carry as text, when a value is a list, tuple or mapping, whose text
+    depends on the type of the parameter, `{1,2}` for an `int[]` and `[1,2]`
+    for a `jsonb`, or when a value starts like a filter, such as `eq.x`,
+    which it applies to the result instead.
     """
     return all(
         name not in _RESERVED_QUERY_PARAMETERS
         and "." not in name
         and value is not None
-        and not _is_nested_list(value)
+        and not isinstance(value, (list, tuple, Mapping))
         and not _FILTER_SYNTAX.match(str(_rpc_query_param(value)))
         for name, value in params.items()
     )
-
-
-def _is_nested_list(value: object) -> bool:
-    if not isinstance(value, (list, tuple)):
-        return False
-    elements: Sequence[object] = value
-    return any(isinstance(element, (list, tuple)) for element in elements)
 
 
 def is_http_url(url: URL) -> bool:

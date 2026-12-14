@@ -102,3 +102,7 @@ def test_array_elements_render_datetimes_as_iso_8601() -> None:
     value = datetime(2024, 1, 1, 12, tzinfo=UTC)
 
     assert _sanitize_array_param([value]) == "{2024-01-01T12:00:00+00:00}"
+
+
+def test_array_elements_quote_what_the_literal_would_misread() -> None:
+    assert _sanitize_array_param(["a,b", None, 'x"y']) == '{"a,b",NULL,"x\\"y"}'

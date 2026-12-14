@@ -18,45 +18,6 @@ from postgrest.types import CountMethod
 
 
 @pytest.mark.parametrize("head", [False, True])
-def test_rpc_query_params_send_lists_as_array_literals(head: bool) -> None:
-    with Client() as http:
-        client = SyncPostgrestClient(
-            "https://example.com", http_session=HttpxSession(client=http)
-        )
-        params: Any = {"ids": [1, 2, 3], "name": "x"}
-        rpc = client.rpc("sum_ids", params, read_only=True)
-        builder = rpc.head() if head else rpc
-
-        assert builder.request.query.get_list("ids") == ["{1,2,3}"]
-        assert builder.request.query["name"] == "x"
-
-
-def test_rpc_query_params_escape_array_elements() -> None:
-    with Client() as http:
-        client = SyncPostgrestClient(
-            "https://example.com", http_session=HttpxSession(client=http)
-        )
-        builder = client.rpc("fn", {"tags": ["a,b", None, 'x"y']}, read_only=True)
-
-        assert builder.request.query.get_list("tags") == ['{"a,b",NULL,"x\\"y"}']
-
-
-@pytest.mark.parametrize("head", [False, True])
-def test_rpc_query_params_quote_array_elements(head: bool) -> None:
-    with Client() as http:
-        client = SyncPostgrestClient(
-            "https://example.com", http_session=HttpxSession(client=http)
-        )
-        params: Any = {"tags": ["a,b", "c d", "", 'say "hi"', "x}", "null", None]}
-        rpc = client.rpc("tag_fn", params, read_only=True)
-        builder = rpc.head() if head else rpc
-
-        assert builder.request.query.get_list("tags") == [
-            '{"a,b","c d","","say \\"hi\\"","x}","null",NULL}'
-        ]
-
-
-@pytest.mark.parametrize("head", [False, True])
 def test_rpc_get_and_head_retry_on_503(head: bool) -> None:
     attempts: list[str | None] = []
 
@@ -110,13 +71,10 @@ def test_rpc_query_params_serialize_scalars_like_postgrest_expects() -> None:
         client = SyncPostgrestClient(
             "https://example.com", http_session=HttpxSession(client=http)
         )
-        builder = client.rpc(
-            "fn", {"flag": True, "off": False, "obj": {"a": 1}}, read_only=True
-        )
+        builder = client.rpc("fn", {"flag": True, "off": False}, read_only=True)
 
         assert builder.request.query["flag"] == "true"
         assert builder.request.query["off"] == "false"
-        assert builder.request.query["obj"] == '{"a":1}'
 
 
 def test_rpc_retry_can_be_disabled() -> None:
@@ -186,11 +144,10 @@ def test_rpc_query_params_send_datetimes_as_iso_8601() -> None:
             "https://example.com", http_session=HttpxSession(client=http)
         )
         at = datetime(2024, 1, 1, 12, tzinfo=UTC)
-        params: Any = {"at": at, "ats": [at]}
+        params: Any = {"at": at}
         builder = client.rpc("fn", params, read_only=True)
 
         assert builder.request.query["at"] == "2024-01-01T12:00:00+00:00"
-        assert builder.request.query.get_list("ats") == ["{2024-01-01T12:00:00+00:00}"]
 
 
 RPC_RESULTS = pytest.mark.parametrize(
@@ -274,7 +231,20 @@ def test_rpc_csv_returns_the_text() -> None:
     assert result == TextAPIResponse(data="id,name\n1,a\n")
 
 
-@pytest.mark.parametrize("params", [{"limit": 1}, {"name": None}, {"name": "eq.x"}])
+MISREAD_PARAMS = pytest.mark.parametrize(
+    "params",
+    [
+        {"limit": 1},
+        {"name": None},
+        {"name": "eq.x"},
+        {"ids": [1, 2]},
+        {"ids": []},
+        {"filter": {"a": 1}},
+    ],
+)
+
+
+@MISREAD_PARAMS
 def test_rpc_get_posts_params_postgrest_would_misread(params: dict[str, JSON]) -> None:
     with Client() as http:
         client = SyncPostgrestClient(
@@ -287,7 +257,7 @@ def test_rpc_get_posts_params_postgrest_would_misread(params: dict[str, JSON]) -
         assert not builder.request.query
 
 
-@pytest.mark.parametrize("params", [{"limit": 1}, {"name": None}, {"name": "eq.x"}])
+@MISREAD_PARAMS
 def test_rpc_head_rejects_params_postgrest_would_misread(
     params: dict[str, JSON],
 ) -> None:
