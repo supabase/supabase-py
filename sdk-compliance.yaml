@@ -1394,6 +1394,7 @@ features:
     supporting_symbols:
       - BroadcastEvent
       - BroadcastEventMessage
+      - BroadcastEventMessage.decode
       - BroadcastMessage
       - BroadcastPayload
       - BroadcastMeta
