@@ -47,3 +47,40 @@ async def test_in_filter_escapes_quoted_values(
         with Client(transport=transport) as sync_http:
             sync_client = SyncPostgrestClient(url, http_client=sync_http)
             sync_client.from_("products").select("*").in_("name", values).execute()
+
+
+@pytest.mark.parametrize("use_async", [False, True], ids=["sync", "async"])
+@pytest.mark.parametrize("method", ["GET", "PATCH", "DELETE"])
+@pytest.mark.parametrize("values, expected", [([], "not.in.()"), ([""], 'not.in.("")')])
+async def test_not_in_filter_keeps_empty_values(
+    use_async: bool, method: str, values: list[Any], expected: str
+) -> None:
+    def handler(request: Request) -> Response:
+        assert request.method == method
+        assert request.url.params["label"] == expected
+        return Response(200, json=[])
+
+    url = "https://example.com"
+    transport = MockTransport(handler)
+    if use_async:
+        async with AsyncClient(transport=transport) as http:
+            table = AsyncPostgrestClient(url, http_client=http).from_("products")
+            if method == "GET":
+                query = table.select("*")
+            elif method == "PATCH":
+                query = table.update({"label": "x"})
+            else:
+                query = table.delete()
+            await query.not_.in_("label", values).execute()
+    else:
+        with Client(transport=transport) as sync_http:
+            sync_table = SyncPostgrestClient(url, http_client=sync_http).from_(
+                "products"
+            )
+            if method == "GET":
+                sync_query = sync_table.select("*")
+            elif method == "PATCH":
+                sync_query = sync_table.update({"label": "x"})
+            else:
+                sync_query = sync_table.delete()
+            sync_query.not_.in_("label", values).execute()
