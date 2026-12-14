@@ -402,6 +402,12 @@ class TestIn:
             'name=in.("p(q)","a,b",a{b,x)'
         ]
 
+    def test_quotes_members_with_whitespace_at_either_end(self) -> None:
+        assert rendered(Todos.name.in_([" a", "b ", "c"])) == ['name=in.(" a","b ",c)']
+        assert rendered(~Todos.name.in_([" a"]) | Todos.id.eq(1)) == [
+            'or=(name.not.in.(" a"),id.eq.1)'
+        ]
+
     def test_escapes_quotes_and_backslashes_in_members(self) -> None:
         assert rendered(Todos.name.in_(['a"b\\c'])) == ['name=in.("a\\"b\\\\c")']
 

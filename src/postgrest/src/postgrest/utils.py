@@ -164,6 +164,15 @@ def sanitize_param(param: Any) -> str:
     return param_str
 
 
+def _sanitize_in_member(member: str) -> str:
+    """`member` as an element of a PostgREST `in` list. It is quoted like
+    `sanitize_param` does, and also when it starts or ends with whitespace,
+    since PostgREST trims the leading whitespace of a bare element."""
+    if member != member.strip():
+        return _quote(member)
+    return sanitize_param(member)
+
+
 _CAST = re.compile(r"::[A-Za-z0-9]+$")
 _QUOTED_JSON_KEY = r'"(?:[^"\\]|\\.)*"'
 _JSON_PATH_STEP = re.compile(

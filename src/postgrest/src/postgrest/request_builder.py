@@ -66,6 +66,7 @@ from .utils import (
     _rpc_query_param,
     _sanitize_array_param,
     _sanitize_column,
+    _sanitize_in_member,
     _serialize_filter_value,
     sanitize_param,
 )
@@ -945,7 +946,7 @@ class BaseFilterRequestBuilder:
 
     def in_(self: Self, column: str, values: Iterable[FilterValue]) -> Self:
         stringified_values = ",".join(
-            sanitize_param(_serialize_filter_value(value))
+            _sanitize_in_member(_serialize_filter_value(value))
             for value in _in_members(values)
         )
         return self.filter(column, FilterOperator.IN, f"({stringified_values})")
