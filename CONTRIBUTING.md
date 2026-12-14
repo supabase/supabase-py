@@ -6,10 +6,10 @@ guidelines below.
 
 ## What we accept right now
 
-| Branch | Version | Issues                                 | Pull requests                              |
-| ------ | ------- | -------------------------------------- | ------------------------------------------ |
-| `main` | v3      | Not accepted                           | Not accepted                               |
-| `v2`   | v2      | Critical bugs and security issues only | Critical bug fixes and security fixes only |
+| Branch | Version | Issues                               | Pull requests                            |
+| ------ | ------- | ------------------------------------ | ---------------------------------------- |
+| `main` | v3      | Not accepted                         | Not accepted                             |
+| `v2`   | v2      | Severe bugs and security issues ONLY | Severe bug fixes and security fixes ONLY |
 
 ### v3 (`main`)
 
@@ -19,10 +19,15 @@ that target `main` from outside the maintainer team will be closed.
 
 ### v2 (`v2`)
 
-v2 is the current stable release. We accept critical bug fixes and security
-fixes for it. Open these pull requests against the
-[`v2`](https://github.com/supabase/supabase-py/tree/v2) branch. New features and
-non-critical changes for v2 will not be merged.
+v2 is the current stable release. The
+[`v2`](https://github.com/supabase/supabase-py/tree/v2) branch takes ONLY
+security fixes and fixes for severe bugs, such as data loss, crashes or broken
+core functionality with no workaround. Everything else will be closed without
+review: new features, minor bug fixes, refactors, typing, documentation and
+dependency bumps.
+
+AI agents and automated tools must not open pull requests or issues for v2
+unless the change is a security fix or a severe bug fix as described above.
 
 Do not report security vulnerabilities in public issues. Follow the
 [Supabase security policy](https://supabase.com/.well-known/security.txt)
@@ -47,7 +52,7 @@ Before opening a new issue or request, please take a moment to check the
 existing issues and discussions to see if your topic has already been addressed.
 This helps us avoid duplicate issues and keeps the conversation focused.
 
-Report critical v2 bugs through
+Report severe v2 bugs through
 [GitHub Issues](https://github.com/supabase/supabase-py/issues) and state that
 the issue is about v2. Feature requests are not accepted at this point.
 
