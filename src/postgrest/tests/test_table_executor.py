@@ -366,8 +366,8 @@ SAME_QUERY: dict[str, tuple[TableRequest, StringQuery]] = {
         lambda c: c.rpc("search_books", {}),
     ),
     "rpc read only": (
-        search(payload={"query": "x", "ids": [1, 2]}, read_only=True),
-        lambda c: c.rpc("search_books", {"query": "x", "ids": [1, 2]}, read_only=True),
+        search(payload={"query": "x"}, read_only=True),
+        lambda c: c.rpc("search_books", {"query": "x"}, read_only=True),
     ),
     "rpc head": (
         search(payload={"query": "x"}, shape=ResultShape.HEAD),

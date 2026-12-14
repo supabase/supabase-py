@@ -481,6 +481,11 @@ total_without_rows: int = books.count(CountMethod.EXACT).head().execute()
 | `insert(row, count=CountMethod.exact).execute()`              | `insert(row).count(CountMethod.EXACT).execute()`          |
 | `rpc("fn", {}, count=CountMethod.exact, head=True).execute()` | `rpc("fn", {}).count(CountMethod.EXACT).head().execute()` |
 
+A function call sent with `head()` carries its arguments as query parameters. It
+raises `ValueError` for an argument that is a list or dict, since its text there
+depends on the type of the parameter. Use `count()` without `head()` instead. A
+`read_only` call with such an argument is sent as a `POST`.
+
 ## PostgREST string builder uses the names of the typed API
 
 The string builder of `from_()` and `rpc()` names each concept as the typed API
