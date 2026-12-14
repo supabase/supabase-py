@@ -1,5 +1,13 @@
 # Changelog
 
+## [2.34.2](https://github.com/supabase/supabase-py/compare/v2.34.1...v2.34.2) (2026-12-14)
+
+
+### Bug Fixes
+
+* **postgrest:** preserve empty strings in in_ filters ([#2233](https://github.com/supabase/supabase-py/issues/2233)) ([c279eee](https://github.com/supabase/supabase-py/commit/c279eee3696920f28b9e7e2a6d318875fe3ac1c2))
+* **postgrest:** quote in_ values with leading whitespace ([#2236](https://github.com/supabase/supabase-py/issues/2236)) ([116833d](https://github.com/supabase/supabase-py/commit/116833df88969f338a8b80d23783b3c506c19f7e))
+
 ## [2.34.1](https://github.com/supabase/supabase-py/compare/v2.34.0...v2.34.1) (2026-11-05)
 
 
