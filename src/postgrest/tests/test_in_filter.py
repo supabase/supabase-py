@@ -84,3 +84,39 @@ async def test_not_in_filter_keeps_empty_values(
             else:
                 sync_query = sync_table.delete()
             sync_query.not_.in_("label", values).execute()
+
+
+@pytest.mark.parametrize("use_async", [False, True], ids=["sync", "async"])
+@pytest.mark.parametrize(
+    "negate, expected",
+    [
+        (False, 'in.(" a","b ",c)'),
+        (True, 'not.in.(" a","b ",c)'),
+    ],
+    ids=["in_", "not_.in_"],
+)
+async def test_in_filter_quotes_values_with_edge_whitespace(
+    use_async: bool, negate: bool, expected: str
+) -> None:
+    """Test in_ quotes an element with edge whitespace, which PostgREST trims when bare."""
+
+    def handler(request: Request) -> Response:
+        assert request.method == "DELETE"
+        assert request.url.params["label"] == expected
+        return Response(200, json=[])
+
+    url = "https://example.com"
+    values = [" a", "b ", "c"]
+    transport = MockTransport(handler)
+    if use_async:
+        async with AsyncClient(transport=transport) as http:
+            builder = AsyncPostgrestClient(url, http_client=http).from_("t").delete()
+            await (builder.not_ if negate else builder).in_("label", values).execute()
+    else:
+        with Client(transport=transport) as sync_http:
+            sync_builder = (
+                SyncPostgrestClient(url, http_client=sync_http).from_("t").delete()
+            )
+            (sync_builder.not_ if negate else sync_builder).in_(
+                "label", values
+            ).execute()

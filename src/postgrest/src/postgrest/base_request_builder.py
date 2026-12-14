@@ -179,6 +179,19 @@ def _serialize_filter_value(value: Any) -> str:
     return str(value)
 
 
+def _sanitize_in_element(value: Any) -> str:
+    """Serialize one element of an ``in`` list, quoting it where PostgREST would alter it.
+
+    PostgREST trims leading whitespace from an unquoted element, so an element
+    with whitespace at either end is quoted, as ``sanitize_array_element``
+    does for array filters.
+    """
+    serialized = _serialize_filter_value(value)
+    if serialized != serialized.strip():
+        return _quote(serialized)
+    return sanitize_param(serialized) or '""'
+
+
 def _cleaned_columns(columns: tuple[str, ...]) -> str:
     quoted = False
     cleaned = []
@@ -535,9 +548,7 @@ class BaseFilterRequestBuilder(Generic[C]):
         return self.filter(column, Filters.WFTS, query)
 
     def in_(self: Self, column: str, values: Iterable[FilterValue]) -> Self:
-        stringified_values = ",".join(
-            sanitize_param(_serialize_filter_value(value)) or '""' for value in values
-        )
+        stringified_values = ",".join(_sanitize_in_element(value) for value in values)
         return self.filter(column, Filters.IN, f"({stringified_values})")
 
     def cs(self: Self, column: str, values: Iterable[FilterValue]) -> Self:
