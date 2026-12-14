@@ -60,8 +60,8 @@ Storage `list()` needs Storage v1.19.0 or newer.
 You need [uv](https://docs.astral.sh/uv/), `make`, and for the `auth`,
 `functions`, `postgrest`, `storage`, `realtime` and `supabase` tests and the
 examples, Node.js for `npx` and Docker. They all run against one local Supabase
-stack in [`supabase/`](supabase), on the Supabase CLI release that
-[`infra.mk`](infra.mk) pins.
+stack in [`supabase/`](supabase), on the beta channel of the Supabase CLI that
+[`infra.mk`](infra.mk) sets.
 
 ```bash
 git clone https://github.com/supabase/supabase-py.git

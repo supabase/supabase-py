@@ -29,6 +29,7 @@ jobs:
       has-tests: ${{ steps.matrix.outputs.has-tests }}
       examples: ${{ steps.matrix.outputs.examples }}
       coverage-flags: ${{ steps.matrix.outputs.coverage-flags }}
+      supabase-cli-version: ${{ steps.supabase-cli.outputs.version }}
     steps:
       - name: Clone Repository
         uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
@@ -46,6 +47,15 @@ jobs:
             python3 .github/scripts/ci_matrix.py --all >> "$GITHUB_OUTPUT"
           fi
           cat "$GITHUB_OUTPUT"
+
+      # infra.mk follows the beta channel of the Supabase CLI. Resolve it once,
+      # so every job of the run tests the same release and the docker image
+      # cache follows it.
+      - name: Resolve the Supabase CLI beta release
+        id: supabase-cli
+        run: |
+          version=$(npm view supabase@beta version)
+          echo "version=$version" >> "$GITHUB_OUTPUT"
 
   lint:
     name: Lint
@@ -164,6 +174,7 @@ jobs:
       PYTHON_VERSION: ${{ matrix.python-version }}
       UV_RESOLUTION: ${{ matrix.resolution }}
       USES_SUPABASE_CLI: ${{ contains(fromJSON('["realtime", "storage", "auth", "postgrest", "functions", "supabase"]'), matrix.package) }}
+      SUPABASE_CLI_VERSION: ${{ needs.changes.outputs.supabase-cli-version }}
       INFRA_EXCLUDED_SERVICES: studio
     steps:
       - name: Clone Repository
@@ -174,15 +185,15 @@ jobs:
 
       # Pulling images from the registries on every job gets throttled
       # (429 / "Data limit exceeded"), so reuse the images between runs. The
-      # cli that infra.mk pins picks the image versions, and every job and the
-      # examples start the same stack, so they share one cache.
+      # CLI release picks the image versions, and every job and the examples
+      # start the same stack, so they share one cache.
       - name: Cache docker images
         if: ${{ env.USES_SUPABASE_CLI == 'true' }}
         id: docker-images
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: /tmp/docker-images
-          key: docker-images-${{ hashFiles('infra.mk', 'supabase/config.jsonc') }}
+          key: docker-images-${{ env.SUPABASE_CLI_VERSION }}-${{ hashFiles('infra.mk', 'supabase/config.jsonc') }}
 
       - name: Load cached docker images
         if: ${{ steps.docker-images.outputs.cache-hit == 'true' }}
@@ -221,6 +232,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
+      SUPABASE_CLI_VERSION: ${{ needs.changes.outputs.supabase-cli-version }}
       INFRA_EXCLUDED_SERVICES: studio
     defaults:
       run:
@@ -240,7 +252,7 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: /tmp/docker-images
-          key: docker-images-${{ hashFiles('infra.mk', 'supabase/config.jsonc') }}
+          key: docker-images-${{ env.SUPABASE_CLI_VERSION }}-${{ hashFiles('infra.mk', 'supabase/config.jsonc') }}
 
       - name: Load cached docker images
         if: ${{ steps.docker-images.outputs.cache-hit == 'true' }}
