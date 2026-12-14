@@ -57,6 +57,7 @@ from .types import (
 )
 from .utils import (
     _in_members,
+    _jsonable,
     _quote,
     _renamed,
     _row_payload,
@@ -454,14 +455,14 @@ def pre_rpc(
     headers = (
         Headers.from_mapping({"Prefer": f"count={count}"}) if count else Headers.empty()
     )
-    json, http_params = (
-        (
-            {},
-            URLQuery.from_mapping({k: _rpc_query_param(v) for k, v in params.items()}),
+    json: JSON = {}
+    http_params = URLQuery.empty()
+    if method in ("HEAD", "GET"):
+        http_params = URLQuery.from_mapping(
+            {k: _rpc_query_param(v) for k, v in params.items()}
         )
-        if method in ("HEAD", "GET")
-        else (dict(params), URLQuery.empty())
-    )
+    else:
+        json = _jsonable(dict(params), "rpc() takes a mapping of JSON arguments")
     return PostgrestRequest(
         path=["rpc", func],
         method=method,

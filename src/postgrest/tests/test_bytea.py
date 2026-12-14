@@ -1,9 +1,12 @@
 from __future__ import annotations
 
+from typing import Any
+
 import pytest
 from pydantic import BaseModel, TypeAdapter, ValidationError
 
 from postgrest import Bytea, NullableColumn
+from postgrest.request_builder import pre_rpc
 from postgrest.utils import _rpc_query_param
 
 ADAPTER = TypeAdapter(Bytea)
@@ -60,3 +63,12 @@ def test_a_model_has_a_json_schema() -> None:
 
     for schema in (validation, serialization):
         assert schema["properties"]["payload"]["anyOf"][0] == {"type": "string"}
+
+
+@pytest.mark.parametrize("read_only", [False, True])
+def test_a_posted_function_call_sends_bytes_in_the_hex_form(read_only: bool) -> None:
+    arguments: Any = {"payloads": [b"\x00\xff"]}
+    request = pre_rpc("fn", arguments, get=read_only)
+
+    assert request.method == "POST"
+    assert request.body == {"payloads": ["\\x00ff"]}
