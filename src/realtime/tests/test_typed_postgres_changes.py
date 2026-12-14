@@ -154,6 +154,9 @@ class TestFilter:
     def test_a_value_with_reserved_characters_is_quoted(self) -> None:
         assert rendered(Books.title.eq('a,b "c"')) == r'title=eq."a,b \"c\""'
 
+    def test_an_empty_value_is_quoted(self) -> None:
+        assert rendered(Books.title.eq("")) == 'title=eq.""'
+
     def test_an_in_member_with_reserved_characters_is_quoted(self) -> None:
         assert rendered(Books.title.in_(["a,b", "c"])) == 'title=in.("a,b",c)'
 

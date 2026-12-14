@@ -553,7 +553,7 @@ def test_an_empty_string_in_an_in_filter_is_not_an_empty_list(
     assert rows.data == [{"title": "Emma"}]
 
 
-def test_an_empty_string_is_quoted_inside_a_group(
+def test_an_empty_string_matches_inside_a_group(
     client: SyncPostgrestClient,
 ) -> None:
     client.insert(Books).values({"title": ""}, {"title": "Emma"}).execute()

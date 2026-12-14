@@ -425,6 +425,9 @@ class TestIn:
         assert rendered(~Todos.name.in_([""]) | Todos.id.eq(1)) == [
             'or=(name.not.in.(""),id.eq.1)'
         ]
+        assert rendered(Todos.name.eq("") | Todos.id.eq(1)) == [
+            'or=(name.eq."",id.eq.1)'
+        ]
 
     def test_members_render_like_other_operands(self) -> None:
         assert rendered(Todos.is_done.in_([True, False])) == ["is_done=in.(true,false)"]

@@ -582,7 +582,7 @@ async def test_an_empty_string_in_an_in_filter_is_not_an_empty_list(
     assert rows.data == [{"title": "Emma"}]
 
 
-async def test_an_empty_string_is_quoted_inside_a_group(
+async def test_an_empty_string_matches_inside_a_group(
     client: AsyncPostgrestClient,
 ) -> None:
     await client.insert(Books).values({"title": ""}, {"title": "Emma"}).execute()
