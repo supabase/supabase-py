@@ -580,7 +580,7 @@ def test_a_full_queue_drops_its_oldest_message_and_warns_once(
                 )
             )
 
-    queued = [channel.message_stream.get_nowait() for _ in range(2)]
+    queued = [channel._unread_messages.get_nowait() for _ in range(2)]
     assert [m.payload["index"] for m in queued if isinstance(m, Message)] == [2, 3]
     assert len([r for r in caplog.records if "is full" in r.message]) == 1
 
@@ -594,7 +594,7 @@ def test_a_full_queue_warns_again_after_it_was_read(
     with caplog.at_level(logging.WARNING, logger="supabase.realtime.channel"):
         channel._receive(message)
         channel._receive(message)
-        channel.message_stream.get_nowait()
+        channel._unread_messages.get_nowait()
         channel._receive(message)
         channel._receive(message)
 
@@ -624,5 +624,5 @@ def test_a_full_queue_keeps_the_presence_state() -> None:
     )
 
     assert set(channel.presence_state()) == {"alice", "bob"}
-    assert channel.message_stream.qsize() == 0
+    assert channel._unread_messages.qsize() == 0
     assert [queue.qsize() for queue in channel._presence_listeners] == [1]
