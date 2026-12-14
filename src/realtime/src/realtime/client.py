@@ -235,7 +235,7 @@ class RealtimeClient:
             timeout: Seconds to wait for the server to reply to a join, a leave, a presence update or an acknowledged broadcast,
                 and for `RealtimeChannel.http_send()` to complete, must be positive
             max_queued_messages: Messages each iterator of `RealtimeChannel.messages()` keeps until they are read, must be positive.
-                When a channel's queue is full, its oldest message is dropped and a warning is logged.
+                When an iterator's queue is full, its oldest message is dropped and a warning is logged.
             allow_insecure_http: Accept a `ws` or `http` URL whose host is not a loopback host, such as an emulator, a LAN address or a Docker service name.
                 Without it such a URL raises a `ValueError`, since it sends the token in clear text. `wss` and `https` URLs are always accepted.
             http_session: The HTTP session that sends `RealtimeChannel.http_send()` requests. It stays open when the client is closed.

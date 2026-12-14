@@ -63,7 +63,7 @@ from .types import (
 )
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncGenerator, AsyncIterator, Generator, Mapping
+    from collections.abc import AsyncGenerator, Generator, Mapping
 
     from supabase_utils.http.request import Response
     from supabase_utils.types import JSON
@@ -524,16 +524,20 @@ class RealtimeChannel(Generic[Change]):
 
     def _emit_presence(self, events: Sequence[QueuedPresenceEvent]) -> None:
         for event in events:
-            for queue, dropping in list(self._presence_listeners.items()):
-                self._presence_listeners[queue] = self._put(queue, event, dropping)
+            self._publish(self._presence_listeners, event)
 
     def _enqueue(self, message: QueuedMessage) -> None:
         if not self._message_listeners:
             self._dropping_unread = self._put(
                 self._unread_messages, message, self._dropping_unread
             )
-        for queue, dropping in list(self._message_listeners.items()):
-            self._message_listeners[queue] = self._put(queue, message, dropping)
+        self._publish(self._message_listeners, message)
+
+    def _publish[T](self, listeners: dict[asyncio.Queue[T], bool], message: T) -> None:
+        for queue, dropping in list(listeners.items()):
+            still_dropping = self._put(queue, message, dropping)
+            if queue in listeners:
+                listeners[queue] = still_dropping
 
     def _put[T](self, queue: asyncio.Queue[T], message: T, dropping: bool) -> bool:
         if queue.empty():
@@ -916,7 +920,7 @@ class RealtimeChannel(Generic[Change]):
                 f"another channel is already registered for {self.topic!r}"
             )
 
-    def messages(self) -> AsyncIterator[ChannelMessage | Change]:
+    def messages(self) -> AsyncGenerator[ChannelMessage | Change]:
         """
         The messages of the channel, in the order they arrived.
 
@@ -924,7 +928,9 @@ class RealtimeChannel(Generic[Change]):
         was created, so several loops can read the same channel. Messages that
         arrive while no iterator exists, like those right after `subscribe()`,
         are kept for the next one, and so are the unread messages of the last
-        iterator when it is closed.
+        iterator when it is closed. Leaving an ``async for`` loop does not
+        close it, so wrap it in `contextlib.aclosing` to hand its unread
+        messages to the next loop.
 
         A postgres change that matched a binding given a `Table` subclass is a
         `TableChangesMessage` of its row type, and any other one a
@@ -939,7 +945,7 @@ class RealtimeChannel(Generic[Change]):
         `presence_events()`.
 
         Returns:
-            An async iterator over each message of the channel, and each
+            An async generator over each message of the channel, and each
             `ChannelStateChange`.
 
         Raises:
@@ -1011,7 +1017,7 @@ class RealtimeChannel(Generic[Change]):
         tables = self._tables_by_binding_id
         return next((tables[id] for id in ids if id in tables), None)
 
-    def presence_events(self) -> AsyncIterator[PresenceEvent]:
+    def presence_events(self) -> AsyncGenerator[PresenceEvent]:
         """
         Listen for the presence events of the channel.
 
@@ -1026,7 +1032,7 @@ class RealtimeChannel(Generic[Change]):
         collected.
 
         Returns:
-            An async iterator over the presence events of the channel.
+            An async generator over the presence events of the channel.
 
         Raises:
             RealtimeError: If the channel is joining or joined with

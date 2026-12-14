@@ -689,9 +689,14 @@ async def test_messages_before_the_first_iterator_are_kept_for_it(
     channel = client.channel("room")
     await channel.subscribe()
 
-    await broadcast(server, channel, "a")
-    await broadcast(server, channel, "b")
-    await asyncio.sleep(0.05)
+    for event in ("a", "b"):
+        channel._receive(
+            Message(
+                event=ChannelEvents.BROADCAST,
+                topic=channel.topic,
+                payload={"event": event, "payload": {}},
+            )
+        )
     first = channel.messages()
     second = channel.messages()
     await broadcast(server, channel, "c")
@@ -713,9 +718,7 @@ async def test_the_last_closed_iterator_leaves_its_unread_messages(
     await broadcast(server, channel, "a")
     await broadcast(server, channel, "b")
     first_events = await broadcast_events(first, 1)
-    del first
-    gc.collect()
-    await asyncio.sleep(0.05)
+    await first.aclose()
 
     second_events = await broadcast_events(channel.messages(), 1)
     await client.aclose()
