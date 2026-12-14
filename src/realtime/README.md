@@ -63,8 +63,11 @@ asyncio.run(main())
   join, `RealtimeAuthorizationError` when it rejects the token or the RLS
   policies, `RealtimeTimeoutError` after `timeout` seconds (10 by default) and
   `RealtimeNotConnectedError` when the connection drops first.
+- `channel.messages()` yields every message of the channel. `broadcasts()`,
+  `postgres_changes()` and `presence_events()` yield those of one feature.
 - Every `channel.messages()` iterator gets its own copy of the messages that
-  arrive after its first read. Messages that arrive while none reads are kept
+  arrive after its first read, and so does every `broadcasts()` and
+  `postgres_changes()` iterator. Messages that arrive while none reads are kept
   for the next one.
 - Each iterator keeps at most `max_queued_messages` unread messages, 1000 by
   default, and drops the oldest when full.
@@ -110,17 +113,31 @@ async for state in client.connection_states():
 
 ## Broadcast
 
+A `BroadcastEvent` names its event in `__event__`, and `channel.broadcasts()`
+yields the broadcasts of that event:
+
 ```python
-from realtime import BroadcastMessage, RealtimeChannelOptions
+from realtime import BroadcastEvent, RealtimeChannelOptions
+
+
+class Cursor(BroadcastEvent):
+    __event__ = "cursor"
+    x: float
+    y: float
+
 
 options = RealtimeChannelOptions().broadcast(ack=False, listen_self=False)
 
 async with client.channel("broadcast-test", options) as channel:
-    await channel.send_broadcast("some-event", {"hello": "world"})
-    async for message in channel.messages():
-        if isinstance(message, BroadcastMessage):
-            print(message.payload)
+    await channel.send_broadcast("cursor", {"x": 1, "y": 2})
+    async for message in channel.broadcasts(Cursor):
+        cursor = message.decode()
+        print(cursor.x, cursor.y)
 ```
+
+- `decode()` raises a pydantic `ValidationError` for a payload that does not
+  validate. The stream goes on, and `message.payload` holds the raw broadcast.
+- `channel.broadcasts("cursor")` yields the raw `BroadcastMessage` of an event.
 
 - `send_broadcast()` raises `RealtimeChannelNotJoinedError` when the channel is
   not joined.
@@ -238,7 +255,6 @@ from pydantic import BaseModel
 from realtime import (
     RealtimeChannelOptions,
     RealtimePostgresChangesListenEvent,
-    TableChangesMessage,
 )
 
 
@@ -267,14 +283,16 @@ options = (
 )
 
 async with client.channel("tasks", options) as channel:
-    async for message in channel.messages():
-        if isinstance(message, TableChangesMessage):
-            change = message.payload
-            if change.record is not None:
-                print("Created", change.record.to_row().title)
-            elif change.old_record is not None:
-                print("Deleted", change.old_record[Tasks.id])
+    async for message in channel.postgres_changes(Tasks):
+        change = message.payload
+        if change.record is not None:
+            print("Created", change.record.to_row().title)
+        elif change.old_record is not None:
+            print("Deleted", change.old_record[Tasks.id])
 ```
+
+- `channel.postgres_changes(Tasks)` yields the changes of the bindings given
+  `Tasks`, and raises `ValueError` when the options have none.
 
 - `record[Tasks.title]` reads one column and `record.to_row()` the whole row.
   Both validate when they read, so a record without a column, from a `select` or

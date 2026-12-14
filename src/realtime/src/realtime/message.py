@@ -1,6 +1,6 @@
 from collections.abc import Mapping
 from dataclasses import dataclass
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any, ClassVar, Literal
 
 from postgrest import PartialRow, TableDefinition
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, field_validator
@@ -175,6 +175,52 @@ class BroadcastMessage(BaseModel):
     topic: str
     payload: BroadcastPayload
     ref: None
+
+
+class BroadcastEvent(BaseModel):
+    """The payload of one broadcast event, whose name is ``__event__``.
+
+    Give a subclass to `RealtimeChannel.broadcasts()` to read the broadcasts
+    of its event decoded into it:
+
+        class Cursor(BroadcastEvent):
+            __event__ = "cursor"
+            x: float
+            y: float
+
+    The event name has a dunder name, so a field can be named anything,
+    ``event`` included.
+    """
+
+    __event__: ClassVar[str]
+
+
+@dataclass(frozen=True)
+class BroadcastEventMessage[Event: BroadcastEvent]:
+    """A broadcast of the event a `BroadcastEvent` subclass names, yielded by
+    `RealtimeChannel.broadcasts()`.
+
+    The payload is decoded when `decode()` is called, so a payload that does
+    not validate, like one from a client on another version, still comes
+    through and can be read from ``payload``.
+    """
+
+    topic: str
+    payload: BroadcastPayload
+    model: type[Event]
+    """The `BroadcastEvent` subclass the payload is decoded into."""
+
+    def decode(self) -> Event:
+        """Decode the payload into ``model``.
+
+        Returns:
+            The payload, validated by ``model``.
+
+        Raises:
+            pydantic.ValidationError: If the payload does not validate, such
+                as a binary payload or one without a field of ``model``.
+        """
+        return self.model.model_validate(self.payload.payload)
 
 
 class PresenceMessage(BaseModel):

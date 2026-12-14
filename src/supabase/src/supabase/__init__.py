@@ -32,6 +32,8 @@ from postgrest import (
 )
 from postgrest import RPCResponse as PostgrestRPCResponse
 from realtime import (
+    BroadcastEvent,
+    BroadcastEventMessage,
     BroadcastMessage,
     ChannelCloseMessage,
     ChannelErrorMessage,
@@ -138,6 +140,8 @@ __all__ = [
     "AuthUnknownError",
     "AuthUserDoesNotExistError",
     "AuthWeakPasswordError",
+    "BroadcastEvent",
+    "BroadcastEventMessage",
     "BroadcastMessage",
     "Bytea",
     "ChannelCloseMessage",

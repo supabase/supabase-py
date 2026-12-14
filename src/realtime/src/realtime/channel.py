@@ -31,6 +31,8 @@ from .exceptions import (
     _join_error,
 )
 from .message import (
+    BroadcastEvent,
+    BroadcastEventMessage,
     BroadcastMessage,
     ChannelCloseMessage,
     ChannelErrorMessage,
@@ -1028,6 +1030,110 @@ class RealtimeChannel(Generic[Change]):
     ) -> TableDefinition[Any, Any, Any] | None:
         tables = self._tables_by_binding_id
         return next((tables[id] for id in ids if id in tables), None)
+
+    def postgres_changes[Row](
+        self, table: type[Table[Row, Any, Any]]
+    ) -> AsyncGenerator[TableChangesMessage[Row]]:
+        """
+        The changes of one table, in the order they arrived.
+
+        It reads `messages()`, so it keeps and drops messages by the same
+        rules, and yields the `TableChangesMessage` of each change that
+        matched a binding given ``table``. The bindings are part of the
+        options of the channel, so the stream can be opened before or after
+        `subscribe()`.
+
+        Args:
+            table: A `Table` subclass that a binding of the channel options
+                was given with `RealtimeChannelOptions.postgres_changes()`.
+
+        Returns:
+            An async generator over the changes of ``table``.
+
+        Raises:
+            ValueError: If no binding of the channel options was given
+                ``table``, since the stream would never yield.
+            RealtimeNotConnectedError: Raised while reading, as by
+                `messages()`.
+            Exception: The error that ended the channel, as by `messages()`.
+        """
+        definition = table.__table__
+        tables = self.options._postgres_changes_tables
+        if all(bound is not definition for _, bound in tables):
+            raise ValueError(
+                f"no postgres_changes binding of channel {self.topic!r} was given "
+                f"{table.__name__}; add one with RealtimeChannelOptions.postgres_changes()"
+            )
+        return self._table_changes(definition)
+
+    async def _table_changes[Row](
+        self, definition: TableDefinition[Row, Any, Any]
+    ) -> AsyncGenerator[TableChangesMessage[Row]]:
+        async with contextlib.aclosing(self.messages()) as messages:
+            async for message in messages:
+                if (
+                    isinstance(message, TableChangesMessage)
+                    and self._postgres_changes_table(message.payload.ids) is definition
+                ):
+                    yield cast("TableChangesMessage[Row]", message)
+
+    @overload
+    def broadcasts(self, event: str) -> AsyncGenerator[BroadcastMessage]: ...
+
+    @overload
+    def broadcasts[Event: BroadcastEvent](
+        self, event: type[Event]
+    ) -> AsyncGenerator[BroadcastEventMessage[Event]]: ...
+
+    def broadcasts(
+        self, event: str | type[BroadcastEvent]
+    ) -> AsyncGenerator[BroadcastMessage] | AsyncGenerator[BroadcastEventMessage[Any]]:
+        """
+        The broadcasts of one event, in the order they arrived.
+
+        It reads `messages()`, so it keeps and drops messages by the same
+        rules. Given a `BroadcastEvent` subclass, it yields the broadcasts of
+        the event named by its ``__event__`` as `BroadcastEventMessage`, whose
+        `BroadcastEventMessage.decode()` validates the payload, so a payload
+        that does not validate neither ends the stream nor is dropped:
+
+        ```python
+        async for message in channel.broadcasts(Cursor):
+            cursor = message.decode()
+        ```
+
+        Args:
+            event: The name of the event, or a `BroadcastEvent` subclass
+                that names it.
+
+        Returns:
+            An async generator over the broadcasts of the event, as
+            `BroadcastMessage` for a name.
+
+        Raises:
+            RealtimeNotConnectedError: Raised while reading, as by
+                `messages()`.
+            Exception: The error that ended the channel, as by `messages()`.
+        """
+        if isinstance(event, str):
+            return self._broadcasts(event)
+        return self._broadcast_events(event, event.__event__)
+
+    async def _broadcasts(self, event: str) -> AsyncGenerator[BroadcastMessage]:
+        async with contextlib.aclosing(self.messages()) as messages:
+            async for message in messages:
+                if (
+                    isinstance(message, BroadcastMessage)
+                    and message.payload.event == event
+                ):
+                    yield message
+
+    async def _broadcast_events[Event: BroadcastEvent](
+        self, model: type[Event], event: str
+    ) -> AsyncGenerator[BroadcastEventMessage[Event]]:
+        async with contextlib.aclosing(self._broadcasts(event)) as broadcasts:
+            async for message in broadcasts:
+                yield BroadcastEventMessage(message.topic, message.payload, model)
 
     def presence_events(self) -> AsyncGenerator[PresenceEvent]:
         """
