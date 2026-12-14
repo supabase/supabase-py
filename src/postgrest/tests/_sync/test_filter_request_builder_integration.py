@@ -404,6 +404,17 @@ def test_in_(postgrest_client: SyncPostgrestClient) -> None:
     ]
 
 
+def test_in_keeps_leading_whitespace(postgrest_client: SyncPostgrestClient) -> None:
+    res = (
+        postgrest_client.from_("countries")
+        .select("country_name, iso")
+        .in_("nicename", [" Spain"])
+        .execute()
+    )
+
+    assert res.data == []
+
+
 def test_or_(postgrest_client: SyncPostgrestClient) -> None:
     res = (
         postgrest_client.from_("countries")

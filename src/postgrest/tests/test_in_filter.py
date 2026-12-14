@@ -23,6 +23,7 @@ from postgrest.types import FilterValue
         ),
         ([True, False], "in.(true,false)"),
         (["", "a"], 'in.("",a)'),
+        ([" a", "b ", "\tc", "d"], 'in.(" a","b ","\tc",d)'),
     ],
 )
 async def test_in_filter_escapes_quoted_values(

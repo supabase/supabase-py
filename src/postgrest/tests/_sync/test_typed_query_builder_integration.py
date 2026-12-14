@@ -526,11 +526,6 @@ def test_delete(client: SyncPostgrestClient) -> None:
     assert client.select(Books).count().head().execute() == 3
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason='PostgREST reads in.("") as an empty list before v16.8, which the '
-    "local stack does not run yet",
-)
 def test_an_empty_string_in_an_in_filter_is_not_an_empty_list(
     client: SyncPostgrestClient,
 ) -> None:
