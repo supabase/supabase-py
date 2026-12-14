@@ -29,6 +29,7 @@ jobs:
       has-tests: ${{ steps.matrix.outputs.has-tests }}
       examples: ${{ steps.matrix.outputs.examples }}
       coverage-flags: ${{ steps.matrix.outputs.coverage-flags }}
+      supabase-cli-version: ${{ steps.supabase-cli.outputs.version }}
     steps:
       - name: Clone Repository
         uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
@@ -46,6 +47,15 @@ jobs:
             python3 .github/scripts/ci_matrix.py --all >> "$GITHUB_OUTPUT"
           fi
           cat "$GITHUB_OUTPUT"
+
+      # infra.mk follows the beta channel of the Supabase CLI. Resolve it once,
+      # so every job of the run tests the same release and the docker image
+      # cache follows it.
+      - name: Resolve the Supabase CLI beta release
+        id: supabase-cli
+        run: |
+          version=$(npm view supabase@beta version)
+          echo "version=$version" >> "$GITHUB_OUTPUT"
 
   lint:
     name: Lint
@@ -164,6 +174,7 @@ jobs:
       PYTHON_VERSION: ${{ matrix.python-version }}
       UV_RESOLUTION: ${{ matrix.resolution }}
       USES_SUPABASE_CLI: ${{ contains(fromJSON('["realtime", "storage", "auth", "postgrest", "functions", "supabase"]'), matrix.package) }}
+      SUPABASE_CLI_VERSION: ${{ needs.changes.outputs.supabase-cli-version }}
       INFRA_EXCLUDED_SERVICES: studio
     steps:
       - name: Clone Repository
@@ -171,15 +182,6 @@ jobs:
 
       - *install-uv
       - *retry-install-uv
-
-      # infra.mk follows the beta channel of the Supabase CLI. Pin the job to
-      # the release the channel points at now, so every step runs the same CLI
-      # and the docker image cache follows it.
-      - &resolve-supabase-cli
-        name: Resolve the Supabase CLI beta release
-        run: |
-          version=$(npm view supabase@beta version)
-          echo "SUPABASE_CLI_VERSION=$version" >> "$GITHUB_ENV"
 
       # Pulling images from the registries on every job gets throttled
       # (429 / "Data limit exceeded"), so reuse the images between runs. The
@@ -230,6 +232,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
+      SUPABASE_CLI_VERSION: ${{ needs.changes.outputs.supabase-cli-version }}
       INFRA_EXCLUDED_SERVICES: studio
     defaults:
       run:
@@ -242,8 +245,6 @@ jobs:
         uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           python-version: "3.12"
-
-      - *resolve-supabase-cli
 
       # The same cache as the test job, for the same stack.
       - name: Cache docker images
