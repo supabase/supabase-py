@@ -639,6 +639,14 @@ self-hosted server without TLS, pass `allow_insecure_http=True` to
 `create_client`, `create_async_client`, the client classes, `RealtimeClient` or
 `connect_once`.
 
+## Redirects to another origin are not followed
+
+The SDK does not follow a redirect to another scheme, host or port, also with an
+HTTP client you pass in. It handles the `3xx` response like any other response
+outside the `2xx` range. Before, it was followed, and the global headers and the
+body of a `307` or `308` reached the other origin. Redirects within the origin
+are followed as before.
+
 ## Realtime heartbeat intervals are used as given
 
 `heartbeat_interval` was raised to 15 seconds when it was lower. It is now used

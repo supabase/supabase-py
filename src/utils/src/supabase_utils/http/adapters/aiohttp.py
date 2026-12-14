@@ -1,14 +1,16 @@
 from collections.abc import AsyncGenerator, AsyncIterator, Mapping
 from contextlib import asynccontextmanager
+from dataclasses import replace
 from types import TracebackType
 
 from aiohttp import (
     ClientError,
     ClientHandlerType,
-    ClientMiddlewareType,
     ClientRequest,
     ClientSession,
     ClientTimeout,
+    TooManyRedirects,
+    hdrs,
 )
 from aiohttp import ClientResponse as AioResponse
 from yarl import URL
@@ -17,8 +19,11 @@ from .._tracing import with_sent_trace
 from ..body import CHUNK_SIZE, async_chunks
 from ..errors import SupabaseRequestTimeoutError, SupabaseTransportError
 from ..headers import Headers
-from ..redirects import dropped_headers
+from ..redirects import same_origin
 from ..request import AsyncStreamedResponse, Request, Response
+from ..retry import _is_replayable
+
+_MAX_REDIRECTS = 10
 
 
 async def to_supabase_response(req: Request, resp: AioResponse) -> Response:
@@ -46,18 +51,28 @@ async def _body(request: Request, response: AioResponse) -> AsyncIterator[bytes]
         raise _transport_error(request, error) from error
 
 
-def _strip_cross_origin_headers(origin: URL) -> ClientMiddlewareType:
-    dropped: set[str] = set()
-
-    async def middleware(
-        request: ClientRequest, handler: ClientHandlerType
-    ) -> AioResponse:
-        dropped.update(dropped_headers(origin, request.url))
-        for name in dropped:
-            request.headers.popall(name, None)
-        return await handler(request)
-
-    return middleware
+def _redirect(origin: URL, request: Request, response: AioResponse) -> Request | None:
+    """The request that follows the redirect `response` to `request`, or
+    `None` when the caller gets `response` instead: when it is no redirect,
+    when it leaves `origin`, or when it sends again a body that can be sent
+    only once."""
+    location = response.headers.get(hdrs.LOCATION)
+    if response.status not in (301, 302, 303, 307, 308) or location is None:
+        return None
+    try:
+        url = request.url.join(URL(location))
+    except ValueError:
+        return None
+    if not same_origin(origin, url):
+        return None
+    if (response.status == 303 and request.method != "HEAD") or (
+        response.status in (301, 302) and request.method == "POST"
+    ):
+        headers = request.headers.remove("Content-Length").remove("Transfer-Encoding")
+        return replace(request, url=url, method="GET", headers=headers, content=None)
+    if not _is_replayable(request):
+        return None
+    return replace(request, url=url)
 
 
 class _SentHeaders:
@@ -132,6 +147,20 @@ class AsyncAiohttpSession:
             response.release()
 
     async def _request(self, request: Request, sent: _SentHeaders) -> AioResponse:
+        response = await self._send(request, sent)
+        redirects = 0
+        hop = request
+        while (next_hop := _redirect(request.url, hop, response)) is not None:
+            redirects += 1
+            if redirects > _MAX_REDIRECTS:
+                response.close()
+                raise TooManyRedirects(response.request_info, (response,))
+            response.release()
+            hop = next_hop
+            response = await self._send(hop, sent)
+        return response
+
+    async def _send(self, request: Request, sent: _SentHeaders) -> AioResponse:
         content = request.content
         if content is not None and not isinstance(content, bytes):
             content = async_chunks(content)
@@ -144,12 +173,9 @@ class AsyncAiohttpSession:
             # The packages read the status themselves, so an error status
             # must come back as a response even on a session that raises.
             raise_for_status=False,
-            middlewares=(
-                # Per request middlewares replace the session ones, so keep those.
-                *self.client._middlewares,
-                _strip_cross_origin_headers(request.url),
-                sent,
-            ),
+            allow_redirects=False,
+            # Per request middlewares replace the session ones, so keep those.
+            middlewares=(*self.client._middlewares, sent),
         )
 
     async def __aenter__(self) -> "AsyncAiohttpSession":

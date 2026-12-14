@@ -154,15 +154,14 @@ TRACEPARENT = "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-00"
 
 CROSS_ORIGIN_LOCATIONS = [
     "https://attacker.example/final",
+    "https://sub.project.supabase.co/final",
     "http://project.supabase.co/final",
     "https://project.supabase.co:8443/final",
 ]
 
 
 @pytest.mark.parametrize("location", CROSS_ORIGIN_LOCATIONS)
-def test_sync_session_drops_credentials_on_cross_origin_redirect(
-    location: str,
-) -> None:
+def test_sync_session_returns_cross_origin_redirect(location: str) -> None:
     seen: list[httpx.Request] = []
     client = httpx.Client(
         transport=httpx.MockTransport(redirecting_handler(location, seen)),
@@ -170,18 +169,13 @@ def test_sync_session_drops_credentials_on_cross_origin_redirect(
     )
     with HttpxSession(client) as session:
         response = session.send(make_credential_request())
-    assert response.status_code == 200
-    assert str(seen[1].url) == location
-    assert "apikey" not in seen[1].headers
-    assert "authorization" not in seen[1].headers
-    keeps_host = location != "https://attacker.example/final"
-    assert ("traceparent" in seen[1].headers) == keeps_host
+    assert response.status_code == 302
+    assert response.headers.get("location") == location
+    assert len(seen) == 1
 
 
 @pytest.mark.parametrize("location", CROSS_ORIGIN_LOCATIONS)
-async def test_async_session_drops_credentials_on_cross_origin_redirect(
-    location: str,
-) -> None:
+async def test_async_session_returns_cross_origin_redirect(location: str) -> None:
     seen: list[httpx.Request] = []
     client = httpx.AsyncClient(
         transport=httpx.MockTransport(redirecting_handler(location, seen)),
@@ -189,10 +183,24 @@ async def test_async_session_drops_credentials_on_cross_origin_redirect(
     )
     async with AsyncHttpxSession(client) as session:
         response = await session.send(make_credential_request())
-    assert response.status_code == 200
-    assert str(seen[1].url) == location
-    assert "apikey" not in seen[1].headers
-    assert "authorization" not in seen[1].headers
+    assert response.status_code == 302
+    assert len(seen) == 1
+
+
+async def test_async_streamed_session_returns_cross_origin_redirect() -> None:
+    seen: list[httpx.Request] = []
+    client = httpx.AsyncClient(
+        transport=httpx.MockTransport(
+            redirecting_handler("https://attacker.example/final", seen)
+        ),
+        follow_redirects=True,
+    )
+    async with (
+        AsyncHttpxSession(client) as session,
+        session.stream(make_credential_request()) as response,
+    ):
+        assert response.status_code == 302
+    assert len(seen) == 1
 
 
 @pytest.mark.parametrize(
@@ -281,21 +289,6 @@ async def test_async_session_respects_max_redirects() -> None:
     assert len(sent) == 3
 
 
-def test_sync_session_does_not_reapply_client_auth_on_cross_origin_redirect() -> None:
-    seen: list[httpx.Request] = []
-    client = httpx.Client(
-        transport=httpx.MockTransport(
-            redirecting_handler("https://attacker.example/final", seen)
-        ),
-        auth=httpx.BasicAuth("user", "secret"),
-        follow_redirects=True,
-    )
-    with HttpxSession(client) as session:
-        session.send(make_credential_request())
-    assert "authorization" in seen[0].headers
-    assert "authorization" not in seen[1].headers
-
-
 async def test_async_session_keeps_client_auth_on_same_origin_redirect() -> None:
     seen: list[httpx.Request] = []
     client = httpx.AsyncClient(
@@ -308,29 +301,6 @@ async def test_async_session_keeps_client_auth_on_same_origin_redirect() -> None
     async with AsyncHttpxSession(client) as session:
         await session.send(make_credential_request())
     assert seen[1].headers.get("authorization") == seen[0].headers.get("authorization")
-
-
-def test_sync_session_does_not_resend_credentials_after_leaving_origin() -> None:
-    seen: list[httpx.Request] = []
-
-    def handler(request: httpx.Request) -> httpx.Response:
-        seen.append(request)
-        if request.url.host == "attacker.example":
-            return httpx.Response(
-                302, headers={"Location": "https://project.supabase.co/chosen"}
-            )
-        if request.url.path == "/api/items":
-            return httpx.Response(
-                302, headers={"Location": "https://attacker.example/bounce"}
-            )
-        return httpx.Response(200)
-
-    client = httpx.Client(transport=httpx.MockTransport(handler), follow_redirects=True)
-    with HttpxSession(client) as session:
-        session.send(make_credential_request())
-    assert str(seen[2].url) == "https://project.supabase.co/chosen"
-    assert "apikey" not in seen[2].headers
-    assert "authorization" not in seen[2].headers
 
 
 def request_with_headers(headers: Headers, url: URL = BASE_URL) -> Request:
