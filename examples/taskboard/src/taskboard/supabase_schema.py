@@ -393,15 +393,15 @@ class ProjectOverviewRow(BaseModel):
 
     archived_at: datetime.datetime | None = None
     color: str
-    done_count: int | None = None
+    done_count: int
     id: int
     last_activity_at: datetime.datetime | None = None
     name: str
-    open_count: int | None = None
-    overdue_count: int | None = None
-    remaining_hours: Annotated[decimal.Decimal, AllowInfNan()] | None = None
+    open_count: int
+    overdue_count: int
+    remaining_hours: Annotated[decimal.Decimal, AllowInfNan()]
     slug: str
-    task_count: int | None = None
+    task_count: int
 
 
 class Profiles(Table[ProfilesRow, ProfilesInsert, ProfilesUpdate]):
@@ -681,19 +681,17 @@ class ProjectOverview(Table[ProjectOverviewRow, Never, Never]):
     __schema__ = "public"
     archived_at = NullableColumn[ProjectOverviewRow, datetime.datetime]("archived_at")
     color = Column[ProjectOverviewRow, str]("color")
-    done_count = NullableColumn[ProjectOverviewRow, int]("done_count")
+    done_count = Column[ProjectOverviewRow, int]("done_count")
     id = Column[ProjectOverviewRow, int]("id")
     last_activity_at = NullableColumn[ProjectOverviewRow, datetime.datetime](
         "last_activity_at"
     )
     name = Column[ProjectOverviewRow, str]("name")
-    open_count = NullableColumn[ProjectOverviewRow, int]("open_count")
-    overdue_count = NullableColumn[ProjectOverviewRow, int]("overdue_count")
-    remaining_hours = NullableColumn[ProjectOverviewRow, decimal.Decimal](
-        "remaining_hours"
-    )
+    open_count = Column[ProjectOverviewRow, int]("open_count")
+    overdue_count = Column[ProjectOverviewRow, int]("overdue_count")
+    remaining_hours = Column[ProjectOverviewRow, decimal.Decimal]("remaining_hours")
     slug = Column[ProjectOverviewRow, str]("slug")
-    task_count = NullableColumn[ProjectOverviewRow, int]("task_count")
+    task_count = Column[ProjectOverviewRow, int]("task_count")
     project_members = ToManyRelation[ProjectOverviewRow, ProjectMembersRow](
         "project_members",
         ProjectMembersRow,
@@ -710,9 +708,9 @@ class ProjectOverview(Table[ProjectOverviewRow, Never, Never]):
 class StatusCountsRow(BaseModel):
     """A row the `status_counts` function returns."""
 
-    estimate_hours: Annotated[decimal.Decimal, AllowInfNan()] | None = None
+    estimate_hours: Annotated[decimal.Decimal, AllowInfNan()]
     status: TaskStatus
-    task_count: int | None = None
+    task_count: int
 
 
 class StatusCounts:
@@ -720,9 +718,9 @@ class StatusCounts:
     them by.
     """
 
-    estimate_hours = NullableColumn[StatusCountsRow, decimal.Decimal]("estimate_hours")
+    estimate_hours = Column[StatusCountsRow, decimal.Decimal]("estimate_hours")
     status = Column[StatusCountsRow, TaskStatus]("status")
-    task_count = NullableColumn[StatusCountsRow, int]("task_count")
+    task_count = Column[StatusCountsRow, int]("task_count")
 
 
 class Functions:
