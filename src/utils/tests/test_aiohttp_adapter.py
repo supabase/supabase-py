@@ -228,8 +228,21 @@ async def same_origin_redirects() -> AsyncIterator[TestServer]:
         await asyncio.sleep(0.2)
         raise web.HTTPFound("/slow-hop")
 
+    async def slow_body(request: web.Request) -> web.StreamResponse:
+        response = web.StreamResponse()
+        await response.prepare(request)
+        await asyncio.sleep(0.3)
+        await response.write(b"late")
+        return response
+
+    async def slow_redirect(request: web.Request) -> web.Response:
+        await asyncio.sleep(0.3)
+        raise web.HTTPFound("/slow-body")
+
     app = web.Application()
     app.router.add_route("*", "/slow-hop", slow_hop)
+    app.router.add_route("*", "/slow-body", slow_body)
+    app.router.add_route("*", "/redirect/302-slow-body", slow_redirect)
     app.router.add_route("*", "/redirect/{status}", redirect)
     app.router.add_route("*", "/loop", loop)
     app.router.add_route("*", "/echo", echo)
@@ -292,6 +305,32 @@ async def test_total_timeout_covers_every_redirect(
     async with AsyncAiohttpSession(client) as session:
         with pytest.raises(SupabaseRequestTimeoutError):
             await session.send(credential_request(same_origin_redirects, "/slow-hop"))
+
+
+async def test_disabled_total_timeout_is_no_limit(server: TestServer) -> None:
+    client = aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=0))
+    async with AsyncAiohttpSession(client) as session:
+        response = await session.send(
+            Request(
+                url=server.make_url("/api/items"),
+                method="GET",
+                headers=Headers.empty(),
+                content=None,
+                delay=None,
+            )
+        )
+    assert response.status_code == 201
+
+
+async def test_total_timeout_covers_the_body_after_a_redirect(
+    same_origin_redirects: TestServer,
+) -> None:
+    client = aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=0.5))
+    async with AsyncAiohttpSession(client) as session:
+        with pytest.raises(SupabaseRequestTimeoutError):
+            await session.send(
+                credential_request(same_origin_redirects, "/redirect/302-slow-body")
+            )
 
 
 async def test_keeps_session_middlewares(redirect_server: TestServer) -> None:
@@ -377,8 +416,8 @@ async def test_request_timeout_keeps_session_total() -> None:
         timeout=aiohttp.ClientTimeout(total=30, ceil_threshold=2)
     )
     async with AsyncAiohttpSession(client) as session:
-        assert session._timeout(None) is client.timeout
-        assert session._timeout(4) == aiohttp.ClientTimeout(
+        assert session._timeout(None, 30) == client.timeout
+        assert session._timeout(4, 30) == aiohttp.ClientTimeout(
             total=30, connect=4, sock_connect=4, sock_read=4, ceil_threshold=2
         )
 

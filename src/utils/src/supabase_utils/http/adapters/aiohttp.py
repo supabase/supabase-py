@@ -1,4 +1,4 @@
-import asyncio
+import time
 from collections.abc import AsyncGenerator, AsyncIterator, Mapping
 from contextlib import asynccontextmanager
 from dataclasses import replace
@@ -98,6 +98,23 @@ class _SentHeaders:
         return with_sent_trace(request, self.headers)
 
 
+class _Deadline:
+    """The total timeout of a session, which covers every redirect hop and
+    the read of the last body, as it does when aiohttp follows the
+    redirects itself. A total that is `None` or not positive is no limit."""
+
+    def __init__(self, total: float | None) -> None:
+        self.end = None if total is None or total <= 0 else time.monotonic() + total
+
+    def remaining(self) -> float | None:
+        if self.end is None:
+            return None
+        remaining = self.end - time.monotonic()
+        if remaining <= 0:
+            raise TimeoutError
+        return remaining
+
+
 class AsyncAiohttpSession:
     """Sends the requests with an aiohttp client session.
 
@@ -109,15 +126,21 @@ class AsyncAiohttpSession:
         self.client = client
         self.owns_client = owns_client
 
-    def _timeout(self, request_timeout: float | None) -> ClientTimeout:
+    def _timeout(
+        self, request_timeout: float | None, total: float | None
+    ) -> ClientTimeout:
         session_timeout = self.client.timeout
         if request_timeout is None:
-            return session_timeout
+            connect = session_timeout.connect
+            sock_connect = session_timeout.sock_connect
+            sock_read = session_timeout.sock_read
+        else:
+            connect = sock_connect = sock_read = request_timeout
         return ClientTimeout(
-            total=session_timeout.total,
-            connect=request_timeout,
-            sock_connect=request_timeout,
-            sock_read=request_timeout,
+            total=total,
+            connect=connect,
+            sock_connect=sock_connect,
+            sock_read=sock_read,
             ceil_threshold=session_timeout.ceil_threshold,
         )
 
@@ -148,23 +171,23 @@ class AsyncAiohttpSession:
             response.release()
 
     async def _request(self, request: Request, sent: _SentHeaders) -> AioResponse:
-        # The total timeout of the session covers every hop, as it does when
-        # aiohttp follows the redirects itself.
-        async with asyncio.timeout(self.client.timeout.total):
-            response = await self._send(request, sent)
-            redirects = 0
-            hop = request
-            while (next_hop := _redirect(request.url, hop, response)) is not None:
-                redirects += 1
-                if redirects > _MAX_REDIRECTS:
-                    response.close()
-                    raise TooManyRedirects(response.request_info, (response,))
-                response.release()
-                hop = next_hop
-                response = await self._send(hop, sent)
-            return response
+        deadline = _Deadline(self.client.timeout.total)
+        response = await self._send(request, sent, deadline)
+        redirects = 0
+        hop = request
+        while (next_hop := _redirect(request.url, hop, response)) is not None:
+            redirects += 1
+            if redirects > _MAX_REDIRECTS:
+                response.close()
+                raise TooManyRedirects(response.request_info, (response,))
+            response.release()
+            hop = next_hop
+            response = await self._send(hop, sent, deadline)
+        return response
 
-    async def _send(self, request: Request, sent: _SentHeaders) -> AioResponse:
+    async def _send(
+        self, request: Request, sent: _SentHeaders, deadline: "_Deadline"
+    ) -> AioResponse:
         content = request.content
         if content is not None and not isinstance(content, bytes):
             content = async_chunks(content)
@@ -173,7 +196,7 @@ class AsyncAiohttpSession:
             url=str(request.url),
             data=content,
             headers=dict(request.headers),
-            timeout=self._timeout(request.timeout),
+            timeout=self._timeout(request.timeout, deadline.remaining()),
             # The packages read the status themselves, so an error status
             # must come back as a response even on a session that raises.
             raise_for_status=False,
