@@ -14,6 +14,7 @@ from realtime import (
     BroadcastMessage,
     RealtimeChannelOptions,
     RealtimeClient,
+    RealtimeError,
     RealtimeNotConnectedError,
     RealtimePostgresChangesListenEvent,
     TableChangesMessage,
@@ -359,6 +360,22 @@ class TestSharedQueue:
 
             with pytest.raises(RealtimeNotConnectedError):
                 await reader
+
+    async def test_a_stream_raises_the_error_that_ended_the_unread_channel(
+        self,
+    ) -> None:
+        transport = StreamConnection([])
+
+        async with (
+            connect_once(URL, transport=transport) as client,
+            client.channel("room") as channel,
+        ):
+            channel._fail(RealtimeError("the rejoin was rejected"))
+
+            with pytest.raises(RealtimeError, match="rejected"):
+                await read(channel.broadcasts("cursor"), 1)
+            with pytest.raises(RealtimeError, match="rejected"):
+                await read(channel.messages(), 1)
 
 
 class TestTypedBroadcastEvents:

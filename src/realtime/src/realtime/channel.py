@@ -1188,6 +1188,8 @@ class RealtimeChannel(Generic[Change]):
         unread = self._unread_messages
         kept = [unread.get_nowait() for _ in range(unread.qsize())]
         for message in kept:
+            if isinstance(message, _ChannelFailed):
+                queue.put_nowait(message)
             if isinstance(message, Message) and accepts(message):
                 queue.put_nowait(message)
             else:
