@@ -536,7 +536,7 @@ class BaseFilterRequestBuilder(Generic[C]):
 
     def in_(self: Self, column: str, values: Iterable[FilterValue]) -> Self:
         stringified_values = ",".join(
-            sanitize_param(_serialize_filter_value(value)) for value in values
+            sanitize_param(_serialize_filter_value(value)) or '""' for value in values
         )
         return self.filter(column, Filters.IN, f"({stringified_values})")
 
