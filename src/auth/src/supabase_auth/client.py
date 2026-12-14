@@ -977,7 +977,8 @@ class AsyncSupabaseAuthClient(
         and with `SIGNED_IN` otherwise.
 
         Raises `AuthPKCECodeVerifierMissingError`, without sending the code,
-        when no verifier is stored for the flow.
+        when no verifier is stored for the flow, such as after it expired or
+        an earlier exchange with its `flow_id` was rejected.
         """
         if flow_id is not None and code_verifier is not None:
             raise ValueError("Pass either flow_id or code_verifier, not both")
@@ -2054,7 +2055,8 @@ class SyncSupabaseAuthClient(SupabaseAuthHttpClient[SyncHttpIO, _SyncSessionMana
         and with `SIGNED_IN` otherwise.
 
         Raises `AuthPKCECodeVerifierMissingError`, without sending the code,
-        when no verifier is stored for the flow.
+        when no verifier is stored for the flow, such as after it expired or
+        an earlier exchange with its `flow_id` was rejected.
         """
         if flow_id is not None and code_verifier is not None:
             raise ValueError("Pass either flow_id or code_verifier, not both")

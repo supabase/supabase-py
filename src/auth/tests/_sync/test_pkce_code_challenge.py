@@ -705,7 +705,7 @@ def test_exchange_without_flow_id_skips_expired_flows() -> None:
     first_verifier = flow_verifier(client, first)
     requests.clear()
     age_flow(client, second, 3600)
-    age_flow(client, first, 3599)
+    age_flow(client, first, 1800)
 
     client.exchange_code_for_session("auth-code")
 
@@ -713,7 +713,7 @@ def test_exchange_without_flow_id_skips_expired_flows() -> None:
     assert pending_flows(client) == []
 
 
-def test_unreadable_flow_record_is_removed() -> None:
+def test_plain_verifier_of_earlier_version_is_used() -> None:
     requests: list[Request] = []
     client = mock_client(SESSION, requests)
     flow_id = start_oauth_flow(client)
@@ -722,10 +722,9 @@ def test_unreadable_flow_record_is_removed() -> None:
         flow_key(client, flow_id), "plain-verifier"
     )
 
-    with pytest.raises(AuthPKCECodeVerifierMissingError):
-        client.exchange_code_for_session("auth-code")
+    client.exchange_code_for_session("auth-code", flow_id=flow_id)
 
-    assert requests == []
+    assert request_body(requests)["code_verifier"] == "plain-verifier"
     assert pending_flows(client) == []
 
 

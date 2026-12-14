@@ -40,11 +40,12 @@ def _flow_record(code_verifier: str, password_recovery: bool) -> str:
 
 def _unexpired_code_verifier(raw: str) -> str | None:
     """The stored code verifier of a flow record, None when the record is
-    expired or unreadable."""
+    expired. Versions before the record stored the plain verifier, which does
+    not expire."""
     try:
         record = _FlowRecord.model_validate_json(raw)
     except ValidationError:
-        return None
+        return raw
     if time.time() - record.started_at >= _PKCE_FLOW_LIFETIME:
         return None
     return record.code_verifier

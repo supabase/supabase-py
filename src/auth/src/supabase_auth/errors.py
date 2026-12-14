@@ -198,8 +198,9 @@ class AuthInvalidCredentialsError(AuthError):
 
 class AuthPKCECodeVerifierMissingError(AuthError):
     """Raised by `exchange_code_for_session` when no code verifier is stored
-    for the flow, because it was already completed, cleared by signing out,
-    evicted by newer flows, or started on another device. `flow_id` is the
+    for the flow, because it was already completed, rejected by the server,
+    expired an hour after it started, cleared by signing out, evicted by
+    newer flows, or started on another device. `flow_id` is the
     flow id that was passed, `None` when none was.
 
     The auth code is not sent, so it stays unused."""
