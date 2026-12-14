@@ -405,6 +405,12 @@ QueuedMessage = Message | ChannelStateChange | _ChannelFailed
 
 QueuedPresenceEvent = PresenceEvent | _ChannelFailed
 
+
+@dataclass
+class _MessageListener:
+    queue: asyncio.Queue[QueuedMessage] | None = None
+
+
 ChannelMessage = (
     SystemMessage
     | BroadcastMessage
@@ -924,8 +930,8 @@ class RealtimeChannel(Generic[Change]):
         """
         The messages of the channel, in the order they arrived.
 
-        Every iterator gets its own copy of the messages that arrive after it
-        was created, so several loops can read the same channel. Messages that
+        Every iterator gets its own copy of the messages that arrive after its
+        first read, so several loops can read the same channel. Messages that
         arrive while no iterator exists, like those right after `subscribe()`,
         are kept for the next one, and so are the unread messages of the last
         iterator when it is closed. Leaving an ``async for`` loop does not
@@ -957,31 +963,16 @@ class RealtimeChannel(Generic[Change]):
                 a reconnect, or the error that dropped the connection of a channel
                 that was not joined, like a channel the server closed.
         """
-        if self._message_listeners:
-            queue: asyncio.Queue[QueuedMessage] = asyncio.Queue(
-                maxsize=self.socket.max_queued_messages
-            )
-            self._message_listeners[queue] = False
-        else:
-            queue = self._unread_messages
-            self._message_listeners[queue] = self._dropping_unread
-            self._unread_messages = asyncio.Queue(
-                maxsize=self.socket.max_queued_messages
-            )
-            self._dropping_unread = False
-        messages = self._listen_messages(queue)
-        weakref.finalize(messages, self._remove_message_listener, queue)
+        listener = _MessageListener()
+        messages = self._listen_messages(listener)
+        weakref.finalize(messages, self._remove_message_listener, listener)
         return messages
 
-    def _remove_message_listener(self, queue: asyncio.Queue[QueuedMessage]) -> None:
-        dropping = self._message_listeners.pop(queue, None)
-        if dropping is not None and not self._message_listeners:
-            self._unread_messages = queue
-            self._dropping_unread = dropping
-
     async def _listen_messages(
-        self, queue: asyncio.Queue[QueuedMessage]
+        self, listener: _MessageListener
     ) -> AsyncGenerator[ChannelMessage | Change]:
+        queue = self._add_message_listener()
+        listener.queue = queue
         try:
             while True:
                 if queue.empty():
@@ -1009,7 +1000,28 @@ class RealtimeChannel(Generic[Change]):
                         continue
                 yield server_message
         finally:
-            self._remove_message_listener(queue)
+            self._remove_message_listener(listener)
+
+    def _add_message_listener(self) -> asyncio.Queue[QueuedMessage]:
+        queue: asyncio.Queue[QueuedMessage] = asyncio.Queue(
+            maxsize=self.socket.max_queued_messages
+        )
+        if self._message_listeners:
+            self._message_listeners[queue] = False
+            return queue
+        unread, self._unread_messages = self._unread_messages, queue
+        self._message_listeners[unread] = self._dropping_unread
+        self._dropping_unread = False
+        return unread
+
+    def _remove_message_listener(self, listener: _MessageListener) -> None:
+        queue, listener.queue = listener.queue, None
+        if queue is None:
+            return
+        dropping = self._message_listeners.pop(queue)
+        if not self._message_listeners:
+            self._unread_messages = queue
+            self._dropping_unread = dropping
 
     def _postgres_changes_table(
         self, ids: Sequence[int]

@@ -1,5 +1,4 @@
 import asyncio
-import gc
 from collections.abc import AsyncIterator
 
 import pytest
@@ -635,15 +634,26 @@ async def broadcast(server: FakeServer, channel: RealtimeChannel, event: str) ->
     )
 
 
+def broadcast_event(message: object) -> str | None:
+    assert isinstance(message, BroadcastMessage)
+    return message.payload.event
+
+
 async def broadcast_events(
     messages: AsyncIterator[object], count: int
 ) -> list[str | None]:
-    events: list[str | None] = []
-    for _ in range(count):
-        message = await asyncio.wait_for(anext(messages), timeout=1)
-        assert isinstance(message, BroadcastMessage)
-        events.append(message.payload.event)
-    return events
+    return [
+        broadcast_event(await asyncio.wait_for(anext(messages), timeout=1))
+        for _ in range(count)
+    ]
+
+
+async def start_reading(
+    messages: AsyncIterator[object],
+) -> "asyncio.Future[object]":
+    first = asyncio.ensure_future(anext(messages))
+    await asyncio.sleep(0)
+    return first
 
 
 async def test_every_message_iterator_gets_every_message(server: FakeServer) -> None:
@@ -652,34 +662,20 @@ async def test_every_message_iterator_gets_every_message(server: FakeServer) -> 
     await channel.subscribe()
     first = channel.messages()
     second = channel.messages()
+    first_a = await start_reading(first)
+    second_a = await start_reading(second)
 
     await broadcast(server, channel, "a")
     await broadcast(server, channel, "b")
-    first_events = await broadcast_events(first, 2)
-    second_events = await broadcast_events(second, 2)
+    first_events = [broadcast_event(await first_a), *await broadcast_events(first, 1)]
+    second_events = [
+        broadcast_event(await second_a),
+        *await broadcast_events(second, 1),
+    ]
     await client.aclose()
 
     assert first_events == ["a", "b"]
     assert second_events == ["a", "b"]
-
-
-async def test_a_message_iterator_gets_the_messages_from_its_creation_on(
-    server: FakeServer,
-) -> None:
-    client = RealtimeClient(server.url)
-    channel = client.channel("room")
-    await channel.subscribe()
-    first = channel.messages()
-    await broadcast(server, channel, "a")
-    first_events = await broadcast_events(first, 1)
-
-    second = channel.messages()
-    await broadcast(server, channel, "b")
-    second_events = await broadcast_events(second, 1)
-    await client.aclose()
-
-    assert first_events == ["a"]
-    assert second_events == ["b"]
 
 
 async def test_messages_before_the_first_iterator_are_kept_for_it(
@@ -699,13 +695,15 @@ async def test_messages_before_the_first_iterator_are_kept_for_it(
         )
     first = channel.messages()
     second = channel.messages()
+    first_events = await broadcast_events(first, 2)
+    second_c = await start_reading(second)
     await broadcast(server, channel, "c")
-    first_events = await broadcast_events(first, 3)
-    second_events = await broadcast_events(second, 1)
+    first_events += await broadcast_events(first, 1)
+    second_event = broadcast_event(await asyncio.wait_for(second_c, timeout=1))
     await client.aclose()
 
     assert first_events == ["a", "b", "c"]
-    assert second_events == ["c"]
+    assert second_event == "c"
 
 
 async def test_the_last_closed_iterator_leaves_its_unread_messages(
@@ -725,15 +723,64 @@ async def test_the_last_closed_iterator_leaves_its_unread_messages(
 
     assert first_events == ["a"]
     assert second_events == ["b"]
-    assert channel._message_listeners == {}
+
+
+async def test_an_unread_iterator_does_not_take_the_messages() -> None:
+    channel = RealtimeClient("http://localhost").channel("room")
+    channel._receive(
+        Message(
+            event=ChannelEvents.BROADCAST,
+            topic=channel.topic,
+            payload={"event": "a", "payload": {}},
+        )
+    )
+    unread = channel.messages()
+    await unread.aclose()
+
+    events = await broadcast_events(channel.messages(), 1)
+
+    assert events == ["a"]
 
 
 async def test_an_abandoned_message_iterator_is_removed() -> None:
     channel = RealtimeClient("http://localhost").channel("room")
+    channel._receive(
+        Message(
+            event=ChannelEvents.BROADCAST,
+            topic=channel.topic,
+            payload={"event": "a", "payload": {}},
+        )
+    )
     messages = channel.messages()
+    await anext(messages)
     assert len(channel._message_listeners) == 1
 
     del messages
-    gc.collect()
 
     assert channel._message_listeners == {}
+
+
+async def test_a_collected_iterator_keeps_its_successor_registered(
+    server: FakeServer,
+) -> None:
+    client = RealtimeClient(server.url)
+    channel = client.channel("room")
+    await channel.subscribe()
+    first = channel.messages()
+    await broadcast(server, channel, "a")
+    await broadcast_events(first, 1)
+    await first.aclose()
+    second = channel.messages()
+    third = channel.messages()
+    second_b = await start_reading(second)
+    third_b = await start_reading(third)
+
+    del first
+    await broadcast(server, channel, "b")
+    events = [
+        broadcast_event(await asyncio.wait_for(second_b, timeout=1)),
+        broadcast_event(await asyncio.wait_for(third_b, timeout=1)),
+    ]
+    await client.aclose()
+
+    assert events == ["b", "b"]

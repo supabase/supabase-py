@@ -64,8 +64,8 @@ asyncio.run(main())
   policies, `RealtimeTimeoutError` after `timeout` seconds (10 by default) and
   `RealtimeNotConnectedError` when the connection drops first.
 - Every `channel.messages()` iterator gets its own copy of the messages that
-  arrive after it is created. Messages that arrive before the first one are kept
-  for it.
+  arrive after its first read. Messages that arrive while none reads are kept
+  for the next one.
 - Each iterator keeps at most `max_queued_messages` unread messages, 1000 by
   default, and drops the oldest when full.
 
