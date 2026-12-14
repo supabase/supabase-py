@@ -1,3 +1,4 @@
+import asyncio
 from collections.abc import AsyncGenerator, AsyncIterator, Mapping
 from contextlib import asynccontextmanager
 from dataclasses import replace
@@ -147,18 +148,21 @@ class AsyncAiohttpSession:
             response.release()
 
     async def _request(self, request: Request, sent: _SentHeaders) -> AioResponse:
-        response = await self._send(request, sent)
-        redirects = 0
-        hop = request
-        while (next_hop := _redirect(request.url, hop, response)) is not None:
-            redirects += 1
-            if redirects > _MAX_REDIRECTS:
-                response.close()
-                raise TooManyRedirects(response.request_info, (response,))
-            response.release()
-            hop = next_hop
-            response = await self._send(hop, sent)
-        return response
+        # The total timeout of the session covers every hop, as it does when
+        # aiohttp follows the redirects itself.
+        async with asyncio.timeout(self.client.timeout.total):
+            response = await self._send(request, sent)
+            redirects = 0
+            hop = request
+            while (next_hop := _redirect(request.url, hop, response)) is not None:
+                redirects += 1
+                if redirects > _MAX_REDIRECTS:
+                    response.close()
+                    raise TooManyRedirects(response.request_info, (response,))
+                response.release()
+                hop = next_hop
+                response = await self._send(hop, sent)
+            return response
 
     async def _send(self, request: Request, sent: _SentHeaders) -> AioResponse:
         content = request.content

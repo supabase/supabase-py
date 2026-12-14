@@ -40,9 +40,10 @@ async with AsyncHttpxSession(AsyncClient()) as session:
 `HttpxSession` does the same for the sync clients, and `AsyncAiohttpSession`
 wraps an aiohttp `ClientSession`.
 
-The adapters drop the `apikey` and `Authorization` headers when a redirect
-leaves the original scheme, host and port, so another host never receives the
-project key. An upgrade from `http` to `https` on the same host keeps them.
+The adapters follow a redirect only within the scheme, host and port of the
+request. A redirect to another origin, an upgrade from `http` to `https`
+included, comes back as the `3xx` response, so another origin never receives the
+headers or the body.
 
 ## How it works
 

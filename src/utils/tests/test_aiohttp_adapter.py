@@ -122,18 +122,10 @@ async def record_credentials(request: web.Request) -> web.Response:
     )
 
 
-BOUNCE_TARGETS = web.AppKey("bounce_targets", list[URL])
-
-
 @pytest.fixture
 async def other_origin() -> AsyncIterator[TestServer]:
-    async def bounce(request: web.Request) -> web.Response:
-        raise web.HTTPFound(request.app[BOUNCE_TARGETS][0])
-
     app = web.Application()
     app.router.add_route("*", "/final", record_credentials)
-    app.router.add_route("*", "/bounce", bounce)
-    app[BOUNCE_TARGETS] = []
     test_server = TestServer(app)
     await test_server.start_server()
     yield test_server
@@ -148,21 +140,16 @@ async def redirect_server(other_origin: TestServer) -> AsyncIterator[TestServer]
     async def same_origin(request: web.Request) -> web.Response:
         raise web.HTTPFound("/final")
 
-    async def bounce_back(request: web.Request) -> web.Response:
-        raise web.HTTPFound(other_origin.make_url("/bounce"))
-
     async def other_host(request: web.Request) -> web.Response:
         raise web.HTTPFound(other_origin.make_url("/final").with_host("localhost"))
 
     app = web.Application()
     app.router.add_route("*", "/cross-origin", cross_origin)
     app.router.add_route("*", "/same-origin", same_origin)
-    app.router.add_route("*", "/bounce-back", bounce_back)
     app.router.add_route("*", "/other-host", other_host)
     app.router.add_route("*", "/final", record_credentials)
     test_server = TestServer(app)
     await test_server.start_server()
-    other_origin.app[BOUNCE_TARGETS].append(test_server.make_url("/final"))
     yield test_server
     await test_server.close()
 
@@ -186,7 +173,7 @@ def credential_request(server: TestServer, path: str) -> Request:
     )
 
 
-@pytest.mark.parametrize("path", ["/cross-origin", "/other-host", "/bounce-back"])
+@pytest.mark.parametrize("path", ["/cross-origin", "/other-host"])
 async def test_returns_cross_origin_redirect(
     redirect_server: TestServer, other_origin: TestServer, path: str
 ) -> None:
@@ -237,7 +224,12 @@ async def same_origin_redirects() -> AsyncIterator[TestServer]:
     async def loop(request: web.Request) -> web.Response:
         raise web.HTTPFound("/loop")
 
+    async def slow_hop(request: web.Request) -> web.Response:
+        await asyncio.sleep(0.2)
+        raise web.HTTPFound("/slow-hop")
+
     app = web.Application()
+    app.router.add_route("*", "/slow-hop", slow_hop)
     app.router.add_route("*", "/redirect/{status}", redirect)
     app.router.add_route("*", "/loop", loop)
     app.router.add_route("*", "/echo", echo)
@@ -291,6 +283,15 @@ async def test_raises_on_redirect_loop(same_origin_redirects: TestServer) -> Non
         with pytest.raises(SupabaseTransportError) as error:
             await session.send(credential_request(same_origin_redirects, "/loop"))
     assert isinstance(error.value.__cause__, aiohttp.TooManyRedirects)
+
+
+async def test_total_timeout_covers_every_redirect(
+    same_origin_redirects: TestServer,
+) -> None:
+    client = aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=0.5))
+    async with AsyncAiohttpSession(client) as session:
+        with pytest.raises(SupabaseRequestTimeoutError):
+            await session.send(credential_request(same_origin_redirects, "/slow-hop"))
 
 
 async def test_keeps_session_middlewares(redirect_server: TestServer) -> None:

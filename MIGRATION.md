@@ -641,11 +641,11 @@ self-hosted server without TLS, pass `allow_insecure_http=True` to
 
 ## Redirects to another origin are not followed
 
-The SDK does not follow a redirect to another scheme, host or port, also with an
-HTTP client you pass in. It handles the `3xx` response like any other response
-outside the `2xx` range. Before, it was followed, and the global headers and the
-body of a `307` or `308` reached the other origin. Redirects within the origin
-are followed as before.
+The SDK does not follow a redirect to another scheme, host or port, an upgrade
+from `http` to `https` included, also with an HTTP client you pass in. It
+handles the `3xx` response like any other response outside the `2xx` range.
+Before, it was followed, and the global headers and the body of a `307` or `308`
+reached the other origin. Redirects within the origin are followed as before.
 
 ## Realtime heartbeat intervals are used as given
 
