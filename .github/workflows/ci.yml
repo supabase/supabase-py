@@ -172,17 +172,26 @@ jobs:
       - *install-uv
       - *retry-install-uv
 
+      # infra.mk follows the beta channel of the Supabase CLI. Pin the job to
+      # the release the channel points at now, so every step runs the same CLI
+      # and the docker image cache follows it.
+      - &resolve-supabase-cli
+        name: Resolve the Supabase CLI beta release
+        run: |
+          version=$(npm view supabase@beta version)
+          echo "SUPABASE_CLI_VERSION=$version" >> "$GITHUB_ENV"
+
       # Pulling images from the registries on every job gets throttled
       # (429 / "Data limit exceeded"), so reuse the images between runs. The
-      # cli that infra.mk pins picks the image versions, and every job and the
-      # examples start the same stack, so they share one cache.
+      # CLI release picks the image versions, and every job and the examples
+      # start the same stack, so they share one cache.
       - name: Cache docker images
         if: ${{ env.USES_SUPABASE_CLI == 'true' }}
         id: docker-images
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: /tmp/docker-images
-          key: docker-images-${{ hashFiles('infra.mk', 'supabase/config.jsonc') }}
+          key: docker-images-${{ env.SUPABASE_CLI_VERSION }}-${{ hashFiles('infra.mk', 'supabase/config.jsonc') }}
 
       - name: Load cached docker images
         if: ${{ steps.docker-images.outputs.cache-hit == 'true' }}
@@ -234,13 +243,15 @@ jobs:
         with:
           python-version: "3.12"
 
+      - *resolve-supabase-cli
+
       # The same cache as the test job, for the same stack.
       - name: Cache docker images
         id: docker-images
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: /tmp/docker-images
-          key: docker-images-${{ hashFiles('infra.mk', 'supabase/config.jsonc') }}
+          key: docker-images-${{ env.SUPABASE_CLI_VERSION }}-${{ hashFiles('infra.mk', 'supabase/config.jsonc') }}
 
       - name: Load cached docker images
         if: ${{ steps.docker-images.outputs.cache-hit == 'true' }}

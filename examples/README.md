@@ -20,8 +20,9 @@ make demo               # walk through the taskboard as two users
 make tests              # type check it and run its tests
 ```
 
-The Makefile runs the Supabase CLI release that `SUPABASE_CLI_VERSION` in
-[`infra.mk`](../infra.mk) pins through `npx`. Pass `SUPABASE=supabase` to use
+The Makefile runs the beta channel of the Supabase CLI through `npx`, as
+`SUPABASE_CLI_VERSION` in [`infra.mk`](../infra.mk) sets. Pass
+`SUPABASE_CLI_VERSION=<version>` to pin a release, or `SUPABASE=supabase` to use
 the CLI on your `PATH` instead. The stack uses ports 23320 to 23327, and Studio
 runs on <http://127.0.0.1:23323>.
 
@@ -39,7 +40,7 @@ runs on <http://127.0.0.1:23323>.
 
 ## Change the schema
 
-1. `npx supabase@<version> migration new <name>` in the root of the repository.
+1. `npx supabase@beta migration new <name>` in the root of the repository.
 2. Write the SQL, then apply it with `migration up`, or `make reset-infra` to
    start from an empty database.
 3. `make types` regenerates `taskboard/src/taskboard/supabase_schema.py`. The

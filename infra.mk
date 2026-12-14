@@ -4,8 +4,11 @@
 REPO_ROOT := $(patsubst %/,%,$(dir $(abspath $(lastword $(MAKEFILE_LIST)))))
 
 # The Supabase CLI release the stack runs on, which picks the image versions.
-# Override it to try another one: make start-infra SUPABASE=supabase
-SUPABASE_CLI_VERSION := 3.6.0-beta.8
+# It follows the beta channel, so CLI regressions show up here before they reach
+# a stable release. Pin a release, or use the CLI on your PATH, with:
+#   make start-infra SUPABASE_CLI_VERSION=3.6.0
+#   make start-infra SUPABASE=supabase
+SUPABASE_CLI_VERSION ?= beta
 SUPABASE ?= npx --yes supabase@$(SUPABASE_CLI_VERSION)
 SUPABASE_PROJECT_ID := supabase-py
 SIGNING_KEYS := $(REPO_ROOT)/supabase/signing_keys.json
