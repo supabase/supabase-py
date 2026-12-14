@@ -419,6 +419,13 @@ class TestIn:
     def test_an_empty_list_renders_an_empty_pair_of_parentheses(self) -> None:
         assert rendered(Todos.id.in_([])) == ["id=in.()"]
 
+    def test_quotes_an_empty_string_member(self) -> None:
+        assert rendered(Todos.name.in_([""])) == ['name=in.("")']
+        assert rendered(~Todos.name.in_([""])) == ['name=not.in.("")']
+        assert rendered(~Todos.name.in_([""]) | Todos.id.eq(1)) == [
+            'or=(name.not.in.(""),id.eq.1)'
+        ]
+
     def test_members_render_like_other_operands(self) -> None:
         assert rendered(Todos.is_done.in_([True, False])) == ["is_done=in.(true,false)"]
         assert rendered(Todos.mood.in_([Mood.HAPPY, Mood.VERY_HAPPY])) == [

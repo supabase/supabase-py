@@ -154,9 +154,12 @@ def _quote(text: str) -> str:
 
 
 def sanitize_param(param: Any) -> str:
+    """`param` as a value in a PostgREST list or logic tree, quoted when it
+    is empty, so `in.("")` is not read as the empty list `in.()`, or when it
+    holds a character that is syntax there."""
     param_str = str(param)
     reserved_chars = ',:()"\\'
-    if any(char in param_str for char in reserved_chars):
+    if not param_str or any(char in param_str for char in reserved_chars):
         return _quote(param_str)
     return param_str
 
