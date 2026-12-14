@@ -859,14 +859,18 @@ class AsyncSupabaseAuthClient(
         storage = self._session_manager.storage
         index = _parse_flow_index(await storage.get_item(self._flow_index_storage_key))
         flows: list[tuple[str | None, str]] = []
-        for flow_id in reversed(index):
-            verifier = await self._pending_flow(flow_id)
+        for flow_id in [*reversed(index), None]:
+            verifier = await self._stored_verifier(flow_id)
             if verifier is not None:
                 flows.append((flow_id, verifier))
-        legacy_verifier = await storage.get_item(self._code_verifier_storage_key)
-        if legacy_verifier is not None:
-            flows.append((None, legacy_verifier))
         return flows
+
+    async def _stored_verifier(self, flow_id: str | None) -> str | None:
+        if flow_id is None:
+            return await self._session_manager.storage.get_item(
+                self._code_verifier_storage_key
+            )
+        return await self._pending_flow(flow_id)
 
     async def _exchange_with_flow(
         self, auth_code: str, flow_id: str, redirect_to: str | None
@@ -885,12 +889,13 @@ class AsyncSupabaseAuthClient(
         """Tries the pending flows newest first, moving on while the server
         answers that the verifier does not match the code. The server keeps
         the code until an exchange succeeds, so a wrong verifier does not
-        spend it."""
-        flows = await self._pending_flows()
-        if not flows:
-            raise AuthPKCECodeVerifierMissingError(None)
-        *newer, (oldest_flow_id, oldest_stored) = flows
-        for flow_id, stored in newer:
+        spend it. Each verifier is read again before its attempt, so a flow
+        removed meanwhile, as by signing out, is not tried."""
+        rejection: AuthAPIError | None = None
+        for flow_id, _ in await self._pending_flows():
+            stored = await self._stored_verifier(flow_id)
+            if stored is None:
+                continue
             try:
                 return await self._exchange_with_stored_verifier(
                     auth_code, flow_id, stored, redirect_to
@@ -898,9 +903,10 @@ class AsyncSupabaseAuthClient(
             except AuthAPIError as error:
                 if not _is_bad_code_verifier(error):
                     raise
-        return await self._exchange_with_stored_verifier(
-            auth_code, oldest_flow_id, oldest_stored, redirect_to
-        )
+                rejection = error
+        if rejection is None:
+            raise AuthPKCECodeVerifierMissingError(None)
+        raise rejection
 
     async def _exchange_with_stored_verifier(
         self, auth_code: str, flow_id: str | None, stored: str, redirect_to: str | None
@@ -1943,14 +1949,18 @@ class SyncSupabaseAuthClient(SupabaseAuthHttpClient[SyncHttpIO, _SyncSessionMana
         storage = self._session_manager.storage
         index = _parse_flow_index(storage.get_item(self._flow_index_storage_key))
         flows: list[tuple[str | None, str]] = []
-        for flow_id in reversed(index):
-            verifier = self._pending_flow(flow_id)
+        for flow_id in [*reversed(index), None]:
+            verifier = self._stored_verifier(flow_id)
             if verifier is not None:
                 flows.append((flow_id, verifier))
-        legacy_verifier = storage.get_item(self._code_verifier_storage_key)
-        if legacy_verifier is not None:
-            flows.append((None, legacy_verifier))
         return flows
+
+    def _stored_verifier(self, flow_id: str | None) -> str | None:
+        if flow_id is None:
+            return self._session_manager.storage.get_item(
+                self._code_verifier_storage_key
+            )
+        return self._pending_flow(flow_id)
 
     def _exchange_with_flow(
         self, auth_code: str, flow_id: str, redirect_to: str | None
@@ -1969,12 +1979,13 @@ class SyncSupabaseAuthClient(SupabaseAuthHttpClient[SyncHttpIO, _SyncSessionMana
         """Tries the pending flows newest first, moving on while the server
         answers that the verifier does not match the code. The server keeps
         the code until an exchange succeeds, so a wrong verifier does not
-        spend it."""
-        flows = self._pending_flows()
-        if not flows:
-            raise AuthPKCECodeVerifierMissingError(None)
-        *newer, (oldest_flow_id, oldest_stored) = flows
-        for flow_id, stored in newer:
+        spend it. Each verifier is read again before its attempt, so a flow
+        removed meanwhile, as by signing out, is not tried."""
+        rejection: AuthAPIError | None = None
+        for flow_id, _ in self._pending_flows():
+            stored = self._stored_verifier(flow_id)
+            if stored is None:
+                continue
             try:
                 return self._exchange_with_stored_verifier(
                     auth_code, flow_id, stored, redirect_to
@@ -1982,9 +1993,10 @@ class SyncSupabaseAuthClient(SupabaseAuthHttpClient[SyncHttpIO, _SyncSessionMana
             except AuthAPIError as error:
                 if not _is_bad_code_verifier(error):
                     raise
-        return self._exchange_with_stored_verifier(
-            auth_code, oldest_flow_id, oldest_stored, redirect_to
-        )
+                rejection = error
+        if rejection is None:
+            raise AuthPKCECodeVerifierMissingError(None)
+        raise rejection
 
     def _exchange_with_stored_verifier(
         self, auth_code: str, flow_id: str | None, stored: str, redirect_to: str | None

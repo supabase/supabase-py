@@ -10,7 +10,7 @@ from supabase_utils.http.adapters.httpx import HttpxSession
 from supabase_utils.http.errors import SupabaseTransportError
 from yarl import URL
 
-from supabase_auth import SyncSupabaseAuthClient
+from supabase_auth import SyncMemoryStorage, SyncSupabaseAuthClient
 from supabase_auth.errors import (
     AuthAPIError,
     AuthError,
@@ -640,6 +640,34 @@ def test_exchange_without_flow_id_raises_last_bad_code_verifier() -> None:
     assert error.value.code == ErrorCode.BAD_CODE_VERIFIER
     assert len(requests) == 3
     assert pending_flows(client) == flows
+
+
+def test_exchange_without_flow_id_skips_flows_removed_meanwhile() -> None:
+    requests: list[Request] = []
+    storage = SyncMemoryStorage()
+
+    def handler(request: Request) -> Response:
+        requests.append(request)
+        storage.storage.clear()
+        return Response(
+            400, json={"code": 400, "error_code": "bad_code_verifier", "msg": "x"}
+        )
+
+    client = SyncSupabaseAuthClient(
+        url="https://example.supabase.co/auth/v1",
+        http_session=HttpxSession(client=Client(transport=MockTransport(handler))),
+        auto_refresh_token=False,
+        flow_type="pkce",
+        storage=storage,
+    )
+    start_oauth_flow(client)
+    start_oauth_flow(client)
+
+    with pytest.raises(AuthAPIError) as error:
+        client.exchange_code_for_session("auth-code")
+
+    assert error.value.code == ErrorCode.BAD_CODE_VERIFIER
+    assert len(requests) == 1
 
 
 def test_exchange_with_rejected_flow_id_removes_flow() -> None:
