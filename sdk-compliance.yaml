@@ -1230,6 +1230,7 @@ features:
     status: implemented
     note: "The insert and update types that `supabase gen types --lang python` generates take `\"now\"` for a `date`, `time` or `timestamp` column, as well as the matching `datetime` type."
     no_public_symbols: true
+  database.observability.client_spans: not_implemented
 
   # ── Functions ──────────────────────────────────────────────────────────────
 
