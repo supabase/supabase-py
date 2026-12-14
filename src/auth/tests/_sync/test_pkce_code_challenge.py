@@ -10,8 +10,14 @@ from supabase_utils.http.adapters.httpx import HttpxSession
 from supabase_utils.http.errors import SupabaseTransportError
 from yarl import URL
 
-from supabase_auth import SyncSupabaseAuthClient
-from supabase_auth.errors import AuthError, AuthPKCECodeVerifierMissingError
+from supabase_auth import SyncMemoryStorage, SyncSupabaseAuthClient
+from supabase_auth.errors import (
+    AuthAPIError,
+    AuthError,
+    AuthPKCECodeVerifierMissingError,
+    AuthRetryableError,
+    ErrorCode,
+)
 from supabase_auth.helpers import generate_pkce_challenge
 from supabase_auth.types import (
     AuthChangeEvent,
@@ -70,10 +76,24 @@ def legacy_verifier(client: SyncSupabaseAuthClient) -> str | None:
     return client._session_manager.storage.get_item(legacy_verifier_key(client))
 
 
+def flow_key(client: SyncSupabaseAuthClient, flow_id: str) -> str:
+    return f"{client._session_manager.storage_key}-flow-{flow_id}-code-verifier"
+
+
 def flow_verifier(client: SyncSupabaseAuthClient, flow_id: str) -> str | None:
-    return client._session_manager.storage.get_item(
-        f"{client._session_manager.storage_key}-flow-{flow_id}-code-verifier"
-    )
+    raw = client._session_manager.storage.get_item(flow_key(client, flow_id))
+    if raw is None:
+        return None
+    code_verifier: str = json.loads(raw)["code_verifier"]
+    return code_verifier
+
+
+def age_flow(client: SyncSupabaseAuthClient, flow_id: str, age: float) -> None:
+    key = flow_key(client, flow_id)
+    raw = client._session_manager.storage.get_item(key)
+    assert raw
+    record = {**json.loads(raw), "started_at": time.time() - age}
+    client._session_manager.storage.set_item(key, json.dumps(record))
 
 
 def flow_index_key(client: SyncSupabaseAuthClient) -> str:
@@ -552,19 +572,188 @@ def test_flow_index_ignores_invalid_entries() -> None:
     assert pending_flows(client) == [second]
 
 
-def test_failed_exchange_keeps_pending_flows() -> None:
+def test_failed_exchange_without_flow_id_keeps_pending_flows() -> None:
+    requests: list[Request] = []
+
     def handler(request: Request) -> Response:
-        return Response(400, json={"code": "bad_code", "msg": "invalid code"})
+        requests.append(request)
+        return Response(
+            400, json={"code": 400, "error_code": "flow_state_expired", "msg": "x"}
+        )
 
     client = client_with_handler(handler)
     first = start_oauth_flow(client)
     second = start_oauth_flow(client)
-    with pytest.raises(AuthError):
-        client.exchange_code_for_session("first-code")
-    with pytest.raises(AuthError):
-        client.exchange_code_for_session("second-code", flow_id=second)
+    with pytest.raises(AuthAPIError) as error:
+        client.exchange_code_for_session("auth-code")
 
+    assert error.value.code == ErrorCode.FLOW_STATE_EXPIRED
+    assert len(requests) == 1
     assert pending_flows(client) == [first, second]
+
+
+def bad_code_verifier_handler(
+    requests: list[Request], accepted: list[str]
+) -> Callable[[Request], Response]:
+    def handler(request: Request) -> Response:
+        requests.append(request)
+        if json.loads(request.content)["code_verifier"] in accepted:
+            return Response(200, json=SESSION)
+        return Response(
+            400, json={"code": 400, "error_code": "bad_code_verifier", "msg": "x"}
+        )
+
+    return handler
+
+
+def test_exchange_without_flow_id_tries_older_flows() -> None:
+    requests: list[Request] = []
+    accepted: list[str] = []
+    client = client_with_handler(bad_code_verifier_handler(requests, accepted))
+    first = start_oauth_flow(client)
+    second = start_oauth_flow(client)
+    third = start_oauth_flow(client)
+    first_verifier = flow_verifier(client, first)
+    assert first_verifier
+    accepted.append(first_verifier)
+
+    client.exchange_code_for_session("auth-code")
+
+    sent = [json.loads(request.content)["code_verifier"] for request in requests]
+    assert sent == [
+        flow_verifier(client, third),
+        flow_verifier(client, second),
+        first_verifier,
+    ]
+    assert pending_flows(client) == [second, third]
+    assert client.get_session() is not None
+
+
+def test_exchange_without_flow_id_raises_last_bad_code_verifier() -> None:
+    requests: list[Request] = []
+    client = client_with_handler(bad_code_verifier_handler(requests, []))
+    flows = [start_oauth_flow(client) for _ in range(3)]
+
+    with pytest.raises(AuthAPIError) as error:
+        client.exchange_code_for_session("auth-code")
+
+    assert error.value.code == ErrorCode.BAD_CODE_VERIFIER
+    assert len(requests) == 3
+    assert pending_flows(client) == flows
+
+
+def test_exchange_without_flow_id_skips_flows_removed_meanwhile() -> None:
+    requests: list[Request] = []
+    storage = SyncMemoryStorage()
+
+    def handler(request: Request) -> Response:
+        requests.append(request)
+        storage.storage.clear()
+        return Response(
+            400, json={"code": 400, "error_code": "bad_code_verifier", "msg": "x"}
+        )
+
+    client = SyncSupabaseAuthClient(
+        url="https://example.supabase.co/auth/v1",
+        http_session=HttpxSession(client=Client(transport=MockTransport(handler))),
+        auto_refresh_token=False,
+        flow_type="pkce",
+        storage=storage,
+    )
+    start_oauth_flow(client)
+    start_oauth_flow(client)
+
+    with pytest.raises(AuthAPIError) as error:
+        client.exchange_code_for_session("auth-code")
+
+    assert error.value.code == ErrorCode.BAD_CODE_VERIFIER
+    assert len(requests) == 1
+
+
+def test_exchange_with_rejected_flow_id_removes_flow() -> None:
+    requests: list[Request] = []
+    client = client_with_handler(bad_code_verifier_handler(requests, []))
+    first = start_oauth_flow(client)
+    second = start_oauth_flow(client)
+
+    with pytest.raises(AuthAPIError):
+        client.exchange_code_for_session("auth-code", flow_id=first)
+
+    assert len(requests) == 1
+    assert pending_flows(client) == [second]
+    assert flow_verifier(client, first) is None
+
+
+@pytest.mark.parametrize("status", [429, 502])
+def test_exchange_with_flow_id_keeps_flow_on_retryable_error(
+    status: int,
+) -> None:
+    client = client_with_handler(lambda request: Response(status, text="error"))
+    flow_id = start_oauth_flow(client)
+
+    with pytest.raises(AuthRetryableError):
+        client.exchange_code_for_session("auth-code", flow_id=flow_id)
+
+    assert pending_flows(client) == [flow_id]
+
+
+def test_exchange_with_flow_id_keeps_flow_without_response() -> None:
+    def handler(request: Request) -> Response:
+        raise ConnectError("connection refused", request=request)
+
+    client = client_with_handler(handler)
+    flow_id = start_oauth_flow(client)
+
+    with pytest.raises(SupabaseTransportError):
+        client.exchange_code_for_session("auth-code", flow_id=flow_id)
+
+    assert pending_flows(client) == [flow_id]
+
+
+def test_expired_flow_id_raises_and_removes_flow() -> None:
+    requests: list[Request] = []
+    client = mock_client(SESSION, requests)
+    flow_id = start_oauth_flow(client)
+    requests.clear()
+    age_flow(client, flow_id, 3600)
+
+    with pytest.raises(AuthPKCECodeVerifierMissingError):
+        client.exchange_code_for_session("auth-code", flow_id=flow_id)
+
+    assert requests == []
+    assert pending_flows(client) == []
+    assert flow_verifier(client, flow_id) is None
+
+
+def test_exchange_without_flow_id_skips_expired_flows() -> None:
+    requests: list[Request] = []
+    client = mock_client(SESSION, requests)
+    first = start_oauth_flow(client)
+    second = start_oauth_flow(client)
+    first_verifier = flow_verifier(client, first)
+    requests.clear()
+    age_flow(client, second, 3600)
+    age_flow(client, first, 1800)
+
+    client.exchange_code_for_session("auth-code")
+
+    assert request_body(requests)["code_verifier"] == first_verifier
+    assert pending_flows(client) == []
+
+
+def test_plain_verifier_of_earlier_version_is_used() -> None:
+    requests: list[Request] = []
+    client = mock_client(SESSION, requests)
+    flow_id = start_oauth_flow(client)
+    requests.clear()
+    client._session_manager.storage.set_item(
+        flow_key(client, flow_id), "plain-verifier"
+    )
+
+    client.exchange_code_for_session("auth-code", flow_id=flow_id)
+
+    assert request_body(requests)["code_verifier"] == "plain-verifier"
+    assert pending_flows(client) == []
 
 
 def test_sign_out_removes_all_flows() -> None:
