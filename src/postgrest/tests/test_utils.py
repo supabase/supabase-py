@@ -19,6 +19,7 @@ from postgrest.utils import (
         ("param)name", '"param)name"'),
         ("table.column", "table.column"),
         ("table_column", "table_column"),
+        ("", '""'),
     ],
 )
 def test_sanitize_params(value: str, expected: str) -> None:
