@@ -181,15 +181,18 @@ class BroadcastEvent(BaseModel):
     """The payload of one broadcast event, whose name is ``__event__``.
 
     Give a subclass to `RealtimeChannel.broadcasts()` to read the broadcasts
-    of its event decoded into it:
+    of its event decoded into it. The event name has a dunder name, so a
+    field can be named anything, ``event`` included.
 
+    Examples:
+        Declare the payload of the ``cursor`` event:
+
+        ```python
         class Cursor(BroadcastEvent):
             __event__ = "cursor"
             x: float
             y: float
-
-    The event name has a dunder name, so a field can be named anything,
-    ``event`` included.
+        ```
     """
 
     __event__: ClassVar[str]

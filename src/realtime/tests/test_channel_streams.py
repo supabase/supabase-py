@@ -14,6 +14,7 @@ from realtime import (
     BroadcastMessage,
     RealtimeChannelOptions,
     RealtimeClient,
+    RealtimeNotConnectedError,
     RealtimePostgresChangesListenEvent,
     TableChangesMessage,
     WebSocketConnection,
@@ -60,11 +61,11 @@ class Event(BroadcastEvent):
     event: str
 
 
-def change(id: int, table: str, record: JSON) -> tuple[str, JSON]:
+def change(ids: list[int], table: str, record: JSON) -> tuple[str, JSON]:
     return (
         ChannelEvents.POSTGRES_CHANGES,
         {
-            "ids": [id],
+            "ids": list[JSON](ids),
             "data": {
                 "schema": "public",
                 "table": table,
@@ -160,9 +161,9 @@ class TestPostgresChanges:
         )
         transport = StreamConnection(
             [
-                change(2, "notes", {"id": 7}),
+                change([2], "notes", {"id": 7}),
                 broadcast("cursor", {"x": 1, "y": 2}),
-                change(1, "tasks", {"id": 1, "title": "Write"}),
+                change([1], "tasks", {"id": 1, "title": "Write"}),
             ],
             ids=[1, 2],
         )
@@ -186,8 +187,8 @@ class TestPostgresChanges:
         )
         transport = StreamConnection(
             [
-                change(1, "notes", {"id": 1, "title": "Named"}),
-                change(2, "tasks", {"id": 2, "title": "Typed"}),
+                change([1], "notes", {"id": 1, "title": "Named"}),
+                change([2], "tasks", {"id": 2, "title": "Typed"}),
             ],
             ids=[1, 2],
         )
@@ -221,7 +222,7 @@ class TestBroadcasts:
         transport = StreamConnection(
             [
                 broadcast("other", {"a": 1}),
-                change(1, "tasks", {"id": 1}),
+                change([1], "tasks", {"id": 1}),
                 broadcast("cursor", {"x": 1, "y": 2}),
             ]
         )
@@ -309,3 +310,101 @@ class TestSharedQueue:
         assert cursor.decode() == Cursor(x=1, y=2)
         assert chat.payload.payload == {"text": "hi"}
         assert [message.payload.event for message in messages] == ["cursor", "chat"]
+
+    async def test_a_stream_listens_from_the_call(self) -> None:
+        transport = StreamConnection([broadcast("cursor", {"x": 1, "y": 2})])
+
+        async with connect_once(URL, transport=transport) as client:
+            channel = client.channel("room")
+            everything = channel.messages()
+            reader = asyncio.create_task(read(everything, 1))
+            await asyncio.sleep(0)
+            cursors = channel.broadcasts(Cursor)
+            await channel.subscribe()
+            await reader
+            (cursor,) = await read(cursors, 1)
+            await channel.unsubscribe()
+
+        assert cursor.decode() == Cursor(x=1, y=2)
+
+    async def test_a_stream_takes_only_its_messages_of_the_unread_ones(
+        self,
+    ) -> None:
+        transport = StreamConnection(
+            [broadcast("chat", {"text": "hi"}), broadcast("cursor", {"x": 1, "y": 2})]
+        )
+
+        async with (
+            connect_once(URL, transport=transport) as client,
+            client.channel("room") as channel,
+        ):
+            await asyncio.sleep(0.01)
+            (cursor,) = await read(channel.broadcasts(Cursor), 1)
+            (chat,) = await read(channel.broadcasts("chat"), 1)
+
+        assert cursor.decode() == Cursor(x=1, y=2)
+        assert chat.payload.payload == {"text": "hi"}
+
+    async def test_a_waiting_stream_ends_when_the_channel_is_unsubscribed(
+        self,
+    ) -> None:
+        transport = StreamConnection([])
+
+        async with connect_once(URL, transport=transport) as client:
+            channel = client.channel("room")
+            await channel.subscribe()
+            reader = asyncio.create_task(read(channel.broadcasts("cursor"), 1))
+            await asyncio.sleep(0)
+            await channel.unsubscribe()
+
+            with pytest.raises(RealtimeNotConnectedError):
+                await reader
+
+
+class TestTypedBroadcastEvents:
+    def test_a_model_without_an_event_name_is_refused(self) -> None:
+        class Unnamed(BroadcastEvent):
+            x: float
+
+        channel = RealtimeClient(URL).channel("room")
+
+        with pytest.raises(TypeError, match="Unnamed"):
+            channel.broadcasts(Unnamed)
+
+
+class TaskTitlesRow(BaseModel):
+    title: str
+
+
+class TaskTitles(Table[TaskTitlesRow]):
+    __tablename__ = "tasks"
+    title = Column[TaskTitlesRow, str]("title")
+
+
+class TestTablesOfOneName:
+    async def test_a_change_of_two_typed_bindings_reaches_both_streams(
+        self,
+    ) -> None:
+        options = (
+            RealtimeChannelOptions()
+            .postgres_changes(INSERT, Tasks)
+            .postgres_changes(RealtimePostgresChangesListenEvent.ALL, TaskTitles)
+        )
+        transport = StreamConnection(
+            [change([1, 2], "tasks", {"id": 1, "title": "Both"})],
+            ids=[1, 2],
+        )
+
+        async with connect_once(URL, transport=transport) as client:
+            channel = client.channel("room", options)
+            tasks = channel.postgres_changes(Tasks)
+            titles = channel.postgres_changes(TaskTitles)
+            await channel.subscribe()
+            (task,) = await read(tasks, 1)
+            (title,) = await read(titles, 1)
+            await channel.unsubscribe()
+
+        assert task.payload.record is not None
+        assert task.payload.record.to_row() == TasksRow(id=1, title="Both")
+        assert title.payload.record is not None
+        assert title.payload.record.to_row() == TaskTitlesRow(title="Both")

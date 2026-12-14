@@ -66,9 +66,9 @@ asyncio.run(main())
 - `channel.messages()` yields every message of the channel. `broadcasts()`,
   `postgres_changes()` and `presence_events()` yield those of one feature.
 - Every `channel.messages()` iterator gets its own copy of the messages that
-  arrive after its first read, and so does every `broadcasts()` and
-  `postgres_changes()` iterator. Messages that arrive while none reads are kept
-  for the next one.
+  arrive after its first read. `broadcasts()` and `postgres_changes()` listen
+  from the call, so call them before subscribing to get every message. Messages
+  that arrive while none reads are kept for the next one.
 - Each iterator keeps at most `max_queued_messages` unread messages, 1000 by
   default, and drops the oldest when full.
 
