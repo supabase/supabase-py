@@ -502,8 +502,9 @@ class PostgrestClient[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
             read_only: Call the function with a read-only `GET` request,
                 with `arguments` as query parameters. When PostgREST would
                 read an argument as something else, one named like an option
-                such as `limit`, a `None`, or a value that starts like a
-                filter such as `eq.x`, it is called with a `POST` instead.
+                such as `limit`, a `None`, a list or dict, or a value that
+                starts like a filter such as `eq.x`, it is called with a
+                `POST` instead.
             params: Deprecated, use `arguments`.
             get: Deprecated, use `read_only`.
 
