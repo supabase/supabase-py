@@ -138,8 +138,8 @@ class TracePropagationOptions:
     not sent, and no trace is originated in its place.
 
     Only requests to the project host, to `*.supabase.co`, to `*.supabase.in`
-    and to a loopback host get the headers, and a redirect to another host is
-    followed without them. A request that has a `traceparent` already, for
+    and to a loopback host get the headers, and a redirect to another origin
+    is not followed. A request that has a `traceparent` already, for
     example from the client's `headers`, gets no trace header from the
     client. Needs the `opentelemetry` extra, installed with
     `pip install "supabase[opentelemetry]"`.

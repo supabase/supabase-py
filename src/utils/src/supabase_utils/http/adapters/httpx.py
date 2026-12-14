@@ -26,7 +26,7 @@ from .._tracing import with_sent_trace
 from ..body import async_chunks
 from ..errors import SupabaseRequestTimeoutError, SupabaseTransportError
 from ..headers import Headers
-from ..redirects import dropped_headers
+from ..redirects import same_origin
 from ..request import AsyncStreamedResponse, Request, Response, StreamedResponse
 from ..retry import _is_replayable
 
@@ -57,10 +57,13 @@ def to_async_httpx_request(req: Request) -> HttpxRequest:
 
 
 def _follows(request: Request, next_request: HttpxRequest) -> bool:
-    """Whether to follow a redirect to `next_request`. httpx sends the body
-    again whenever the redirect keeps the method, so such a redirect is not
-    followed for a body that can be sent only once, and the caller gets the
-    redirect response instead."""
+    """Whether to follow a redirect to `next_request`. A redirect that leaves
+    the origin of `request` is not followed. httpx sends the body again
+    whenever the redirect keeps the method, so such a redirect is not
+    followed for a body that can be sent only once either. The caller gets
+    the redirect response instead."""
+    if not same_origin(request.url, URL(str(next_request.url))):
+        return False
     return next_request.method != request.method or _is_replayable(request)
 
 
@@ -135,12 +138,10 @@ async def _async_body(
 
 
 def redirect_request(
-    origin: URL, request: HttpxRequest, redirects: int, max_redirects: int
+    request: HttpxRequest, redirects: int, max_redirects: int
 ) -> HttpxRequest:
     if redirects > max_redirects:
         raise TooManyRedirects("Exceeded maximum allowed redirects.", request=request)
-    for name in dropped_headers(origin, URL(str(request.url))):
-        request.headers.pop(name, None)
     return request
 
 
@@ -203,9 +204,7 @@ class HttpxSession:
             redirects += 1
             response.close()
             response = self.client.send(
-                redirect_request(
-                    request.url, next_request, redirects, self.client.max_redirects
-                ),
+                redirect_request(next_request, redirects, self.client.max_redirects),
                 auth=None,
                 follow_redirects=False,
                 stream=stream,
@@ -284,9 +283,7 @@ class AsyncHttpxSession:
             redirects += 1
             await response.aclose()
             response = await self.client.send(
-                redirect_request(
-                    request.url, next_request, redirects, self.client.max_redirects
-                ),
+                redirect_request(next_request, redirects, self.client.max_redirects),
                 auth=None,
                 follow_redirects=False,
                 stream=stream,

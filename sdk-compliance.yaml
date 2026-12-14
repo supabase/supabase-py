@@ -660,7 +660,7 @@ features:
     no_public_symbols: true
   client.observability.trace_origination:
     status: implemented
-    note: "Every request to the project host, a *.supabase.co or *.supabase.in host or a loopback host that carries no traceparent gets 00-<trace-id>-<parent-id>-00 with ids from secrets. The attempts of a retried request share the trace id, each with a parent id of its own. originate_traces=False on create_client, create_async_client, the supabase clients and every sub-client constructor turns it off. SupabaseAPIError.trace_id and SupabaseTransportError.trace_id give the trace id a failed request was sent with. A redirect to another host drops the trace headers. There is no browser runtime, so Edge Functions originate like every other service. The realtime WebSocket carries no trace context."
+    note: "Every request to the project host, a *.supabase.co or *.supabase.in host or a loopback host that carries no traceparent gets 00-<trace-id>-<parent-id>-00 with ids from secrets. The attempts of a retried request share the trace id, each with a parent id of its own. originate_traces=False on create_client, create_async_client, the supabase clients and every sub-client constructor turns it off. SupabaseAPIError.trace_id and SupabaseTransportError.trace_id give the trace id a failed request was sent with. No redirect away from the origin of the request is followed. There is no browser runtime, so Edge Functions originate like every other service. The realtime WebSocket carries no trace context."
     symbols:
       - create_client
       - create_async_client
@@ -2035,7 +2035,7 @@ features:
     no_public_symbols: true
 
 supporting_symbols:
-  - dropped_headers
+  - same_origin
   - SupabaseClient
   - SupabaseClient.auth
   - SupabaseClient.postgrest
