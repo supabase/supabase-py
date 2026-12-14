@@ -454,11 +454,12 @@ class RealtimeChannel(Generic[Change]):
         self._presence_listeners: dict[asyncio.Queue[QueuedPresenceEvent], bool] = {}
         self._closed: asyncio.Future[Message] | None = None
         self._system_error: str | None = None
-        self._dropping_messages = False
-        self._tables_by_binding_id: dict[int, TableDefinition[Any, Any, Any]] = {}
-        self.message_stream: asyncio.Queue[QueuedMessage] = asyncio.Queue(
+        self._message_listeners: dict[asyncio.Queue[QueuedMessage], bool] = {}
+        self._unread_messages: asyncio.Queue[QueuedMessage] = asyncio.Queue(
             maxsize=socket.max_queued_messages
         )
+        self._dropping_unread = False
+        self._tables_by_binding_id: dict[int, TableDefinition[Any, Any, Any]] = {}
         self.broadcast_endpoint_url = self._broadcast_endpoint_url()
 
     @property
@@ -527,9 +528,12 @@ class RealtimeChannel(Generic[Change]):
                 self._presence_listeners[queue] = self._put(queue, event, dropping)
 
     def _enqueue(self, message: QueuedMessage) -> None:
-        self._dropping_messages = self._put(
-            self.message_stream, message, self._dropping_messages
-        )
+        if not self._message_listeners:
+            self._dropping_unread = self._put(
+                self._unread_messages, message, self._dropping_unread
+            )
+        for queue, dropping in list(self._message_listeners.items()):
+            self._message_listeners[queue] = self._put(queue, message, dropping)
 
     def _put[T](self, queue: asyncio.Queue[T], message: T, dropping: bool) -> bool:
         if queue.empty():
@@ -710,8 +714,9 @@ class RealtimeChannel(Generic[Change]):
         self._raise_if_topic_is_taken()
         self.socket.channels[self.topic] = self
         if clear_messages:
-            while not self.message_stream.empty():
-                self.message_stream.get_nowait()
+            for queue in (self._unread_messages, *self._message_listeners):
+                while not queue.empty():
+                    queue.get_nowait()
             for queue in self._presence_listeners:
                 events = [queue.get_nowait() for _ in range(queue.qsize())]
                 for event in events:
@@ -911,9 +916,15 @@ class RealtimeChannel(Generic[Change]):
                 f"another channel is already registered for {self.topic!r}"
             )
 
-    async def messages(self) -> AsyncIterator[ChannelMessage | Change]:
+    def messages(self) -> AsyncIterator[ChannelMessage | Change]:
         """
         The messages of the channel, in the order they arrived.
+
+        Every iterator gets its own copy of the messages that arrive after it
+        was created, so several loops can read the same channel. Messages that
+        arrive while no iterator exists, like those right after `subscribe()`,
+        are kept for the next one, and so are the unread messages of the last
+        iterator when it is closed.
 
         A postgres change that matched a binding given a `Table` subclass is a
         `TableChangesMessage` of its row type, and any other one a
@@ -921,14 +932,15 @@ class RealtimeChannel(Generic[Change]):
 
         It also yields a `ChannelStateChange` when the connection of the
         joined channel drops or the client is closed, and when the client
-        joined it again. At most
-        ``max_queued_messages`` of the client are kept until they are read;
+        joined it again. Each iterator keeps at most
+        ``max_queued_messages`` of the client until they are read;
         when the queue is full, the oldest message is dropped and a warning is
         logged. Presence events are not yielded here: read them from
         `presence_events()`.
 
-        Yields:
-            Each message of the channel, or a `ChannelStateChange`.
+        Returns:
+            An async iterator over each message of the channel, and each
+            `ChannelStateChange`.
 
         Raises:
             RealtimeNotConnectedError: If the client is not connected, is closed
@@ -939,29 +951,59 @@ class RealtimeChannel(Generic[Change]):
                 a reconnect, or the error that dropped the connection of a channel
                 that was not joined, like a channel the server closed.
         """
-        while True:
-            if self.message_stream.empty():
-                if self.socket.channels.get(self.topic) is not self:
-                    raise RealtimeNotConnectedError(
-                        "RealtimeChannel.messages", "the channel was unsubscribed"
-                    )
-                message = await self.socket._next_message(self.message_stream)
-            else:
-                message = self.message_stream.get_nowait()
-            if isinstance(message, ChannelStateChange):
-                yield message
-                continue
-            if isinstance(message, _ChannelFailed):
-                raise message.error
-            server_message = ServerMessageAdapter.validate_python(message)
-            if isinstance(server_message, (PresenceStateMessage, PresenceDiffMessage)):
-                continue
-            if isinstance(server_message, PostgresChangesMessage):
-                table = self._postgres_changes_table(server_message.payload.ids)
-                if table is not None:
-                    yield cast("Change", _table_changes(server_message, table))
+        if self._message_listeners:
+            queue: asyncio.Queue[QueuedMessage] = asyncio.Queue(
+                maxsize=self.socket.max_queued_messages
+            )
+            self._message_listeners[queue] = False
+        else:
+            queue = self._unread_messages
+            self._message_listeners[queue] = self._dropping_unread
+            self._unread_messages = asyncio.Queue(
+                maxsize=self.socket.max_queued_messages
+            )
+            self._dropping_unread = False
+        messages = self._listen_messages(queue)
+        weakref.finalize(messages, self._remove_message_listener, queue)
+        return messages
+
+    def _remove_message_listener(self, queue: asyncio.Queue[QueuedMessage]) -> None:
+        dropping = self._message_listeners.pop(queue, None)
+        if dropping is not None and not self._message_listeners:
+            self._unread_messages = queue
+            self._dropping_unread = dropping
+
+    async def _listen_messages(
+        self, queue: asyncio.Queue[QueuedMessage]
+    ) -> AsyncGenerator[ChannelMessage | Change]:
+        try:
+            while True:
+                if queue.empty():
+                    if self.socket.channels.get(self.topic) is not self:
+                        raise RealtimeNotConnectedError(
+                            "RealtimeChannel.messages", "the channel was unsubscribed"
+                        )
+                    message = await self.socket._next_message(queue)
+                else:
+                    message = queue.get_nowait()
+                if isinstance(message, ChannelStateChange):
+                    yield message
                     continue
-            yield server_message
+                if isinstance(message, _ChannelFailed):
+                    raise message.error
+                server_message = ServerMessageAdapter.validate_python(message)
+                if isinstance(
+                    server_message, (PresenceStateMessage, PresenceDiffMessage)
+                ):
+                    continue
+                if isinstance(server_message, PostgresChangesMessage):
+                    table = self._postgres_changes_table(server_message.payload.ids)
+                    if table is not None:
+                        yield cast("Change", _table_changes(server_message, table))
+                        continue
+                yield server_message
+        finally:
+            self._remove_message_listener(queue)
 
     def _postgres_changes_table(
         self, ids: Sequence[int]

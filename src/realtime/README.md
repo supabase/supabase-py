@@ -63,7 +63,10 @@ asyncio.run(main())
   join, `RealtimeAuthorizationError` when it rejects the token or the RLS
   policies, `RealtimeTimeoutError` after `timeout` seconds (10 by default) and
   `RealtimeNotConnectedError` when the connection drops first.
-- A channel keeps at most `max_queued_messages` unread messages, 1000 by
+- Every `channel.messages()` iterator gets its own copy of the messages that
+  arrive after it is created. Messages that arrive before the first one are kept
+  for it.
+- Each iterator keeps at most `max_queued_messages` unread messages, 1000 by
   default, and drops the oldest when full.
 
 ## Reconnecting

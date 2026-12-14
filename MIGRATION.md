@@ -729,10 +729,10 @@ they waited forever. Pass `timeout` to `connect_once`, `RealtimeClient` or
 `RealtimeClientOptions` to change it. A join that times out is left, so a late
 reply does not join the channel.
 
-A channel keeps at most `max_queued_messages` unread messages, 1000 by default.
-When its queue is full, the oldest message is dropped and a warning is logged.
-Pass `max_queued_messages` to `connect_once`, `RealtimeClient` or
-`RealtimeClientOptions` to change it.
+Each `messages()` iterator of a channel keeps at most `max_queued_messages`
+unread messages, 1000 by default. When its queue is full, the oldest message is
+dropped and a warning is logged. Pass `max_queued_messages` to `connect_once`,
+`RealtimeClient` or `RealtimeClientOptions` to change it.
 
 ## Realtime broadcasts need a joined channel
 

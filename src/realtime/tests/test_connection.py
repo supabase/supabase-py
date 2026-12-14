@@ -845,7 +845,7 @@ async def test_resubscribing_the_same_channel_keeps_receiving() -> None:
     await channel.subscribe()
 
     assert client.channels["realtime:room"] is channel
-    assert channel.message_stream.empty()
+    assert channel._unread_messages.empty()
 
 
 async def test_aclose_with_a_join_reply_not_yet_handled_stops_the_join() -> None:
