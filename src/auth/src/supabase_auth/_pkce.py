@@ -2,10 +2,12 @@ from __future__ import annotations
 
 import json
 import re
+import time
 from typing import TYPE_CHECKING, NamedTuple, TypeGuard
 
-from pydantic import BaseModel
+from pydantic import BaseModel, ValidationError
 
+from .errors import AuthAPIError, ErrorCode
 from .helpers import generate_pkce_challenge
 from .types import AuthChangeEvent
 
@@ -14,6 +16,7 @@ if TYPE_CHECKING:
 
 _PASSWORD_RECOVERY_MARKER = "PASSWORD_RECOVERY"
 _MAX_PENDING_PKCE_FLOWS = 5
+_PKCE_FLOW_LIFETIME = 3600.0
 _FLOW_ID_PARAMETER = "sb_flow_id"
 _FLOW_ID_PATTERN = re.compile(r"[A-Za-z0-9_-]{8,64}")
 
@@ -21,6 +24,34 @@ _FLOW_ID_PATTERN = re.compile(r"[A-Za-z0-9_-]{8,64}")
 class _PKCEFlow(NamedTuple):
     flow_id: str
     code_verifier: str
+
+
+class _FlowRecord(BaseModel):
+    code_verifier: str
+    started_at: float
+
+
+def _flow_record(code_verifier: str, password_recovery: bool) -> str:
+    return _FlowRecord(
+        code_verifier=_stored_code_verifier(code_verifier, password_recovery),
+        started_at=time.time(),
+    ).model_dump_json()
+
+
+def _unexpired_code_verifier(raw: str) -> str | None:
+    """The stored code verifier of a flow record, None when the record is
+    expired or unreadable."""
+    try:
+        record = _FlowRecord.model_validate_json(raw)
+    except ValidationError:
+        return None
+    if time.time() - record.started_at >= _PKCE_FLOW_LIFETIME:
+        return None
+    return record.code_verifier
+
+
+def _is_bad_code_verifier(error: AuthAPIError) -> bool:
+    return error.status_code == 400 and error.code == ErrorCode.BAD_CODE_VERIFIER
 
 
 def _is_valid_flow_id(flow_id: object) -> TypeGuard[str]:
