@@ -90,9 +90,12 @@ its own, because the server closes a channel that sends too many presence
 messages. Call `track()` again on `JOINED`:
 
 ```python
+from contextlib import suppress
+
 from realtime import (
     ChannelStateChange,
     ChannelStates,
+    RealtimeChannelClosedError,
     RealtimeChannelOptions,
 )
 
@@ -106,11 +109,13 @@ async with client.channel("room", options) as channel:
         elif message.state == ChannelStates.ERRORED:
             print("Connection lost:", message.error)
         elif channel.joined:
-            await channel.track({"user_id": 1})
+            with suppress(RealtimeChannelClosedError):
+                await channel.track({"user_id": 1})
 ```
 
 - `channel.joined` skips a stale `JOINED` when the connection dropped again
-  before the loop read it.
+  before the loop read it, and `suppress()` keeps listening when it drops during
+  `track()`.
 
 `client.connection_states()` yields every `ConnectionState`, and
 `client.heartbeats()` yields every `HeartbeatStatus`.
