@@ -75,9 +75,7 @@ asyncio.run(main())
 ## Reconnecting
 
 The client reconnects on its own, with an exponential backoff up to 30 seconds,
-and joins every channel again. Messages sent while disconnected are lost, and
-the server drops presence, so
-[call `track()` again](#track-again-after-a-rejoin) after a rejoin.
+and joins every channel again. Messages sent while disconnected are lost.
 
 When the server reports an error of a channel, `channel.messages()` yields a
 `ChannelErrorMessage` and the client joins the channel again after 1, 2, 5 and
@@ -87,19 +85,32 @@ then every 10 seconds.
 (`ERRORED`) and when the channel is joined again (`JOINED`). If the rejoin is
 rejected for good, `channel.messages()` raises the error.
 
-```python
-from realtime import ChannelStateChange, ChannelStates
+The server drops presence on every rejoin. The client does not track again on
+its own, because the server closes a channel that sends too many presence
+messages. Call `track()` again on `JOINED`:
 
-async with client.channel("room") as channel:
+```python
+from realtime import (
+    ChannelStateChange,
+    ChannelStates,
+    RealtimeChannelOptions,
+)
+
+options = RealtimeChannelOptions().presence(key="user-1", enabled=True)
+
+async with client.channel("room", options) as channel:
+    await channel.track({"user_id": 1})
     async for message in channel.messages():
-        if isinstance(message, ChannelStateChange):
-            if message.state == ChannelStates.ERRORED:
-                print("Connection lost:", message.error)
-            else:
-                print("Joined again")
-        else:
+        if not isinstance(message, ChannelStateChange):
             print(message)
+        elif message.state == ChannelStates.ERRORED:
+            print("Connection lost:", message.error)
+        elif channel.joined:
+            await channel.track({"user_id": 1})
 ```
+
+- `channel.joined` skips a stale `JOINED` when the connection dropped again
+  before the loop read it.
 
 `client.connection_states()` yields every `ConnectionState`, and
 `client.heartbeats()` yields every `HeartbeatStatus`.
@@ -181,8 +192,8 @@ async with AsyncAiohttpSession(aiohttp.ClientSession()) as session:
 ## Presence
 
 Call `presence_events()` before subscribing to turn presence on. To call it
-after subscribing, or to only read `presence_state()`, turn presence on with
-`RealtimeChannelOptions().presence(enabled=True)`.
+after subscribing, or to only read `presence_state()`, pass `enabled=True` to
+`presence()`, next to the `key`.
 
 ```python
 from realtime import (
@@ -210,34 +221,6 @@ async with channel:
 `track()` and `untrack()` raise `RealtimeChannelNotJoinedError` when the channel
 is not joined, `RealtimePushRejectedError` when the server rejects them, and
 `RealtimeChannelClosedError` when the channel closes before the server replies.
-
-### Track again after a rejoin
-
-The server drops presence when the connection drops, and the client does not
-track again on its own, so call `track()` again each time `channel.messages()`
-yields a `ChannelStateChange` with `ChannelStates.JOINED`:
-
-```python
-from realtime import (
-    ChannelStateChange,
-    ChannelStates,
-    RealtimeChannelOptions,
-)
-
-options = RealtimeChannelOptions().presence(key="user-1", enabled=True)
-
-async with client.channel("presence-test", options) as channel:
-    await channel.track({"user_id": 1})
-    async for message in channel.messages():
-        if (
-            isinstance(message, ChannelStateChange)
-            and message.state == ChannelStates.JOINED
-        ):
-            await channel.track({"user_id": 1})
-```
-
-The server allows a few presence messages per channel in a short window and
-closes the channel when they exceed it, so track only when the state changes.
 
 ## Postgres changes
 
