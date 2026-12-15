@@ -1187,8 +1187,8 @@ class AsyncSupabaseAuthClient(
         Args:
             chain: The blockchain of the wallet.
             message: The signed message.
-            signature: The signature of the message, hex encoded for
-                Ethereum and base64 encoded for Solana.
+            signature: The signature of the message, hex encoded with a
+                `0x` prefix for Ethereum and base64 encoded for Solana.
             captcha_token: The token of a solved captcha.
 
         Returns:
@@ -2301,8 +2301,8 @@ class SyncSupabaseAuthClient(SupabaseAuthHttpClient[SyncHttpIO, _SyncSessionMana
         Args:
             chain: The blockchain of the wallet.
             message: The signed message.
-            signature: The signature of the message, hex encoded for
-                Ethereum and base64 encoded for Solana.
+            signature: The signature of the message, hex encoded with a
+                `0x` prefix for Ethereum and base64 encoded for Solana.
             captcha_token: The token of a solved captcha.
 
         Returns:

@@ -1,10 +1,6 @@
-import base64
 import json
-from datetime import UTC, datetime
 
 import pytest
-from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
-from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 from httpx import Client, MockTransport, Request, Response
 from supabase_utils.http.adapters.httpx import HttpxSession
 
@@ -12,35 +8,7 @@ from supabase_auth import SyncSupabaseAuthClient
 from supabase_auth.errors import AuthAPIError, ErrorCode
 from supabase_auth.types import AuthChangeEvent, AuthStateChange
 
-BASE58_ALPHABET = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"
-
-
-def base58(data: bytes) -> str:
-    number = int.from_bytes(data)
-    encoded = ""
-    while number:
-        number, remainder = divmod(number, 58)
-        encoded = BASE58_ALPHABET[remainder] + encoded
-    leading_zeros = len(data) - len(data.lstrip(b"\0"))
-    return "1" * leading_zeros + encoded
-
-
-def signed_solana_message(statement: str) -> tuple[str, str]:
-    key = Ed25519PrivateKey.generate()
-    address = base58(key.public_key().public_bytes(Encoding.Raw, PublicFormat.Raw))
-    issued_at = datetime.now(UTC).isoformat(timespec="seconds")
-    message = (
-        "localhost wants you to sign in with your Solana account:\n"
-        f"{address}\n"
-        "\n"
-        f"{statement}\n"
-        "\n"
-        "URI: http://localhost:9999/welcome\n"
-        "Version: 1\n"
-        f"Issued At: {issued_at}"
-    )
-    signature = base64.b64encode(key.sign(message.encode())).decode()
-    return message, signature
+from ..web3_wallet import signed_solana_message
 
 
 def test_sign_in_with_web3_signs_in_with_a_solana_wallet(
