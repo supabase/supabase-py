@@ -75,8 +75,7 @@ asyncio.run(main())
 ## Reconnecting
 
 The client reconnects on its own, with an exponential backoff up to 30 seconds,
-and joins every channel again. Messages sent while disconnected are lost, and
-the server drops presence, so call `track()` again after a rejoin.
+and joins every channel again. Messages sent while disconnected are lost.
 
 When the server reports an error of a channel, `channel.messages()` yields a
 `ChannelErrorMessage` and the client joins the channel again after 1, 2, 5 and
@@ -86,19 +85,37 @@ then every 10 seconds.
 (`ERRORED`) and when the channel is joined again (`JOINED`). If the rejoin is
 rejected for good, `channel.messages()` raises the error.
 
-```python
-from realtime import ChannelStateChange, ChannelStates
+The server drops presence on every rejoin. The client does not track again on
+its own, because the server closes a channel that sends too many presence
+messages. Call `track()` again on `JOINED`:
 
-async with client.channel("room") as channel:
+```python
+from contextlib import suppress
+
+from realtime import (
+    ChannelStateChange,
+    ChannelStates,
+    RealtimeChannelClosedError,
+    RealtimeChannelOptions,
+)
+
+options = RealtimeChannelOptions().presence(key="user-1", enabled=True)
+
+async with client.channel("room", options) as channel:
+    await channel.track({"user_id": 1})
     async for message in channel.messages():
-        if isinstance(message, ChannelStateChange):
-            if message.state == ChannelStates.ERRORED:
-                print("Connection lost:", message.error)
-            else:
-                print("Joined again")
-        else:
+        if not isinstance(message, ChannelStateChange):
             print(message)
+        elif message.state == ChannelStates.ERRORED:
+            print("Connection lost:", message.error)
+        elif channel.joined:
+            with suppress(RealtimeChannelClosedError):
+                await channel.track({"user_id": 1})
 ```
+
+- `channel.joined` skips a stale `JOINED` when the connection dropped again
+  before the loop read it, and `suppress()` keeps listening when it drops during
+  `track()`.
 
 `client.connection_states()` yields every `ConnectionState`, and
 `client.heartbeats()` yields every `HeartbeatStatus`.
@@ -179,7 +196,9 @@ async with AsyncAiohttpSession(aiohttp.ClientSession()) as session:
 
 ## Presence
 
-Call `presence_events()` before subscribing to turn presence on.
+Call `presence_events()` before subscribing to turn presence on. To call it
+after subscribing, or to only read `presence_state()`, pass `enabled=True` to
+`presence()`, next to the `key`.
 
 ```python
 from realtime import (
@@ -217,12 +236,16 @@ from realtime import (
     RealtimePostgresChangesListenEvent,
 )
 
-options = RealtimeChannelOptions().postgres_changes(
-    RealtimePostgresChangesListenEvent.UPDATE,
-    schema="public",
-    table="users",
-    filter="username=eq.Realtime",
-    select=["id", "username"],
+options = (
+    RealtimeChannelOptions()
+    .postgres_changes(
+        RealtimePostgresChangesListenEvent.UPDATE,
+        schema="public",
+        table="users",
+        filter="username=eq.Realtime",
+        select=["id", "username"],
+    )
+    .wait_for_postgres_changes()
 )
 
 async with client.channel("db-changes", options) as channel:
@@ -236,10 +259,11 @@ async with client.channel("db-changes", options) as channel:
   `None` for an insert. Without `REPLICA IDENTITY FULL`, or under RLS, it only
   holds the primary key.
 - `select` limits the columns sent.
-- `subscribe()` can return before the server streams the changes, so a change
-  made right after it can be missed. `wait_for_postgres_changes()` makes it wait
-  until they stream, and raise `RealtimeChannelJoinError` when the server cannot
-  confirm them in time.
+- `wait_for_postgres_changes()` makes `subscribe()` wait until the server
+  streams the changes, and raise `RealtimeChannelJoinError` when the server
+  cannot confirm them in time. Without it, `subscribe()` can return earlier, and
+  a change made right after it can be missed. It needs Realtime v2.143.2 or
+  later.
 - `broadcast(replication_ready=True)` makes the server send a `SystemMessage`
   once it is ready to stream changes.
 
@@ -280,6 +304,7 @@ options = (
         filter=Tasks.project_id == 1,
     )
     .postgres_changes(RealtimePostgresChangesListenEvent.DELETE, Tasks)
+    .wait_for_postgres_changes()
 )
 
 async with client.channel("tasks", options) as channel:
