@@ -3,7 +3,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import weakref
-from collections.abc import Buffer, Sequence
+from collections.abc import Buffer, Callable, Sequence
 from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING, Any, Generic, Never, Self, cast, overload
 from urllib.parse import quote
@@ -31,6 +31,8 @@ from .exceptions import (
     _join_error,
 )
 from .message import (
+    BroadcastEvent,
+    BroadcastEventMessage,
     BroadcastMessage,
     ChannelCloseMessage,
     ChannelErrorMessage,
@@ -411,6 +413,12 @@ class _MessageListener:
     queue: asyncio.Queue[QueuedMessage] | None = None
 
 
+@dataclass
+class _StreamListener:
+    accepts: Callable[[Message], bool]
+    dropping: bool = False
+
+
 ChannelMessage = (
     SystemMessage
     | BroadcastMessage
@@ -461,6 +469,7 @@ class RealtimeChannel(Generic[Change]):
         self._closed: asyncio.Future[Message] | None = None
         self._system_error: str | None = None
         self._message_listeners: dict[asyncio.Queue[QueuedMessage], bool] = {}
+        self._stream_listeners: dict[asyncio.Queue[QueuedMessage], _StreamListener] = {}
         self._unread_messages: asyncio.Queue[QueuedMessage] = asyncio.Queue(
             maxsize=socket.max_queued_messages
         )
@@ -533,11 +542,17 @@ class RealtimeChannel(Generic[Change]):
             self._publish(self._presence_listeners, event)
 
     def _enqueue(self, message: QueuedMessage) -> None:
-        if not self._message_listeners:
+        if not self._message_listeners and not self._stream_listeners:
             self._dropping_unread = self._put(
                 self._unread_messages, message, self._dropping_unread
             )
         self._publish(self._message_listeners, message)
+        for queue, listener in list(self._stream_listeners.items()):
+            if isinstance(message, _ChannelFailed) or (
+                isinstance(message, Message)
+                and (message.event == ChannelEvents.CLOSE or listener.accepts(message))
+            ):
+                listener.dropping = self._put(queue, message, listener.dropping)
 
     def _publish[T](self, listeners: dict[asyncio.Queue[T], bool], message: T) -> None:
         for queue, dropping in list(listeners.items()):
@@ -724,7 +739,11 @@ class RealtimeChannel(Generic[Change]):
         self._raise_if_topic_is_taken()
         self.socket.channels[self.topic] = self
         if clear_messages:
-            for queue in (self._unread_messages, *self._message_listeners):
+            for queue in (
+                self._unread_messages,
+                *self._message_listeners,
+                *self._stream_listeners,
+            ):
                 while not queue.empty():
                     queue.get_nowait()
             for queue in self._presence_listeners:
@@ -1028,6 +1047,207 @@ class RealtimeChannel(Generic[Change]):
     ) -> TableDefinition[Any, Any, Any] | None:
         tables = self._tables_by_binding_id
         return next((tables[id] for id in ids if id in tables), None)
+
+    def postgres_changes[Row](
+        self, table: type[Table[Row, Any, Any]]
+    ) -> AsyncGenerator[TableChangesMessage[Row]]:
+        """
+        Listen for the changes of one table.
+
+        The listener is registered when this is called, so call it before
+        `subscribe()` to get every change. Called later, it takes the changes
+        of ``table`` that arrived while nothing read the channel. It yields
+        the `TableChangesMessage` of each change that matched a binding given
+        ``table``, in the order they arrived. At most ``max_queued_messages``
+        of the client are kept until they are read. The listener is removed
+        when the iterator is closed or garbage collected.
+
+        Args:
+            table: A `Table` subclass that a binding of the channel options
+                was given with `RealtimeChannelOptions.postgres_changes()`.
+
+        Returns:
+            An async generator over the changes of ``table``.
+
+        Raises:
+            ValueError: If no binding of the channel options was given
+                ``table``, since the listener would never receive a change.
+            RealtimeNotConnectedError: As `messages()` raises it, while
+                reading.
+            Exception: The error that ended the channel, as `messages()`
+                raises it, while reading.
+        """
+        definition = table.__table__
+        tables = self.options._postgres_changes_tables
+        if all(bound is not definition for _, bound in tables):
+            raise ValueError(
+                f"no postgres_changes binding of channel {self.topic!r} was given "
+                f"{table.__name__}; add one with RealtimeChannelOptions.postgres_changes()"
+            )
+
+        def accepts(message: Message) -> bool:
+            return message.event == ChannelEvents.POSTGRES_CHANGES and (
+                not self.joined or self._matches_table(message, definition)
+            )
+
+        queue = self._add_stream_listener(accepts)
+        changes = self._listen_table_changes(queue, definition)
+        weakref.finalize(changes, self._stream_listeners.pop, queue, None)
+        return changes
+
+    def _matches_table(
+        self, message: Message, definition: TableDefinition[Any, Any, Any]
+    ) -> bool:
+        ids = message.payload.get("ids")
+        tables = self._tables_by_binding_id
+        return isinstance(ids, list) and any(
+            isinstance(id, int) and tables.get(id) is definition for id in ids
+        )
+
+    @overload
+    def broadcasts(self, event: str) -> AsyncGenerator[BroadcastMessage]: ...
+
+    @overload
+    def broadcasts[Event: BroadcastEvent](
+        self, event: type[Event]
+    ) -> AsyncGenerator[BroadcastEventMessage[Event]]: ...
+
+    def broadcasts(
+        self, event: str | type[BroadcastEvent]
+    ) -> AsyncGenerator[BroadcastMessage] | AsyncGenerator[BroadcastEventMessage[Any]]:
+        """
+        Listen for the broadcasts of one event.
+
+        The listener is registered when this is called, so call it before
+        `subscribe()` to get every broadcast. Called later, it takes the
+        broadcasts of the event that arrived while nothing read the channel.
+        It yields them in the order they arrived. At most
+        ``max_queued_messages`` of the client are kept until they are read.
+        The listener is removed when the iterator is closed or garbage
+        collected.
+
+        Given a `BroadcastEvent` subclass, it yields the broadcasts of the
+        event named by its ``__event__`` as `BroadcastEventMessage`, whose
+        `BroadcastEventMessage.decode()` validates the payload, so a payload
+        that does not validate neither ends the stream nor is dropped.
+
+        Args:
+            event: The name of the event, or a `BroadcastEvent` subclass
+                that names it.
+
+        Returns:
+            An async generator over the broadcasts of the event, as
+            `BroadcastMessage` for a name.
+
+        Raises:
+            TypeError: If ``event`` is a class without a string
+                ``__event__``.
+            RealtimeNotConnectedError: As `messages()` raises it, while
+                reading.
+            Exception: The error that ended the channel, as `messages()`
+                raises it, while reading.
+
+        Examples:
+            Decode the broadcasts of an event:
+
+            ```python
+            async for message in channel.broadcasts(Cursor):
+                cursor = message.decode()
+            ```
+        """
+        if isinstance(event, str):
+            name, model = event, None
+        else:
+            name = getattr(event, "__event__", None)
+            if not isinstance(name, str):
+                raise TypeError(
+                    f"{event.__name__} names no broadcast event; set its __event__"
+                )
+            model = event
+
+        def accepts(message: Message) -> bool:
+            return (
+                message.event == ChannelEvents.BROADCAST
+                and message.payload.get("event") == name
+            )
+
+        queue = self._add_stream_listener(accepts)
+        if model is None:
+            broadcasts = self._listen_broadcasts(queue)
+        else:
+            broadcasts = self._listen_broadcast_events(queue, model)
+        weakref.finalize(broadcasts, self._stream_listeners.pop, queue, None)
+        return broadcasts
+
+    def _add_stream_listener(
+        self, accepts: Callable[[Message], bool]
+    ) -> asyncio.Queue[QueuedMessage]:
+        queue: asyncio.Queue[QueuedMessage] = asyncio.Queue(
+            maxsize=self.socket.max_queued_messages
+        )
+        unread = self._unread_messages
+        kept = [unread.get_nowait() for _ in range(unread.qsize())]
+        for message in kept:
+            if isinstance(message, _ChannelFailed):
+                queue.put_nowait(message)
+            if isinstance(message, Message) and accepts(message):
+                queue.put_nowait(message)
+            else:
+                unread.put_nowait(message)
+        self._stream_listeners[queue] = _StreamListener(accepts)
+        return queue
+
+    async def _next_stream_message(
+        self, queue: asyncio.Queue[QueuedMessage], func_name: str
+    ) -> Message:
+        while True:
+            if queue.empty():
+                if self.socket.channels.get(self.topic) is not self:
+                    raise RealtimeNotConnectedError(
+                        func_name, "the channel was unsubscribed"
+                    )
+                message = await self.socket._next_message(queue, func_name)
+            else:
+                message = queue.get_nowait()
+            if isinstance(message, _ChannelFailed):
+                raise message.error
+            if isinstance(message, Message) and message.event != ChannelEvents.CLOSE:
+                return message
+
+    async def _listen_table_changes[Row](
+        self,
+        queue: asyncio.Queue[QueuedMessage],
+        definition: TableDefinition[Row, Any, Any],
+    ) -> AsyncGenerator[TableChangesMessage[Row]]:
+        try:
+            while True:
+                message = await self._next_stream_message(
+                    queue, "RealtimeChannel.postgres_changes"
+                )
+                if self._matches_table(message, definition):
+                    change = PostgresChangesMessage.model_validate(message)
+                    yield _table_changes(change, definition)
+        finally:
+            self._stream_listeners.pop(queue, None)
+
+    async def _listen_broadcasts(
+        self, queue: asyncio.Queue[QueuedMessage]
+    ) -> AsyncGenerator[BroadcastMessage]:
+        try:
+            while True:
+                message = await self._next_stream_message(
+                    queue, "RealtimeChannel.broadcasts"
+                )
+                yield BroadcastMessage.model_validate(message)
+        finally:
+            self._stream_listeners.pop(queue, None)
+
+    async def _listen_broadcast_events[Event: BroadcastEvent](
+        self, queue: asyncio.Queue[QueuedMessage], model: type[Event]
+    ) -> AsyncGenerator[BroadcastEventMessage[Event]]:
+        async with contextlib.aclosing(self._listen_broadcasts(queue)) as broadcasts:
+            async for message in broadcasts:
+                yield BroadcastEventMessage(message.topic, message.payload, model)
 
     def presence_events(self) -> AsyncGenerator[PresenceEvent]:
         """

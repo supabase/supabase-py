@@ -285,15 +285,14 @@ the channels authorized as the session changes.
 ```python
 import os
 
-from supabase import BroadcastMessage, create_async_client
+from supabase import create_async_client
 
 async with await create_async_client(
     os.environ["SUPABASE_URL"], os.environ["SUPABASE_KEY"]
 ) as client:
     async with client.realtime.channel("room") as channel:
-        async for message in channel.messages():
-            if isinstance(message, BroadcastMessage):
-                print(message.payload)
+        async for message in channel.broadcasts("cursor"):
+            print(message.payload)
 ```
 
 ## Errors

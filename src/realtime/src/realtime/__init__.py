@@ -21,6 +21,8 @@ from .exceptions import (
 from .message import (
     AccessTokenMessage,
     AccessTokenPayload,
+    BroadcastEvent,
+    BroadcastEventMessage,
     BroadcastMessage,
     ChannelCloseMessage,
     ChannelErrorMessage,
@@ -95,6 +97,8 @@ __all__ = [
     "PROTOCOL_VERSION",
     "AccessTokenMessage",
     "AccessTokenPayload",
+    "BroadcastEvent",
+    "BroadcastEventMessage",
     "BroadcastMessage",
     "BroadcastMeta",
     "BroadcastPayload",
