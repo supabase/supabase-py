@@ -1230,7 +1230,10 @@ features:
     status: implemented
     note: "The insert and update types that `supabase gen types --lang python` generates take `\"now\"` for a `date`, `time` or `timestamp` column, as well as the matching `datetime` type."
     no_public_symbols: true
-  database.observability.client_spans: not_implemented
+  database.observability.client_spans:
+    status: implemented
+    note: "Built on the OpenTelemetry API, installed with the postgrest[opentelemetry] or supabase[opentelemetry] extra, through the global tracer and meter providers, so nothing is recorded until the app configures one. The span is only the active one while it records, so a dropped span leaves the propagated trace context to the app's own span. error.type of a failure without a response is the class name of the exception."
+    no_public_symbols: true
 
   # ── Functions ──────────────────────────────────────────────────────────────
 

@@ -16,6 +16,7 @@ from contextlib import (
     AbstractContextManager,
     asynccontextmanager,
     contextmanager,
+    nullcontext,
 )
 from dataclasses import dataclass, field, replace
 from functools import cached_property, update_wrapper
@@ -33,7 +34,13 @@ from typing import (
 from yarl import URL
 
 from .._logging import get_logger
-from ._tracing import TracePropagator, trace_request, with_traceparent
+from ._tracing import (
+    CallObserver,
+    InstrumentCall,
+    TracePropagator,
+    trace_request,
+    with_traceparent,
+)
 from .errors import SupabaseTransportError
 from .headers import Headers
 from .request import (
@@ -97,6 +104,14 @@ def _read_response(
         status_code=streamed.status_code,
         request=streamed.request,
     )
+
+
+class _UnobservedCall:
+    def response(self, response: Response) -> None:
+        pass
+
+
+_UNOBSERVED_CALL = _UnobservedCall()
 
 
 class _BodyFailures:
@@ -276,6 +291,7 @@ class _HttpIO[Session]:
         self.retry_policy: RetryRule = retry if retry is not None else RetryPolicy()
         self.originate_traces = originate_traces
         self.trace_propagator: TracePropagator | None = None
+        self.instrument_call: InstrumentCall | None = None
 
     def _finalize(
         self, http_request: ToRequest, base_url: URL, default_headers: Headers
@@ -292,12 +308,20 @@ class _HttpIO[Session]:
         or else the trace the SDK originates for it, and the id of an
         originated trace."""
         request = self._finalize(http_request, base_url, default_headers)
+        return self._trace(request, base_url)
+
+    def _trace(self, request: Request, base_url: URL) -> tuple[Request, str | None]:
         return trace_request(
             request,
             base_url,
             propagator=self.trace_propagator,
             originate=self.originate_traces,
         )
+
+    def _observe(self, request: Request) -> AbstractContextManager[CallObserver]:
+        if self.instrument_call is None:
+            return nullcontext(_UNOBSERVED_CALL)
+        return self.instrument_call(request)
 
     def _retries(self, request: Request, trace_id: str | None) -> _Retries | None:
         policy = _retry_rule_for(request, self.retry_policy)
@@ -328,12 +352,13 @@ class SyncHttpIO(_HttpIO[HttpSession]):
         try:
             http_request = next(iterator)
             while True:
-                request, trace_id = self._prepare(
-                    http_request, base_url, default_headers
-                )
+                request = self._finalize(http_request, base_url, default_headers)
                 if request.delay:
                     time.sleep(request.delay)
-                response = self._send(request, trace_id)
+                with self._observe(request) as call:
+                    request, trace_id = self._trace(request, base_url)
+                    response = self._send(request, trace_id)
+                    call.response(response)
                 http_request = iterator.send(response)
         except StopIteration:
             return return_value_iterator.return_value
@@ -457,12 +482,13 @@ class AsyncHttpIO(_HttpIO[AsyncHttpSession]):
         try:
             http_request = next(iterator)
             while True:
-                request, trace_id = self._prepare(
-                    http_request, base_url, default_headers
-                )
+                request = self._finalize(http_request, base_url, default_headers)
                 if request.delay:
                     await asyncio.sleep(request.delay)
-                response = await self._send(request, trace_id)
+                with self._observe(request) as call:
+                    request, trace_id = self._trace(request, base_url)
+                    response = await self._send(request, trace_id)
+                    call.response(response)
                 http_request = iterator.send(response)
         except StopIteration:
             return return_value_iterator.return_value

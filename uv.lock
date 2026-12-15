@@ -1410,6 +1410,33 @@ wheels = [
 ]
 
 [[package]]
+name = "opentelemetry-sdk"
+version = "1.45.3"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "opentelemetry-api" },
+    { name = "opentelemetry-semantic-conventions" },
+    { name = "typing-extensions" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/66/32/64ec6a9efb1a4ddfc66b6029df2f88fd3801bd87cd0d8b2600575f8880fe/opentelemetry_sdk-1.45.3.tar.gz", hash = "sha256:59c446f0e5468b6b009abc6b256514a19fab8f1e57c876b21f7576392979c37e", size = 221701, upload-time = "2026-12-01T09:38:41.63Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/d9/fd/d45ab29637b44757ff70e0d2fdef69e08fb356ad194b1021dfec7eee53f6/opentelemetry_sdk-1.45.3-py3-none-any.whl", hash = "sha256:0d6b4bbcdbc9ef2c1bda5dfcbdd7a57e9a7d2ed36318e31ac7df48bfb46f235d", size = 141757, upload-time = "2026-12-01T09:38:25.128Z" },
+]
+
+[[package]]
+name = "opentelemetry-semantic-conventions"
+version = "0.66b3"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "opentelemetry-api" },
+    { name = "typing-extensions" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/d2/ff/08876dfc061b409df59330f31bdb1e22d274d75507ef29f0b2c867297ba9/opentelemetry_semantic_conventions-0.66b3.tar.gz", hash = "sha256:4577d01d9310ac84eba75eee1a5d8ed8ba98c5381606b5eed8d463a095971fb1", size = 150247, upload-time = "2026-12-01T09:38:42.473Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/56/02/93ab0d1dafa60c7bb240cfe9db479e7052c189b191c8fdc70c247597485c/opentelemetry_semantic_conventions-0.66b3-py3-none-any.whl", hash = "sha256:49efda5c92de23ea4e4b52307ec920eebbcab5b77a1b036321371f5a6f75f005", size = 206280, upload-time = "2026-12-01T09:38:26.043Z" },
+]
+
+[[package]]
 name = "packaging"
 version = "25.0"
 source = { registry = "https://pypi.org/simple" }
@@ -1456,7 +1483,7 @@ wheels = [
 
 [[package]]
 name = "postgrest"
-version = "3.0.0a3"
+version = "3.0.0a4"
 source = { editable = "src/postgrest" }
 dependencies = [
     { name = "pydantic" },
@@ -1465,9 +1492,15 @@ dependencies = [
     { name = "yarl" },
 ]
 
+[package.optional-dependencies]
+opentelemetry = [
+    { name = "opentelemetry-api" },
+]
+
 [package.dev-dependencies]
 dev = [
     { name = "mypy" },
+    { name = "opentelemetry-sdk" },
     { name = "pydoclint" },
     { name = "pyrefly" },
     { name = "pyright" },
@@ -1491,6 +1524,7 @@ lints = [
     { name = "ruff" },
 ]
 test = [
+    { name = "opentelemetry-sdk" },
     { name = "pytest" },
     { name = "pytest-asyncio" },
     { name = "pytest-cov" },
@@ -1501,15 +1535,18 @@ test = [
 
 [package.metadata]
 requires-dist = [
+    { name = "opentelemetry-api", marker = "extra == 'opentelemetry'", specifier = ">=1.27.0" },
     { name = "pydantic", specifier = ">=2.12,<3" },
     { name = "supabase-utils", editable = "src/utils" },
     { name = "typing-extensions", specifier = ">=4.12.0" },
     { name = "yarl", specifier = ">=1.20.1" },
 ]
+provides-extras = ["opentelemetry"]
 
 [package.metadata.requires-dev]
 dev = [
     { name = "mypy", specifier = ">=2.4.1" },
+    { name = "opentelemetry-sdk", specifier = ">=1.27.0" },
     { name = "pydoclint", specifier = ">=0.12.0" },
     { name = "pyrefly", specifier = ">=1.4.0,<2.0.0" },
     { name = "pyright", specifier = ">=1.1.414" },
@@ -1533,6 +1570,7 @@ lints = [
     { name = "ruff", specifier = ">=0.12.1" },
 ]
 test = [
+    { name = "opentelemetry-sdk", specifier = ">=1.27.0" },
     { name = "pytest", specifier = ">=9.0.3" },
     { name = "pytest-asyncio", specifier = ">=1.3.0" },
     { name = "pytest-cov", specifier = ">=6.2.1" },
@@ -2217,7 +2255,7 @@ wheels = [
 
 [[package]]
 name = "realtime"
-version = "3.0.0a3"
+version = "3.0.0a4"
 source = { editable = "src/realtime" }
 dependencies = [
     { name = "postgrest" },
@@ -2385,7 +2423,7 @@ wheels = [
 
 [[package]]
 name = "storage3"
-version = "3.0.0a3"
+version = "3.0.0a4"
 source = { editable = "src/storage" }
 dependencies = [
     { name = "pydantic" },
@@ -2489,7 +2527,7 @@ wheels = [
 
 [[package]]
 name = "supabase"
-version = "3.0.0a3"
+version = "3.0.0a4"
 source = { editable = "src/supabase" }
 dependencies = [
     { name = "postgrest" },
@@ -2591,7 +2629,7 @@ tests = [
 
 [[package]]
 name = "supabase-auth"
-version = "3.0.0a3"
+version = "3.0.0a4"
 source = { editable = "src/auth" }
 dependencies = [
     { name = "pydantic" },
@@ -2680,7 +2718,7 @@ tests = [
 
 [[package]]
 name = "supabase-functions"
-version = "3.0.0a3"
+version = "3.0.0a4"
 source = { editable = "src/functions" }
 dependencies = [
     { name = "pydantic" },
@@ -2753,7 +2791,7 @@ tests = [
 
 [[package]]
 name = "supabase-typegen"
-version = "3.0.0a3"
+version = "3.0.0a4"
 source = { editable = "src/typegen" }
 dependencies = [
     { name = "pydantic" },
@@ -2824,7 +2862,7 @@ tests = [
 
 [[package]]
 name = "supabase-utils"
-version = "3.0.0a3"
+version = "3.0.0a4"
 source = { editable = "src/utils" }
 dependencies = [
     { name = "pydantic" },
