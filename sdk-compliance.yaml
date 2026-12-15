@@ -1041,11 +1041,14 @@ features:
       - AsyncClient
       - Client
   database.configuration.access_token:
-    status: partially_implemented
-    note: "set_auth(token) sets the bearer token on the client in place; there is no per-request access token option."
+    status: implemented
+    note: "SupabaseClient.with_token(token) returns a client scoped to one user, for servers that act for one user per request. It shares the HTTP session and options, does no I/O, sends the token verbatim as the bearer Authorization header of every postgrest, storage and functions request, keeps the API key header, and leaves the client it was called on unchanged. For a token that changes over time, the access_token argument of create_client and create_async_client takes a callable that the client calls before every request, and an exception it raises fails the request. A 401 is not renewed. PostgrestClient.set_auth(token) sets the token of a standalone postgrest client in place."
     symbols:
-      - PostgrestClient.set_auth
+      - SupabaseClient.with_token
     supporting_symbols:
+      - create_client
+      - create_async_client
+      - PostgrestClient.set_auth
       - PostgrestClient.set_auth_with_password
 
   database.generated_types.typed_queries:
