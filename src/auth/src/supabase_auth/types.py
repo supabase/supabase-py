@@ -65,6 +65,9 @@ AuthFlowType = Literal["pkce", "implicit"]
 OtpChannel = Literal["sms", "whatsapp"]
 """The channel that sends an OTP to a phone number."""
 
+Web3Chain = Literal["ethereum", "solana"]
+"""The blockchain of the wallet that signs a Web3 sign-in message."""
+
 
 class AuthChangeEvent(StrEnum):
     """The kind of change an `AuthStateChange` reports."""

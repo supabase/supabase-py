@@ -129,6 +129,7 @@ from .types import (
     UserAttributes,
     UserIdentity,
     UserResponse,
+    Web3Chain,
 )
 from .version import __version__
 
@@ -229,6 +230,16 @@ class SupabaseAuthHttpClient[
             path=["token"],
             body=body,
             query=URLQuery.from_mapping({"grant_type": "id_token"}),
+        )
+        return parse_auth_response(response)
+
+    @handle_http_io
+    def _sign_in_with_web3(self, body: dict[str, JSON]) -> HttpMethod[AuthResponse]:
+        response = yield JSONRequest(
+            method="POST",
+            path=["token"],
+            body=body,
+            query=URLQuery.from_mapping({"grant_type": "web3"}),
         )
         return parse_auth_response(response)
 
@@ -1157,6 +1168,36 @@ class AsyncSupabaseAuthClient(
             nonce=nonce,
         )
         auth_response = await self._sign_in_with_id_token(body)
+        await self._save_session_and_notify(auth_response)
+        return auth_response
+
+    async def sign_in_with_web3(
+        self,
+        *,
+        chain: Web3Chain,
+        message: str,
+        signature: str,
+        captcha_token: str | None = None,
+    ) -> AuthResponse:
+        """
+        Log in with a message that a Web3 wallet signed, in the Sign-In with
+        Ethereum (EIP-4361) or Sign-In with Solana format. The wallet address
+        and the nonce are part of the message.
+
+        Args:
+            chain: The blockchain of the wallet.
+            message: The signed message.
+            signature: The signature of the message, hex encoded for
+                Ethereum and base64 encoded for Solana.
+            captcha_token: The token of a solved captcha.
+
+        Returns:
+            The user and their session.
+        """
+        body = _request_body(
+            captcha_token, chain=chain, message=message, signature=signature
+        )
+        auth_response = await self._sign_in_with_web3(body)
         await self._save_session_and_notify(auth_response)
         return auth_response
 
@@ -2241,6 +2282,36 @@ class SyncSupabaseAuthClient(SupabaseAuthHttpClient[SyncHttpIO, _SyncSessionMana
             nonce=nonce,
         )
         auth_response = self._sign_in_with_id_token(body)
+        self._save_session_and_notify(auth_response)
+        return auth_response
+
+    def sign_in_with_web3(
+        self,
+        *,
+        chain: Web3Chain,
+        message: str,
+        signature: str,
+        captcha_token: str | None = None,
+    ) -> AuthResponse:
+        """
+        Log in with a message that a Web3 wallet signed, in the Sign-In with
+        Ethereum (EIP-4361) or Sign-In with Solana format. The wallet address
+        and the nonce are part of the message.
+
+        Args:
+            chain: The blockchain of the wallet.
+            message: The signed message.
+            signature: The signature of the message, hex encoded for
+                Ethereum and base64 encoded for Solana.
+            captcha_token: The token of a solved captcha.
+
+        Returns:
+            The user and their session.
+        """
+        body = _request_body(
+            captcha_token, chain=chain, message=message, signature=signature
+        )
+        auth_response = self._sign_in_with_web3(body)
         self._save_session_and_notify(auth_response)
         return auth_response
 

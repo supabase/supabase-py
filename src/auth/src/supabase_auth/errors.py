@@ -116,6 +116,8 @@ class ErrorCode(StrEnum):
     EMAIL_ADDRESS_NOT_AUTHORIZED = "email_address_not_authorized"
     EMAIL_ADDRESS_INVALID = "email_address_invalid"
     INVALID_JWT = "invalid_jwt"
+    WEB3_PROVIDER_DISABLED = "web3_provider_disabled"
+    WEB3_UNSUPPORTED_CHAIN = "web3_unsupported_chain"
 
 
 class WeakPasswordReasons(BaseModel):

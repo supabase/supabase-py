@@ -53,7 +53,14 @@ features:
     symbols:
       - AsyncSupabaseAuthClient.sign_in_anonymously
       - SyncSupabaseAuthClient.sign_in_anonymously
-  auth.sign_in.sign_in_with_web3: not_implemented
+  auth.sign_in.sign_in_with_web3:
+    status: implemented
+    note: "Takes a message the wallet already signed, so it also works on a server without a wallet."
+    symbols:
+      - AsyncSupabaseAuthClient.sign_in_with_web3
+      - SyncSupabaseAuthClient.sign_in_with_web3
+    supporting_symbols:
+      - Web3Chain
   auth.sign_in.verify_otp:
     status: implemented
     symbols:
