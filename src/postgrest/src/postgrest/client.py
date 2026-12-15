@@ -57,10 +57,14 @@ class _HasTableExecutor[Executor](Protocol):
     def _table_executor(self) -> Executor: ...
 
 
+try:
+    from ._telemetry import call_instrumentation
+except ImportError:
+    call_instrumentation = None
+
+
 def _call_instrumentation(service_url: URL) -> InstrumentCall | None:
-    try:
-        from ._telemetry import call_instrumentation
-    except ImportError:
+    if call_instrumentation is None:
         return None
     return call_instrumentation(service_url)
 

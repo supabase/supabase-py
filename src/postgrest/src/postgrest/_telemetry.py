@@ -44,17 +44,25 @@ DURATION_BUCKETS = (
 )
 
 _tracer = trace.get_tracer(SCOPE, __version__)
-_duration = metrics.get_meter(SCOPE, __version__).create_histogram(
-    "http.client.request.duration",
-    unit="s",
-    description="Duration of HTTP client requests.",
-    explicit_bucket_boundaries_advisory=DURATION_BUCKETS,
-)
+_meter = metrics.get_meter(SCOPE, __version__)
+try:
+    _duration = _meter.create_histogram(
+        "http.client.request.duration",
+        unit="s",
+        description="Duration of HTTP client requests.",
+        explicit_bucket_boundaries_advisory=DURATION_BUCKETS,
+    )
+except TypeError:
+    _duration = _meter.create_histogram(
+        "http.client.request.duration",
+        unit="s",
+        description="Duration of HTTP client requests.",
+    )
 
 
 def _relative_path(url: URL, service_url: URL) -> tuple[str, ...]:
-    base = tuple(part for part in service_url.parts if part != "/")
-    parts = tuple(part for part in url.parts if part != "/")
+    base = tuple(part for part in service_url.parts if part not in ("/", ""))
+    parts = tuple(part for part in url.parts if part not in ("/", ""))
     return parts[len(base) :] if parts[: len(base)] == base else parts
 
 

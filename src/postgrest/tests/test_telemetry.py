@@ -1,3 +1,4 @@
+import importlib
 import sys
 from collections.abc import Callable, Iterator
 from types import SimpleNamespace
@@ -229,8 +230,21 @@ def test_without_opentelemetry_no_call_is_instrumented(
 ) -> None:
     monkeypatch.setitem(sys.modules, "opentelemetry", None)
     monkeypatch.delitem(sys.modules, "postgrest._telemetry")
+    monkeypatch.delitem(sys.modules, "postgrest.client")
+    client = importlib.import_module("postgrest.client")
 
-    assert sync_client().executor.instrument_call is None
+    assert client.call_instrumentation is None
+
+
+def test_a_service_url_with_a_trailing_slash(spans: InMemorySpanExporter) -> None:
+    attributes = supabase_attributes(
+        request("GET", "rpc/get_scores"), URL(f"{SERVICE_URL}/")
+    )
+
+    assert attributes == {
+        "supabase.postgrest.operation": "rpc",
+        "supabase.postgrest.function": "get_scores",
+    }
 
 
 def propagating_client(seen: list[Request]) -> SyncPostgrestClient:
