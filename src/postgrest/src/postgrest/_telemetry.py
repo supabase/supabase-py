@@ -6,11 +6,12 @@ from __future__ import annotations
 
 from contextlib import AbstractContextManager, contextmanager
 from time import perf_counter
-from typing import TYPE_CHECKING, Literal
+from typing import TYPE_CHECKING, Literal, assert_never
 
 from opentelemetry import context, metrics, trace
 from opentelemetry.trace import SpanKind, StatusCode
 
+from .request_builder import _preference_name
 from .version import __version__
 
 if TYPE_CHECKING:
@@ -66,17 +67,28 @@ def _relative_path(url: URL, service_url: URL) -> tuple[str, ...]:
     return parts[len(base) :] if parts[: len(base)] == base else parts
 
 
+def _resolves_duplicates(request: Request) -> bool:
+    return any(
+        _preference_name(preference) == "resolution"
+        for value in request.headers.get_list("Prefer") or []
+        for preference in value.split(",")
+    )
+
+
 def _operation(request: Request) -> Operation:
     match request.method:
         case "GET" | "HEAD":
             return "select"
         case "POST":
-            prefer = request.headers.get("Prefer") or ""
-            return "upsert" if "resolution=" in prefer else "insert"
+            return "upsert" if _resolves_duplicates(request) else "insert"
+        case "PUT":
+            return "upsert"
         case "PATCH":
             return "update"
-        case _:
+        case "DELETE":
             return "delete"
+        case method:
+            assert_never(method)
 
 
 def supabase_attributes(request: Request, service_url: URL) -> dict[str, str]:
