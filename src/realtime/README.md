@@ -76,7 +76,8 @@ asyncio.run(main())
 
 The client reconnects on its own, with an exponential backoff up to 30 seconds,
 and joins every channel again. Messages sent while disconnected are lost, and
-the server drops presence, so call `track()` again after a rejoin.
+the server drops presence, so
+[call `track()` again](#track-again-after-a-rejoin) after a rejoin.
 
 When the server reports an error of a channel, `channel.messages()` yields a
 `ChannelErrorMessage` and the client joins the channel again after 1, 2, 5 and
@@ -179,7 +180,9 @@ async with AsyncAiohttpSession(aiohttp.ClientSession()) as session:
 
 ## Presence
 
-Call `presence_events()` before subscribing to turn presence on.
+Call `presence_events()` before subscribing to turn presence on. To call it
+after subscribing, or to only read `presence_state()`, turn presence on with
+`RealtimeChannelOptions().presence(enabled=True)`.
 
 ```python
 from realtime import (
@@ -208,6 +211,34 @@ async with channel:
 is not joined, `RealtimePushRejectedError` when the server rejects them, and
 `RealtimeChannelClosedError` when the channel closes before the server replies.
 
+### Track again after a rejoin
+
+The server drops presence when the connection drops, and the client does not
+track again on its own, so call `track()` again each time `channel.messages()`
+yields a `ChannelStateChange` with `ChannelStates.JOINED`:
+
+```python
+from realtime import (
+    ChannelStateChange,
+    ChannelStates,
+    RealtimeChannelOptions,
+)
+
+options = RealtimeChannelOptions().presence(key="user-1", enabled=True)
+
+async with client.channel("presence-test", options) as channel:
+    await channel.track({"user_id": 1})
+    async for message in channel.messages():
+        if (
+            isinstance(message, ChannelStateChange)
+            and message.state == ChannelStates.JOINED
+        ):
+            await channel.track({"user_id": 1})
+```
+
+The server allows a few presence messages per channel in a short window and
+closes the channel when they exceed it, so track only when the state changes.
+
 ## Postgres changes
 
 ```python
@@ -217,12 +248,16 @@ from realtime import (
     RealtimePostgresChangesListenEvent,
 )
 
-options = RealtimeChannelOptions().postgres_changes(
-    RealtimePostgresChangesListenEvent.UPDATE,
-    schema="public",
-    table="users",
-    filter="username=eq.Realtime",
-    select=["id", "username"],
+options = (
+    RealtimeChannelOptions()
+    .postgres_changes(
+        RealtimePostgresChangesListenEvent.UPDATE,
+        schema="public",
+        table="users",
+        filter="username=eq.Realtime",
+        select=["id", "username"],
+    )
+    .wait_for_postgres_changes()
 )
 
 async with client.channel("db-changes", options) as channel:
@@ -236,10 +271,11 @@ async with client.channel("db-changes", options) as channel:
   `None` for an insert. Without `REPLICA IDENTITY FULL`, or under RLS, it only
   holds the primary key.
 - `select` limits the columns sent.
-- `subscribe()` can return before the server streams the changes, so a change
-  made right after it can be missed. `wait_for_postgres_changes()` makes it wait
-  until they stream, and raise `RealtimeChannelJoinError` when the server cannot
-  confirm them in time.
+- `wait_for_postgres_changes()` makes `subscribe()` wait until the server
+  streams the changes, and raise `RealtimeChannelJoinError` when the server
+  cannot confirm them in time. Without it, `subscribe()` can return earlier, and
+  a change made right after it can be missed. It needs Realtime v2.143.2 or
+  later.
 - `broadcast(replication_ready=True)` makes the server send a `SystemMessage`
   once it is ready to stream changes.
 
@@ -280,6 +316,7 @@ options = (
         filter=Tasks.project_id == 1,
     )
     .postgres_changes(RealtimePostgresChangesListenEvent.DELETE, Tasks)
+    .wait_for_postgres_changes()
 )
 
 async with client.channel("tasks", options) as channel:
