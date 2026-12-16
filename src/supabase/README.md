@@ -134,8 +134,8 @@ To verify the token, use `await shared.auth.get_claims(access_token)`.
 With a
 [third-party auth provider](https://supabase.com/docs/guides/auth/third-party/overview),
 such as Clerk, Firebase Auth, Auth0, AWS Cognito or WorkOS, pass `access_token`.
-The client calls it before every request and sends the JWT it returns, or the
-API key when it returns `None`. `auth_admin` always sends the API key. The async
+The client calls it before every request, apart from those of `auth_admin`, and
+sends the JWT it returns, or the API key when it returns `None`. The async
 client also uses it for realtime. Such a client has no auth client, so using
 `client.auth` raises `SupabaseClientError`.
 
@@ -177,8 +177,9 @@ def callback(url: str) -> None:
 
 ### Admin
 
-`auth_admin` manages users with the secret key of the client. It never sends the
-token of a signed in user. Only use it on a server.
+`auth_admin` manages users with the secret key of the client, also after a
+sign-in. Only `sign_out(jwt)` sends the JWT it is given. Only use it on a
+server.
 
 ```python
 supabase.auth_admin.invite_user_by_email("someone@example.com")
