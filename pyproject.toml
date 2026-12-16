@@ -12,6 +12,7 @@ members = [
   "src/utils",
   "src/typegen",
   "examples/taskboard",
+  "examples/jobworker",
 ]
 
 [tool.uv.sources]
