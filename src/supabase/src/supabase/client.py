@@ -1040,10 +1040,11 @@ class AsyncClient(SupabaseClient[AsyncHttpIO, AsyncSupportedStorage]):
     def auth_admin(self) -> AsyncSupabaseAuthAdmin:
         """The auth admin client, which manages users and auth settings.
 
-        It always sends the API key of this client as the `Authorization`
-        header, never the token of a signed in user or an `Authorization`
-        header passed to the client, so it needs a secret or `service_role`
-        key. Only use it on a server. It shares the HTTP session and trace
+        It sends the API key of this client as the `Authorization` header,
+        never the token of a signed in user, an `Authorization` header passed
+        to the client or the token of `access_token`, so it needs a secret or
+        `service_role` key. Only `sign_out(jwt)` sends the JWT it is given.
+        Only use it on a server. It shares the HTTP session and trace
         propagation of this client, and uses the timeout and retries of the
         `auth` options.
         """
@@ -1388,10 +1389,11 @@ class Client(SupabaseClient[SyncHttpIO, SyncSupportedStorage]):
     def auth_admin(self) -> SyncSupabaseAuthAdmin:
         """The auth admin client, which manages users and auth settings.
 
-        It always sends the API key of this client as the `Authorization`
-        header, never the token of a signed in user or an `Authorization`
-        header passed to the client, so it needs a secret or `service_role`
-        key. Only use it on a server. It shares the HTTP session and trace
+        It sends the API key of this client as the `Authorization` header,
+        never the token of a signed in user, an `Authorization` header passed
+        to the client or the token of `access_token`, so it needs a secret or
+        `service_role` key. Only `sign_out(jwt)` sends the JWT it is given.
+        Only use it on a server. It shares the HTTP session and trace
         propagation of this client, and uses the timeout and retries of the
         `auth` options.
         """

@@ -135,9 +135,9 @@ With a
 [third-party auth provider](https://supabase.com/docs/guides/auth/third-party/overview),
 such as Clerk, Firebase Auth, Auth0, AWS Cognito or WorkOS, pass `access_token`.
 The client calls it before every request and sends the JWT it returns, or the
-API key when it returns `None`. The async client also uses it for realtime. Such
-a client has no auth client, so using `client.auth` raises
-`SupabaseClientError`.
+API key when it returns `None`. `auth_admin` always sends the API key. The async
+client also uses it for realtime. Such a client has no auth client, so using
+`client.auth` raises `SupabaseClientError`.
 
 ```python
 import os
