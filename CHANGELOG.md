@@ -1,5 +1,30 @@
 # Changelog
 
+## [3.0.0-a5](https://github.com/supabase/supabase-py/compare/v3.0.0-a4...v3.0.0-a5) (2026-12-16)
+
+
+### ⚠ BREAKING CHANGES
+
+* **auth:** type nbf as int and drop the unused auth claim on JWTPayload ([#2256](https://github.com/supabase/supabase-py/issues/2256))
+
+### Features
+
+* **auth:** add sign_in_with_web3 ([#2253](https://github.com/supabase/supabase-py/issues/2253)) ([44cb5a4](https://github.com/supabase/supabase-py/commit/44cb5a44a37ec0453377df0b14ee3e4fc2596013))
+* **auth:** type the standard access token claims on JWTPayload ([#2258](https://github.com/supabase/supabase-py/issues/2258)) ([ba28e4b](https://github.com/supabase/supabase-py/commit/ba28e4ba23c15b74655e5d27bc26a3185e515ad6))
+* **postgrest:** name the common error codes ([#2261](https://github.com/supabase/supabase-py/issues/2261)) ([cfb1ff6](https://github.com/supabase/supabase-py/commit/cfb1ff60e95a24f8d0b4259fe4eb684b6c1ab783))
+* **postgrest:** record a client span and request duration per call ([#2251](https://github.com/supabase/supabase-py/issues/2251)) ([98d6287](https://github.com/supabase/supabase-py/commit/98d628719668a0be894ba41eaa615af6d07a4140))
+
+
+### Bug Fixes
+
+* **auth:** type nbf as int and drop the unused auth claim on JWTPayload ([#2256](https://github.com/supabase/supabase-py/issues/2256)) ([b8424b5](https://github.com/supabase/supabase-py/commit/b8424b5cec15da6f33b86b171ce51fb9db12ba60))
+* **typegen:** name one schema in the singular in the module docstring ([#2260](https://github.com/supabase/supabase-py/issues/2260)) ([695a87c](https://github.com/supabase/supabase-py/commit/695a87cbf2a26c7011fc39aa5d17f3876bf61fe6))
+
+
+### Documentation
+
+* fill migration guide gaps found migrating openthoughts-agent ([#2257](https://github.com/supabase/supabase-py/issues/2257)) ([35cdb7a](https://github.com/supabase/supabase-py/commit/35cdb7ae0e46ca8550f8ad8620c1cd1b2908ee05))
+
 ## [3.0.0-a4](https://github.com/supabase/supabase-py/compare/v3.0.0-a3...v3.0.0-a4) (2026-12-15)
 
 
