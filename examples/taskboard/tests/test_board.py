@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING, cast
 import pytest
 from pydantic import ValidationError
 from realtime import RealtimePostgresChangesListenEvent
-from supabase import PostgrestAPIError, StorageAPIError
+from supabase import PostgrestAPIError, PostgrestErrorCode, StorageAPIError
 
 from taskboard.board import NewTask
 from taskboard.live import TaskChange, task_changes
@@ -56,7 +56,7 @@ async def test_roles_decide_who_may_write(
     await alice.board.invite(project.id, bob.username, MemberRole.EDITOR)
     with pytest.raises(PostgrestAPIError) as error:
         await bob.board.invite(project.id, carol.username, MemberRole.VIEWER)
-    assert error.value.code == "42501"
+    assert error.value.code == PostgrestErrorCode.INSUFFICIENT_PRIVILEGE
     await alice.board.invite(project.id, carol.username, MemberRole.VIEWER)
 
     task = await bob.board.add_task(project.id, NewTask("By an editor"))
@@ -64,7 +64,7 @@ async def test_roles_decide_who_may_write(
     assert (await carol.board.task(task.id)) is not None
     with pytest.raises(PostgrestAPIError) as error:
         await carol.board.add_task(project.id, NewTask("By a viewer"))
-    assert error.value.code == "42501"
+    assert error.value.code == PostgrestErrorCode.INSUFFICIENT_PRIVILEGE
 
 
 async def test_only_the_owner_deletes_a_project(
@@ -86,7 +86,7 @@ async def test_inviting_an_unknown_user_fails(
     with pytest.raises(PostgrestAPIError) as error:
         await alice.board.invite(project.id, "nobody_by_that_name")
 
-    assert error.value.code == "P0002"
+    assert error.value.code == PostgrestErrorCode.NO_DATA_FOUND
 
 
 async def test_a_task_keeps_its_completion_time(
@@ -266,7 +266,7 @@ async def test_project_settings_follow_their_schema(
                 .where(Projects.id == created.id)
                 .execute()
             )
-        assert error.value.code == "23514"
+        assert error.value.code == PostgrestErrorCode.CHECK_VIOLATION
     finally:
         await alice.board.delete_project(created.id)
 

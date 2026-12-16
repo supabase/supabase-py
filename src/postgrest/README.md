@@ -91,6 +91,21 @@ small = await asian.lt("population", 1_000_000).execute()
 await client.rpc("foobar", {"arg1": "value1", "arg2": "value2"}).execute()
 ```
 
+### Handle errors
+
+A failed request raises `PostgrestAPIError`. Compare its `code` with a
+`PostgrestErrorCode`, or with the string of a code it does not name:
+
+```python
+from postgrest import PostgrestAPIError, PostgrestErrorCode
+
+try:
+    await client.from_("countries").insert({"name": "Lào"}).execute()
+except PostgrestAPIError as error:
+    if error.code != PostgrestErrorCode.UNIQUE_VIOLATION:
+        raise
+```
+
 ## OpenTelemetry
 
 With `postgrest[opentelemetry]` installed, each call records a client span and

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import re
 from email.message import Message
+from enum import StrEnum
 from http import HTTPStatus
 from typing import TYPE_CHECKING, Any, override
 
@@ -11,6 +12,84 @@ from supabase_utils.http.errors import SupabaseAPIError
 
 if TYPE_CHECKING:
     from supabase_utils.http.request import Response
+
+
+class PostgrestErrorCode(StrEnum):
+    """Common PostgreSQL and PostgREST error codes.
+
+    The full lists are the PostgreSQL `SQLSTATE` codes,
+    https://www.postgresql.org/docs/current/errcodes-appendix.html, and the
+    PostgREST `PGRST` codes,
+    https://docs.postgrest.org/en/stable/references/errors.html.
+    `PostgrestAPIError.code` is a member when the code is known to this
+    version of the SDK, and the plain string the server sent otherwise.
+    """
+
+    UNIQUE_VIOLATION = "23505"
+    """A row with the same value in a unique column or primary key exists."""
+    FOREIGN_KEY_VIOLATION = "23503"
+    """The row references a row that does not exist, or is still referenced."""
+    NOT_NULL_VIOLATION = "23502"
+    """A `NOT NULL` column got `NULL`."""
+    CHECK_VIOLATION = "23514"
+    """A `CHECK` constraint rejected the row."""
+    INVALID_TEXT_REPRESENTATION = "22P02"
+    """A value is not valid input for its column type, such as text for a
+    `uuid`."""
+    INSUFFICIENT_PRIVILEGE = "42501"
+    """The role lacks a privilege, or a row level security policy rejected
+    the row."""
+    UNDEFINED_TABLE = "42P01"
+    """The table or view does not exist."""
+    UNDEFINED_COLUMN = "42703"
+    """The column does not exist."""
+    UNDEFINED_FUNCTION = "42883"
+    """No function matches the name and argument types."""
+    SERIALIZATION_FAILURE = "40001"
+    """A serializable transaction could not complete. Retry it."""
+    DEADLOCK_DETECTED = "40P01"
+    """The transaction was chosen as a deadlock victim. Retry it."""
+    QUERY_CANCELED = "57014"
+    """The statement was canceled, for example by `statement_timeout`."""
+    RAISE_EXCEPTION = "P0001"
+    """A PL/pgSQL `RAISE EXCEPTION` without its own `ERRCODE`."""
+    NO_DATA_FOUND = "P0002"
+    """A PL/pgSQL `SELECT INTO STRICT` found no row, or a function raised it
+    to report a missing row."""
+    CONNECTION_POOL_TIMEOUT = "PGRST003"
+    """The request timed out while it waited for a database connection.
+    Retry it."""
+    INVALID_QUERY_PARAMETER = "PGRST100"
+    """A query string parameter, such as a filter or an order, is not valid."""
+    INVALID_REQUEST_BODY = "PGRST102"
+    """The request body is not valid, for example empty or malformed JSON."""
+    INVALID_RANGE = "PGRST103"
+    """The requested range is not valid, for example an offset past the last
+    row."""
+    NOT_EXACTLY_ONE_ROW = "PGRST116"
+    """A request for a single row, such as `single()`, got no row or more
+    than one."""
+    MAX_AFFECTED_EXCEEDED = "PGRST124"
+    """The request would change more rows than `max_affected` allows, so it
+    changed none."""
+    RELATIONSHIP_NOT_FOUND = "PGRST200"
+    """The schema cache has no relationship between the tables of an embed."""
+    AMBIGUOUS_EMBEDDING = "PGRST201"
+    """More than one relationship matches an embed. The hint names them."""
+    FUNCTION_NOT_FOUND = "PGRST202"
+    """The schema cache has no function with this name and these arguments."""
+    AMBIGUOUS_FUNCTION = "PGRST203"
+    """More than one overloaded function matches the call."""
+    COLUMN_NOT_FOUND = "PGRST204"
+    """The schema cache has no column with this name."""
+    TABLE_NOT_FOUND = "PGRST205"
+    """The schema cache has no table or view with this name."""
+    INVALID_JWT = "PGRST301"
+    """The JWT could not be decoded, or it is not valid."""
+    ANONYMOUS_ACCESS_DISABLED = "PGRST302"
+    """The request has no JWT, and the server allows no anonymous role."""
+    INVALID_JWT_CLAIMS = "PGRST303"
+    """The JWT claims failed validation, for example because it expired."""
 
 
 class APIErrorFromJSON(BaseModel):
@@ -37,7 +116,9 @@ class PostgrestAPIError(PostgrestError, SupabaseAPIError):
     """Raised when PostgREST answered a request with an error.
 
     `message`, `code`, `hint` and `details` are the fields of the error body,
-    see https://postgrest.org/en/stable/references/errors.html.
+    see https://postgrest.org/en/stable/references/errors.html. `code` is a
+    `PostgrestErrorCode` when this version of the SDK knows it, and the plain
+    string the server sent otherwise.
     """
 
     _raw_error: dict[str, Any]
@@ -56,12 +137,16 @@ class PostgrestAPIError(PostgrestError, SupabaseAPIError):
         self._raw_error = error
         self.hint = error.get("hint")
         self.details = error.get("details")
+        code = _parse_error_code(error.get("code"))
         super().__init__(
             error.get("message") or "Unknown error",
             status_code=status_code,
-            code=error.get("code"),
+            code=code,
             response=response,
         )
+        self.code: PostgrestErrorCode | str | None = code
+        """The error code, a `PostgrestErrorCode` when this version of the
+        SDK knows it."""
 
     @override
     def __repr__(self) -> str:
@@ -79,6 +164,17 @@ class PostgrestAPIError(PostgrestError, SupabaseAPIError):
             `dict`
         """
         return self._raw_error
+
+
+def _parse_error_code(value: str | None) -> PostgrestErrorCode | str | None:
+    """The `PostgrestErrorCode` for `value`, or `value` itself when this
+    version of the SDK does not know the code."""
+    if value is None:
+        return None
+    try:
+        return PostgrestErrorCode(value)
+    except ValueError:
+        return value
 
 
 def generate_default_error_message(response: Response) -> dict[str, Any]:

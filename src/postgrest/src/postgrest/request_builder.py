@@ -41,6 +41,7 @@ from ._parsing import InvalidResponseBodyError, parse_json, parse_object, parse_
 from .exceptions import (
     APIErrorFromJSON,
     PostgrestAPIError,
+    PostgrestErrorCode,
     _decode_body,
     generate_default_error_message,
 )
@@ -568,7 +569,7 @@ def _multiple_rows_error(rows: int) -> PostgrestAPIError:
     return PostgrestAPIError(
         {
             "message": "Cannot coerce the result to a single JSON object",
-            "code": "PGRST116",
+            "code": PostgrestErrorCode.NOT_EXACTLY_ONE_ROW,
             "hint": None,
             "details": f"The result contains {rows} rows",
         },
@@ -605,7 +606,7 @@ def _affected_no_row(response: Response) -> bool:
         return False
     error = _api_error(response)
     return (
-        error.code == "PGRST116"
+        error.code == PostgrestErrorCode.NOT_EXACTLY_ONE_ROW
         and isinstance(error.details, str)
         and _NO_ROWS.search(error.details) is not None
     )

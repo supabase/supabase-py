@@ -7,7 +7,12 @@ from supabase_utils.errors import SupabaseError
 from supabase_utils.http.adapters.httpx import HttpxSession
 from supabase_utils.http.errors import SupabaseAPIError
 
-from postgrest import PostgrestAPIError, PostgrestError, SyncPostgrestClient
+from postgrest import (
+    PostgrestAPIError,
+    PostgrestError,
+    PostgrestErrorCode,
+    SyncPostgrestClient,
+)
 
 
 @pytest.mark.parametrize(
@@ -297,3 +302,33 @@ def test_single_with_invalid_body_raises_api_error() -> None:
     assert error.details == "not json"
     assert error.response is not None
     assert error.response.content == b"not json"
+
+
+@pytest.mark.parametrize(
+    ("code", "expected"),
+    [
+        ("23505", PostgrestErrorCode.UNIQUE_VIOLATION),
+        ("PGRST116", PostgrestErrorCode.NOT_EXACTLY_ONE_ROW),
+        ("P0002", PostgrestErrorCode.NO_DATA_FOUND),
+    ],
+)
+def test_api_error_code_is_a_member_when_known(
+    code: str, expected: PostgrestErrorCode
+) -> None:
+    error = PostgrestAPIError({"code": code, "message": "m"}, status_code=400)
+
+    assert error.code is expected
+    assert error.code == code
+
+
+def test_api_error_code_keeps_an_unknown_code_as_its_string() -> None:
+    error = PostgrestAPIError({"code": "PGRST999", "message": "m"}, status_code=400)
+
+    assert type(error.code) is str
+    assert error.code == "PGRST999"
+
+
+def test_api_error_code_is_none_when_the_body_has_none() -> None:
+    error = PostgrestAPIError({"message": "m"}, status_code=400)
+
+    assert error.code is None

@@ -3,7 +3,7 @@ from __future__ import annotations
 from .bytea import Bytea
 from .client import AsyncPostgrestClient, PostgrestClient, SyncPostgrestClient
 from .column_expression import Column, ComputedField, NullableColumn
-from .exceptions import PostgrestAPIError, PostgrestError
+from .exceptions import PostgrestAPIError, PostgrestError, PostgrestErrorCode
 from .filter import (
     ColumnExpression,
     Comparison,
@@ -123,6 +123,7 @@ __all__ = [
     "PostgrestAPIError",
     "PostgrestClient",
     "PostgrestError",
+    "PostgrestErrorCode",
     "Projection",
     "QueryRequestBuilder",
     "RPCFilterRequestBuilder",
