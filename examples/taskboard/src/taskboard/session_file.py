@@ -6,6 +6,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import tempfile
 from pathlib import Path
 from typing import override
 
@@ -57,8 +58,12 @@ class FileSessionStorage(SyncSupportedStorage):
             self.path.unlink(missing_ok=True)
             return
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        temporary = self.path.with_suffix(".tmp")
-        descriptor = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-        with os.fdopen(descriptor, "w") as file:
-            json.dump(items, file)
-        temporary.replace(self.path)
+        descriptor, name = tempfile.mkstemp(dir=self.path.parent, suffix=".tmp")
+        temporary = Path(name)
+        try:
+            with os.fdopen(descriptor, "w") as file:
+                json.dump(items, file)
+            temporary.replace(self.path)
+        except BaseException:
+            temporary.unlink(missing_ok=True)
+            raise
