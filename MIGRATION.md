@@ -3,6 +3,10 @@
 This guide lists the breaking changes from the last v2 release. The changes that
 apply to every package come first, then those of each service.
 
+v3 requires Python 3.12 or newer, where v2 supported 3.11. Raise
+`requires-python` (or the Poetry `python` constraint) of your project first, or
+the upgrade fails to resolve.
+
 - [Upgrading from an early v2 release](#upgrading-from-an-early-v2-release)
 - [Clients and options](#clients-and-options)
 - [Renamed names](#renamed-names)
