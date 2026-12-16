@@ -67,11 +67,14 @@ class Timesheet:
         return query.order(TrackingTimeEntries.logged_on.desc()).execute()
 
     def minutes_per_task(self, *, since: datetime.date | None = None) -> Counter[int]:
-        """How many minutes the user logged on each task."""
-        totals: Counter[int] = Counter()
-        for entry in self.entries(since=since):
-            totals[entry.task_id] += entry.minutes
-        return totals
+        """How many minutes the user logged on each task, summed by the
+        database."""
+        query = self._client.select(
+            TrackingTimeEntries.task_id, TrackingTimeEntries.minutes.sum()
+        )
+        if since is not None:
+            query = query.where(TrackingTimeEntries.logged_on >= since)
+        return Counter(dict(query.execute()))
 
     def remove(self, entry_id: int) -> None:
         self._client.delete(TrackingTimeEntries).where(
