@@ -265,7 +265,7 @@ class SupabaseClient[
         refreshed or replaced. The returned client has no auth client, so
         using its `auth` raises `SupabaseClientError`. Use the `auth` of this
         client instead, for example `auth.get_claims(access_token)` to verify
-        the JWT.
+        the JWT. Its `auth_admin` still sends the API key, not `access_token`.
         """
         if not access_token:
             raise ValueError("access_token is required")
@@ -1040,10 +1040,12 @@ class AsyncClient(SupabaseClient[AsyncHttpIO, AsyncSupportedStorage]):
     def auth_admin(self) -> AsyncSupabaseAuthAdmin:
         """The auth admin client, which manages users and auth settings.
 
-        It always sends the API key of this client, never the token of a
-        signed in user, so it needs a secret or `service_role` key. Only use
-        it on a server. It shares the HTTP session, timeouts, retries and
-        trace propagation of the auth client.
+        It always sends the API key of this client as the `Authorization`
+        header, never the token of a signed in user or an `Authorization`
+        header passed to the client, so it needs a secret or `service_role`
+        key. Only use it on a server. It shares the HTTP session and trace
+        propagation of this client, and uses the timeout and retries of the
+        `auth` options.
         """
         client = AsyncSupabaseAuthAdmin(
             str(self.auth_url),
@@ -1386,10 +1388,12 @@ class Client(SupabaseClient[SyncHttpIO, SyncSupportedStorage]):
     def auth_admin(self) -> SyncSupabaseAuthAdmin:
         """The auth admin client, which manages users and auth settings.
 
-        It always sends the API key of this client, never the token of a
-        signed in user, so it needs a secret or `service_role` key. Only use
-        it on a server. It shares the HTTP session, timeouts, retries and
-        trace propagation of the auth client.
+        It always sends the API key of this client as the `Authorization`
+        header, never the token of a signed in user or an `Authorization`
+        header passed to the client, so it needs a secret or `service_role`
+        key. Only use it on a server. It shares the HTTP session and trace
+        propagation of this client, and uses the timeout and retries of the
+        `auth` options.
         """
         client = SyncSupabaseAuthAdmin(
             str(self.auth_url),
