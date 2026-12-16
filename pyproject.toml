@@ -1,3 +1,6 @@
+[tool.uv]
+required-version = ">=0.13.0"
+
 [tool.uv.workspace]
 members = [
   "src/realtime",

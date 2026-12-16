@@ -94,8 +94,8 @@ release" requires integration tests for the minimum supported version.
 
 - Commit and PR title: `type(<pkg>): lowercase subject`, for example
   `fix(realtime): cap reconnect backoff`.
-- release-please owns every `version.py`, `pyproject.toml` version and
-  `CHANGELOG.md`; leave them to it
+- release-please owns every `version.py`, `pyproject.toml` version, workspace
+  package version in `uv.lock` and `CHANGELOG.md`; leave them to it
   ([release-please-config.json](release-please-config.json)).
 - `uv run` without `--frozen` (as the Makefiles call it) can rewrite `uv.lock`;
   leave it out of the diff unless you changed dependencies.
