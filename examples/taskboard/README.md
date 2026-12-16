@@ -6,11 +6,14 @@ viewers, and move tasks across the board. It uses:
 - Types generated with `supabase gen types --lang python` for every query, in
   [`supabase_schema.py`](src/taskboard/supabase_schema.py).
 - Row level security for every permission, with helpers in a `private` schema.
+- Time tracking in a `tracking` schema of its own, exposed next to `public`.
 - Auth with email and password, and `with_token()` on the server.
 - Storage for attachments, with policies on the path of a file.
 - Realtime changes of the tasks, decoded into the generated row type.
 - The `digest` Edge Function, invoked with the user's token.
 - A FastAPI app and a sync admin report that uses the secret key.
+- A sync command line that keeps the user's session in a file, through a custom
+  `SyncSupportedStorage`.
 
 See [`examples/README.md`](../README.md) to start the stack.
 
@@ -25,16 +28,35 @@ make report  # every project, read with the secret key
 make tests   # pyrefly, then pytest against the local stack
 ```
 
+The demo assigns Bob a task. Keep its project, then sign in as Bob from
+`examples/taskboard` and log time on the task. The session lasts across commands
+until `logout`:
+
+```bash
+export TASKBOARD_PASSWORD=taskboard-demo-password
+uv run --env-file .env taskboard demo --keep
+uv run --env-file .env taskboard login bob@example.com
+uv run --env-file .env taskboard tasks  # lists the id of each task
+uv run --env-file .env taskboard log <task id> 90 --note "First draft"
+uv run --env-file .env taskboard time
+uv run --env-file .env taskboard logout
+```
+
+The session file lives in `~/.config/taskboard`, or in `$TASKBOARD_HOME`.
+Without `TASKBOARD_PASSWORD`, `login` asks for the password.
+
 ## Code
 
-| Module                                     | What it does                                       |
-| ------------------------------------------ | -------------------------------------------------- |
-| [`board.py`](src/taskboard/board.py)       | The typed queries of one user, the core of the app |
-| [`models.py`](src/taskboard/models.py)     | `Projection`s that shape the queries               |
-| [`live.py`](src/taskboard/live.py)         | Realtime changes of a project's tasks              |
-| [`api.py`](src/taskboard/api.py)           | The FastAPI app                                    |
-| [`admin.py`](src/taskboard/admin.py)       | Jobs with the secret key and the sync client       |
-| [`__main__.py`](src/taskboard/__main__.py) | The `taskboard` command                            |
+| Module                                             | What it does                                       |
+| -------------------------------------------------- | -------------------------------------------------- |
+| [`board.py`](src/taskboard/board.py)               | The typed queries of one user, the core of the app |
+| [`models.py`](src/taskboard/models.py)             | `Projection`s that shape the queries               |
+| [`live.py`](src/taskboard/live.py)                 | Realtime changes of a project's tasks              |
+| [`api.py`](src/taskboard/api.py)                   | The FastAPI app                                    |
+| [`admin.py`](src/taskboard/admin.py)               | Jobs with the secret key and the sync client       |
+| [`timesheet.py`](src/taskboard/timesheet.py)       | Time tracking of one user on the sync client       |
+| [`session_file.py`](src/taskboard/session_file.py) | The session storage in a file                      |
+| [`__main__.py`](src/taskboard/__main__.py)         | The `taskboard` command                            |
 
 A typed query names columns through the generated tables, so a renamed column is
 a type error:
@@ -50,6 +72,25 @@ async def open_tasks(client: AsyncClient, project_id: int) -> list[TasksRow]:
         .where(Tasks.project_id == project_id)
         .where(Tasks.status != TaskStatus.DONE)
         .order(Tasks.priority)
+        .execute()
+    )
+```
+
+Tables outside `public` carry their schema in the generated name, and the sync
+client runs the same queries without `await`:
+
+```python
+from supabase import Client
+from taskboard.supabase_schema import (
+    TrackingTimeEntries,
+    TrackingTimeEntriesRow,
+)
+
+
+def time_on(client: Client, task_id: int) -> list[TrackingTimeEntriesRow]:
+    return (
+        client.select(TrackingTimeEntries)
+        .where(TrackingTimeEntries.task_id == task_id)
         .execute()
     )
 ```
