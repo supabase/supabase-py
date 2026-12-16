@@ -3,6 +3,11 @@
 taskboard demo     walk through the board as two users
 taskboard report   print the progress of every project (secret key)
 taskboard serve    run the HTTP API on http://127.0.0.1:8000
+taskboard login    sign in, kept in a file for the commands below
+taskboard tasks    list your open tasks
+taskboard log      log time on a task
+taskboard time     show the time you logged
+taskboard logout   sign out
 """
 
 from __future__ import annotations
@@ -11,6 +16,8 @@ import argparse
 import asyncio
 import datetime
 import decimal
+import getpass
+import os
 import secrets
 import sys
 from typing import TYPE_CHECKING
@@ -19,6 +26,10 @@ from realtime import RealtimePostgresChangesListenEvent
 from supabase import (
     AsyncClient,
     AuthAPIError,
+    AuthClientOptions,
+    AuthError,
+    Client,
+    PostgrestAPIError,
     create_async_client,
     create_client,
 )
@@ -26,8 +37,10 @@ from supabase import (
 from .admin import report
 from .board import Board, NewTask
 from .live import TaskChange, task_changes
+from .session_file import FileSessionStorage, default_session_path
 from .settings import Settings
 from .supabase_schema import MemberRole, ProjectsColor, TasksRow, TaskStatus
+from .timesheet import Timesheet
 
 if TYPE_CHECKING:
     import uuid
@@ -183,6 +196,51 @@ def run_report(settings: Settings) -> None:
         print(report(client).render())
 
 
+def connect(settings: Settings) -> Client:
+    """A sync client with the session that `taskboard login` saved."""
+    storage = FileSessionStorage(default_session_path(settings.supabase_url))
+    return create_client(
+        settings.supabase_url,
+        settings.publishable_key,
+        auth=AuthClientOptions(session_storage=storage),
+    )
+
+
+def run_user_command(settings: Settings, arguments: argparse.Namespace) -> None:
+    """Run a command as the user signed in with `taskboard login`."""
+    with connect(settings) as client:
+        if arguments.command == "login":
+            password = os.environ.get("TASKBOARD_PASSWORD") or getpass.getpass()
+            client.auth.sign_in_with_password(email=arguments.email, password=password)
+            print(f"Signed in as {arguments.email}")
+            return
+        if client.auth.get_session() is None:
+            raise SystemExit("Not signed in. Run `taskboard login EMAIL` first.")
+        timesheet = Timesheet(client)
+        match arguments.command:
+            case "logout":
+                client.auth.sign_out(scope="local")
+                print("Signed out")
+            case "tasks":
+                for task in timesheet.open_tasks():
+                    due = f", due {task.due_on}" if task.due_on else ""
+                    print(f"#{task.id} {task.title} ({task.status.value}{due})")
+            case "log":
+                entry = timesheet.log(
+                    arguments.task_id, arguments.minutes, note=arguments.note
+                )
+                print(f"Logged {entry.minutes} minutes on #{entry.task_id}")
+            case "time":
+                today = datetime.datetime.now(datetime.UTC).date()
+                since = today - datetime.timedelta(days=arguments.days)
+                totals = timesheet.minutes_per_task(since=since)
+                for task_id, minutes in totals.most_common():
+                    print(f"#{task_id}: {minutes / 60:.1f} hours")
+                print(f"Total: {totals.total() / 60:.1f} hours")
+            case command:
+                raise SystemExit(f"Unknown command {command}")
+
+
 def main(argv: Sequence[str] | None = None) -> None:
     parser = argparse.ArgumentParser(prog="taskboard", description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
@@ -195,6 +253,16 @@ def main(argv: Sequence[str] | None = None) -> None:
     commands.add_parser("report", help="print the progress of every project")
     serve_parser = commands.add_parser("serve", help="run the HTTP API")
     serve_parser.add_argument("--port", type=int, default=8000)
+    login_parser = commands.add_parser("login", help="sign in")
+    login_parser.add_argument("email")
+    commands.add_parser("logout", help="sign out and forget the session")
+    commands.add_parser("tasks", help="list your open tasks")
+    log_parser = commands.add_parser("log", help="log time on a task")
+    log_parser.add_argument("task_id", type=int)
+    log_parser.add_argument("minutes", type=int)
+    log_parser.add_argument("--note")
+    time_parser = commands.add_parser("time", help="show the time you logged")
+    time_parser.add_argument("--days", type=int, default=7)
     arguments = parser.parse_args(argv)
 
     settings = Settings.from_env()
@@ -209,6 +277,12 @@ def main(argv: Sequence[str] | None = None) -> None:
             from .api import create_app
 
             uvicorn.run(create_app(settings), port=arguments.port)
+        case "login" | "logout" | "tasks" | "log" | "time":
+            try:
+                run_user_command(settings, arguments)
+            except (AuthError, PostgrestAPIError) as error:
+                print(f"taskboard: {error}", file=sys.stderr)
+                raise SystemExit(1) from error
         case _:
             parser.print_help(sys.stderr)
 

@@ -24,7 +24,7 @@ from supabase import (
     create_async_client,
 )
 
-from .board import Board, NewTask
+from .board import Board, NewTask, SlugTakenError
 from .models import TaskCard, TaskDetail  # noqa: TC001
 from .settings import Settings
 from .supabase_schema import (
@@ -159,6 +159,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return JSONResponse(
             {"message": error.message, "code": error.code, "hint": error.hint},
             status_code=code,
+        )
+
+    @app.exception_handler(SlugTakenError)
+    async def slug_taken(_: Request, error: SlugTakenError) -> JSONResponse:
+        return JSONResponse(
+            {"message": str(error)}, status_code=status.HTTP_409_CONFLICT
         )
 
     @app.get("/me")

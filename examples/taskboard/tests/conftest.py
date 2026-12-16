@@ -8,11 +8,13 @@ from typing import TYPE_CHECKING
 import pytest
 from supabase import AsyncClient, Client, create_async_client, create_client
 
+from taskboard.__main__ import connect
 from taskboard.board import Board
 from taskboard.settings import Settings
 
 if TYPE_CHECKING:
     from collections.abc import AsyncIterator, Iterator
+    from pathlib import Path
 
     from taskboard.supabase_schema import ProjectsRow
 
@@ -81,4 +83,19 @@ def admin(settings: Settings) -> Iterator[Client]:
     if settings.secret_key is None:
         pytest.skip("Set SUPABASE_SECRET_KEY to test the admin jobs")
     with create_client(settings.supabase_url, settings.secret_key) as client:
+        yield client
+
+
+@pytest.fixture
+def session_home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """A `TASKBOARD_HOME` of its own, so no test touches the real session."""
+    monkeypatch.setenv("TASKBOARD_HOME", str(tmp_path))
+    return tmp_path
+
+
+@pytest.fixture
+def alice_sync(settings: Settings, alice: User, session_home: Path) -> Iterator[Client]:
+    """A sync client signed in as Alice, its session kept in a file."""
+    with connect(settings) as client:
+        client.auth.sign_in_with_password(email=alice.email, password=alice.password)
         yield client

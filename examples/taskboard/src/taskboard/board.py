@@ -17,6 +17,8 @@ from dataclasses import dataclass
 from pathlib import PurePosixPath
 from typing import TYPE_CHECKING
 
+from supabase import PostgrestAPIError, PostgrestErrorCode
+
 from .models import Digest, Member, TaskCard, TaskDetail
 from .supabase_schema import (
     Functions,
@@ -50,6 +52,10 @@ if TYPE_CHECKING:
     from .supabase_schema import ProjectsSettingsDict
 
 ATTACHMENTS_BUCKET = "task-attachments"
+
+
+class SlugTakenError(ValueError):
+    """Raised when another project already has the slug."""
 
 
 @dataclass(frozen=True)
@@ -99,19 +105,28 @@ class Board:
         color: ProjectsColor = ProjectsColor.BLUE,
         settings: ProjectsSettingsDict | ProjectsSettings | None = None,
     ) -> ProjectsRow:
-        """Create a project the user owns. A trigger adds them as its owner."""
+        """Create a project the user owns. A trigger adds them as its owner.
+
+        Raises:
+            SlugTakenError: If another project already has `slug`.
+        """
         row: ProjectsInsert = {"name": name, "slug": slug, "color": color}
         if description is not None:
             row["description"] = description
         if settings is not None:
             row["settings"] = settings
-        return (
-            await self._client.insert(Projects)
-            .values(row)
-            .returning()
-            .single()
-            .execute()
-        )
+        try:
+            return (
+                await self._client.insert(Projects)
+                .values(row)
+                .returning()
+                .single()
+                .execute()
+            )
+        except PostgrestAPIError as error:
+            if error.code == PostgrestErrorCode.UNIQUE_VIOLATION:
+                raise SlugTakenError(f"The slug {slug} is taken") from error
+            raise
 
     async def project_settings(self, project_id: int) -> ProjectsSettings:
         return await (
@@ -236,6 +251,16 @@ class Board:
         for card in cards:
             columns[card.status].append(card)
         return {status: columns[status] for status in TaskStatus}
+
+    async def labelled(self, project_id: int, label: str) -> list[TasksRow]:
+        """The tasks of a project that carry `label`, the most urgent first."""
+        return await (
+            self._client.select(Tasks)
+            .where(Tasks.project_id == project_id)
+            .where(Tasks.labels.contains([label]))
+            .order(Tasks.priority)
+            .execute()
+        )
 
     async def task(self, task_id: int) -> TaskDetail | None:
         return await (

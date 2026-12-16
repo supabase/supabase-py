@@ -10,7 +10,7 @@ from pydantic import ValidationError
 from realtime import RealtimePostgresChangesListenEvent
 from supabase import PostgrestAPIError, PostgrestErrorCode, StorageAPIError
 
-from taskboard.board import NewTask
+from taskboard.board import NewTask, SlugTakenError
 from taskboard.live import TaskChange, task_changes
 from taskboard.supabase_schema import (
     MemberRole,
@@ -27,6 +27,25 @@ if TYPE_CHECKING:
     from .conftest import User
 
 TODAY = datetime.datetime.now(datetime.UTC).date()
+
+
+async def test_a_slug_is_unique(alice: User, bob: User, project: ProjectsRow) -> None:
+    with pytest.raises(SlugTakenError):
+        await bob.board.create_project("Copy", project.slug)
+
+
+async def test_tasks_filter_by_label(alice: User, project: ProjectsRow) -> None:
+    await alice.board.add_task(
+        project.id, NewTask("Footer", priority=3, labels=("web",))
+    )
+    await alice.board.add_task(
+        project.id, NewTask("Hero", priority=1, labels=("design", "web"))
+    )
+    await alice.board.add_task(project.id, NewTask("Invoices"))
+
+    labelled = await alice.board.labelled(project.id, "web")
+
+    assert [task.title for task in labelled] == ["Hero", "Footer"]
 
 
 async def test_the_owner_is_a_member(alice: User, project: ProjectsRow) -> None:
