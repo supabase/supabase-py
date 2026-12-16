@@ -238,11 +238,16 @@ extra names that pointed at the same classes.
 The `supabase_auth._async` and `supabase_auth._sync` modules are removed as
 well. Import their classes from `supabase_auth`.
 
-| Before                                                           | After                                               |
-| ---------------------------------------------------------------- | --------------------------------------------------- |
-| `from supabase_auth._async.storage import AsyncSupportedStorage` | `from supabase_auth import AsyncSupportedStorage`   |
-| `from supabase_auth._sync.storage import SyncMemoryStorage`      | `from supabase_auth import SyncMemoryStorage`       |
-| `AsyncGoTrueClient`, `SyncGoTrueClient`                          | `AsyncSupabaseAuthClient`, `SyncSupabaseAuthClient` |
+| Before                                                           | After                                                                             |
+| ---------------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| `from supabase_auth._async.storage import AsyncSupportedStorage` | `from supabase_auth import AsyncSupportedStorage`                                 |
+| `from supabase_auth._sync.storage import SyncMemoryStorage`      | `from supabase_auth import SyncMemoryStorage`                                     |
+| `AsyncGoTrueClient(url=url, headers=headers)`                    | `AsyncSupabaseAuthClient(url, AsyncHttpxSession(AsyncClient()), headers=headers)` |
+| `SyncGoTrueClient(url=url, headers=headers)`                     | `SyncSupabaseAuthClient(url, HttpxSession(Client()), headers=headers)`            |
+
+The renamed clients take the URL and an HTTP session as positional arguments,
+where `http_client` was optional before. `AsyncHttpxSession` and `HttpxSession`
+are in `supabase_utils.http.adapters.httpx` and wrap an httpx client.
 
 `rpc` takes the name of the function, its `arguments` and the keyword argument
 `read_only`, like `PostgrestClient.rpc`. `params` and `get` still work until v4,
