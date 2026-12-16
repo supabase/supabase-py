@@ -175,6 +175,16 @@ def callback(url: str) -> None:
     supabase.auth.initialize_from_url(url)
 ```
 
+### Admin
+
+`auth_admin` manages users with the secret key of the client. It never sends the
+token of a signed in user. Only use it on a server.
+
+```python
+supabase.auth_admin.invite_user_by_email("someone@example.com")
+users = supabase.auth_admin.list_users().users
+```
+
 ## Database
 
 ```python

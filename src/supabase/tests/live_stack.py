@@ -14,6 +14,7 @@ from supabase.httpx import create_client
 
 URL = "http://127.0.0.1:23321"
 PUBLISHABLE_KEY = "sb_publishable_ACJWlzQHlZjBrEguHvfOxg_3BJgxAaH"
+SERVICE_ROLE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZS1kZW1vIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImV4cCI6MTk4MzgxMjk5Nn0.EGIM96RAZx35lJzdJsyH-qQwv8Hdp7fsn3W0YpN81IU"
 PASSWORD = "password123"
 ROW_LEVEL_SECURITY_VIOLATION = "row-level security policy"
 BUCKET = "supabase-tests"

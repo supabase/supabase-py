@@ -3,7 +3,7 @@ import asyncio
 import pytest
 from realtime import RealtimeChannelOptions
 from storage3 import StorageAPIError
-from supabase_auth import Session
+from supabase_auth import AuthAPIError, Session
 from supabase_utils.types import JSON
 
 from supabase import AsyncClient, TracePropagationOptions
@@ -15,6 +15,7 @@ from ..live_stack import (
     PUBLISHABLE_KEY,
     ROW_LEVEL_SECURITY_VIOLATION,
     SCHEMA,
+    SERVICE_ROLE_KEY,
     TRACEPARENT,
     URL,
     active_span,
@@ -171,3 +172,18 @@ async def test_a_request_without_a_trace_originates_one(
 
         assert isinstance(traceparent, str)
         assert ORIGINATED_TRACEPARENT.fullmatch(traceparent)
+
+
+async def test_auth_admin_manages_users_with_the_service_role_key(
+    create_async_client: AsyncClientCallable,
+) -> None:
+    session = third_party_session()
+
+    async with await create_async_client(URL, SERVICE_ROLE_KEY) as client:
+        response = await client.auth_admin.get_user_by_id(session.user.id)
+        assert response.user.email == session.user.email
+
+        await client.auth_admin.delete_user(user_id=session.user.id)
+
+        with pytest.raises(AuthAPIError, match="User not found"):
+            await client.auth_admin.get_user_by_id(session.user.id)

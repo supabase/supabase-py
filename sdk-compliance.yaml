@@ -2056,12 +2056,14 @@ supporting_symbols:
   - same_origin
   - SupabaseClient
   - SupabaseClient.auth
+  - SupabaseClient.auth_admin
   - SupabaseClient.postgrest
   - SupabaseClient.storage
   - SupabaseClient.functions
   - AsyncClient
   - AsyncClient.create
   - AsyncClient.auth
+  - AsyncClient.auth_admin
   - AsyncClient.postgrest
   - AsyncClient.storage
   - AsyncClient.functions
@@ -2070,6 +2072,7 @@ supporting_symbols:
   - Client
   - Client.create
   - Client.auth
+  - Client.auth_admin
   - Client.postgrest
   - Client.storage
   - Client.functions
