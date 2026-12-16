@@ -1,5 +1,23 @@
 # Migrating from v2 to v3
 
+## Projects on v2 releases before 2.19
+
+This guide starts from the last v2 release. Two changes from earlier v2 releases
+also apply when you upgrade from a release before them.
+
+- Since 2.19, `supabase` depends on `supabase_auth` and `supabase_functions`
+  instead of `gotrue` and `supafunc`. Import from the new names, for example
+  `from supabase_auth import OAuthResponse` instead of
+  `from gotrue import OAuthResponse`. A type checker that ignores missing
+  imports does not report the old names.
+- Since 2.8, the default auth flow is PKCE instead of implicit.
+  `sign_in_with_oauth` and the other redirect flows store a code verifier in the
+  session storage of the client, and `exchange_code_for_session` needs it later.
+  A server that creates a client per request and returns the sign-in URL loses
+  the verifier with the client. Keep the client and its storage until the
+  exchange, or pass `auth=AuthClientOptions(flow_type="implicit")` to keep the
+  old flow.
+
 ## Spelled out abbreviations in public names
 
 Abbreviated and contracted public names are spelled out. Wire formats do not
@@ -475,9 +493,27 @@ row_ids = [row["id"] for row in inserted.data]
 | `if update(changes).eq("id", 1).execute():`             | `if update(changes).eq("id", 1).select().execute().data:` |
 
 A check on the result of a write without `select()`, such as `if result:`, used
-to be true for every response and is now always false. Type checkers do not
-report it, so search for such checks. A write that fails raises, so the check
-can usually be removed.
+to be true for every response and is now always false. A check such as
+`if result is None:` used to be false and is now always true. Type checkers do
+not report either, so search for such checks. A write that fails raises, so the
+check can usually be removed.
+
+## PostgREST rows are `dict[str, JSON]`
+
+The rows in `data` of the string builder are `dict[str, JSON]` instead of
+`dict[str, Any]`, so a type checker sees what a column can hold. Validate a row
+into a model instead of unpacking it, which also checks its values, or describe
+the table for [typed queries](src/supabase/README.md#typed-queries).
+
+| Before                                  | After                                      |
+| --------------------------------------- | ------------------------------------------ |
+| `Profile(**response.data[0])`           | `Profile.model_validate(response.data[0])` |
+| `limit: int = row["limit"]`             | `limit = cast(int, row["limit"])`          |
+| `in_("id", ids)` with `ids: list[UUID]` | `in_("id", [str(item) for item in ids])`   |
+
+`in_()`, `contains()`, `contained_by()` and `overlaps()` take members that are
+`str`, `int`, `float` or `bool`, where v2 took any value. Convert other values,
+such as a `UUID`, yourself.
 
 ## PostgREST counts and `HEAD` requests are methods
 
@@ -1017,6 +1053,12 @@ client.auth.verify_otp(phone="+1234567890", token="123456", type="sms")
   `sign_up`, `sign_in_with_otp`, `resend` and `update_user` is renamed.
 - `sign_in_with_sso` always skips the HTTP redirect and returns the URL, so
   `skip_http_redirect` is removed.
+- The credential `TypedDict`s are removed: `SignInWithPasswordCredentials`,
+  `SignUpWithPasswordCredentials`, `SignInWithOAuthCredentials`,
+  `SignInWithSSOCredentials`, `SignInWithPasswordlessCredentials`, their email
+  and phone variants and their `...Options` types. Code that used one as a type
+  of its own, such as the body of a web endpoint, declares its own model.
+  `supabase_auth.Provider` still types the OAuth provider.
 - `admin.mfa.delete_factor` takes `user_id` and `factor_id` as keyword
   arguments. The id of `admin.delete_user` is named `user_id`, and its
   `should_soft_delete` is a keyword argument.
