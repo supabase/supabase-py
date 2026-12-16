@@ -266,7 +266,7 @@ async def test_project_settings_follow_their_schema(
                 .where(Projects.id == created.id)
                 .execute()
             )
-        assert error.value.code == "23514"
+        assert error.value.code == PostgrestErrorCode.CHECK_VIOLATION
     finally:
         await alice.board.delete_project(created.id)
 

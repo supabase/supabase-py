@@ -15,10 +15,12 @@ if TYPE_CHECKING:
 
 
 class PostgrestErrorCode(StrEnum):
-    """Common PostgreSQL `SQLSTATE` and PostgREST `PGRST` error codes, see
-    https://www.postgresql.org/docs/current/errcodes-appendix.html and
-    https://docs.postgrest.org/en/stable/references/errors.html.
+    """Common PostgreSQL and PostgREST error codes.
 
+    The full lists are the PostgreSQL `SQLSTATE` codes,
+    https://www.postgresql.org/docs/current/errcodes-appendix.html, and the
+    PostgREST `PGRST` codes,
+    https://docs.postgrest.org/en/stable/references/errors.html.
     `PostgrestAPIError.code` is a member when the code is known to this
     version of the SDK, and the plain string the server sent otherwise.
     """
@@ -116,17 +118,7 @@ class PostgrestAPIError(PostgrestError, SupabaseAPIError):
     `message`, `code`, `hint` and `details` are the fields of the error body,
     see https://postgrest.org/en/stable/references/errors.html. `code` is a
     `PostgrestErrorCode` when this version of the SDK knows it, and the plain
-    string the server sent otherwise:
-
-    ```python
-    from postgrest import PostgrestAPIError, PostgrestErrorCode
-
-    try:
-        await client.table("countries").insert({"name": "Chile"}).execute()
-    except PostgrestAPIError as error:
-        if error.code == PostgrestErrorCode.UNIQUE_VIOLATION:
-            print("Chile is already there")
-    ```
+    string the server sent otherwise.
     """
 
     _raw_error: dict[str, Any]
@@ -145,12 +137,16 @@ class PostgrestAPIError(PostgrestError, SupabaseAPIError):
         self._raw_error = error
         self.hint = error.get("hint")
         self.details = error.get("details")
+        code = _parse_error_code(error.get("code"))
         super().__init__(
             error.get("message") or "Unknown error",
             status_code=status_code,
-            code=_parse_error_code(error.get("code")),
+            code=code,
             response=response,
         )
+        self.code: PostgrestErrorCode | str | None = code
+        """The error code, a `PostgrestErrorCode` when this version of the
+        SDK knows it."""
 
     @override
     def __repr__(self) -> str:
