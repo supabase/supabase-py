@@ -769,13 +769,22 @@ class JWTHeader(BaseModel, extra="allow"):
 class JWTPayload(BaseModel, extra="allow"):
     iss: str | None = None
     sub: str | None = None
+    aud: str | list[str] | None = None
     exp: int | None = None
     nbf: int | None = None
     iat: int | None = None
+    jti: str | None = None
+    email: str | None = None
+    phone: str | None = None
+    app_metadata: Mapping[str, JSON] | None = None
+    user_metadata: Mapping[str, JSON] | None = None
     role: str | None = None
     aal: AuthenticatorAssuranceLevels | str | None = None
     session_id: str | None = None
     amr: list[AMREntry] | None = None
+    is_anonymous: bool | None = None
+    client_id: str | None = None
+    scope: str | None = None
 
 
 @dataclass
