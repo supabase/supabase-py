@@ -268,10 +268,9 @@ first, and each retry waits the timeout again.
 
 ### Retries
 
-Each service retries only GET and HEAD requests. A write is never retried, not
-even with `retry(True)` on a query. The global `retry` of the client applies to
-auth and edge functions only, so it no longer turns the database and storage
-retries off.
+By default, each service retries only requests that read. The global `retry` of
+the client applies to auth and edge functions only, so it no longer turns the
+database and storage retries off.
 
 ```python
 from supabase import (
@@ -290,21 +289,25 @@ supabase = create_client(
 )
 ```
 
-- **Database:** still retries up to three times on a 503 or 520, and now also
-  after a timeout. It waits the `Retry-After` of the response up to 30 seconds,
-  and otherwise a random duration up to one, two and four seconds instead of
-  exactly those. `AsyncPostgrestClient(retry_enabled=False)` is
+- **Database:** still retries a GET or HEAD request up to three times on a 503
+  or 520, and now also after a timeout. It waits the `Retry-After` of the
+  response up to 30 seconds, and otherwise a random duration up to one, two and
+  four seconds instead of exactly those.
+  `AsyncPostgrestClient(retry_enabled=False)` is
   `AsyncPostgrestClient(retry=False)`, and the same for the sync client.
-  `PostgrestRequest.retry` is `None` by default and leaves it to the client.
+  `PostgrestRequest.retry` is `None` by default and leaves it to the client. A
+  write is never retried, not even with `retry(True)`.
 - **Storage:** retries downloads, listings and bucket reads, which it did not
   before, up to twice after a `SupabaseTransportError` or a 408, 429, 500, 502,
   503, 504 or Cloudflare 52x response. A 429 is only retried when its
-  `Retry-After` says when. Set the count with
-  `StorageClientOptions(max_retries=...)`.
-- **Auth and edge functions:** follow the `RetryPolicy` they are given, from
-  `supabase` or `supabase_utils.http.retry`. Pass it as `retry` on the client,
-  on `AuthClientOptions` or `FunctionsClientOptions`, or to
-  `functions.invoke()`.
+  `Retry-After` says when. An upload, a move, a removal or another write is sent
+  once. Set the count with `StorageClientOptions(max_retries=...)`.
+- **Auth and edge functions:** retry a GET or HEAD request as the `RetryPolicy`
+  they are given says, from `supabase` or `supabase_utils.http.retry`. Pass it
+  as `retry` on the client, on `AuthClientOptions` or `FunctionsClientOptions`,
+  or to `functions.invoke()`. `retry=True` or a `RetryPolicy` on
+  `functions.invoke()` also retries a `POST`, so the function may run more than
+  once.
 
 ## Transport security
 
