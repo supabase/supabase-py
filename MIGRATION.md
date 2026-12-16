@@ -227,12 +227,27 @@ extra names that pointed at the same classes.
 | ------------------------------------------------- | ----------------------------------------------------- |
 | `from supabase._async.client import AsyncClient`  | `from supabase import AsyncClient`                    |
 | `from supabase._sync.client import Client`        | `from supabase import Client`                         |
+| `acreate_client(url, key)`                        | `await create_async_client(url, key)`                 |
 | `AsyncSupabaseException`, `SyncSupabaseException` | `SupabaseClientError`                                 |
 | `supabase.SupabaseStorageClient`                  | `storage3.SyncStorageClient`                          |
 | `supabase.client.AsyncSupabaseStorageClient`      | `storage3.AsyncStorageClient`                         |
 | `client.rpc("fn", {"a": 1}, CountMethod.exact)`   | `client.rpc("fn", {"a": 1}).count(CountMethod.EXACT)` |
 | `client.rpc("fn", {"a": 1}, None, True)`          | `client.rpc("fn", {"a": 1}).head()`                   |
 | `client.rpc("fn", {"a": 1}, get=True)`            | `client.rpc("fn", {"a": 1}, read_only=True)`          |
+
+The `supabase_auth._async` and `supabase_auth._sync` modules are removed as
+well. Import their classes from `supabase_auth`.
+
+| Before                                                           | After                                                                             |
+| ---------------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| `from supabase_auth._async.storage import AsyncSupportedStorage` | `from supabase_auth import AsyncSupportedStorage`                                 |
+| `from supabase_auth._sync.storage import SyncMemoryStorage`      | `from supabase_auth import SyncMemoryStorage`                                     |
+| `AsyncGoTrueClient(url=url, headers=headers)`                    | `AsyncSupabaseAuthClient(url, AsyncHttpxSession(AsyncClient()), headers=headers)` |
+| `SyncGoTrueClient(url=url, headers=headers)`                     | `SyncSupabaseAuthClient(url, HttpxSession(Client()), headers=headers)`            |
+
+The renamed clients take the URL and an HTTP session as positional arguments,
+where `http_client` was optional before. `AsyncHttpxSession` and `HttpxSession`
+are in `supabase_utils.http.adapters.httpx` and wrap an httpx client.
 
 `rpc` takes the name of the function, its `arguments` and the keyword argument
 `read_only`, like `PostgrestClient.rpc`. `params` and `get` still work until v4,
@@ -285,6 +300,9 @@ client = create_client(
 | `ClientOptions(httpx_client=my_client)`                        | `http_session=my_client`                                           |
 | `ClientOptions(headers={"x-app": "1"})`                        | `headers={"x-app": "1"}`                                           |
 | `ClientOptions(request_timeout=30)`                            | `request_timeout=30`                                               |
+| `ClientOptions(postgrest_client_timeout=30)`                   | `postgrest=PostgrestClientOptions(request_timeout=30)`             |
+| `ClientOptions(storage_client_timeout=30)`                     | `storage=StorageClientOptions(request_timeout=30)`                 |
+| `ClientOptions(function_client_timeout=30)`                    | `functions=FunctionsClientOptions(request_timeout=30)`             |
 | `ClientOptions(schema="private")`                              | `postgrest=PostgrestClientOptions(schema="private")`               |
 | `ClientOptions(auto_refresh_token=False)`                      | `auth=AuthClientOptions(auto_refresh_token=False)`                 |
 | `ClientOptions(storage=my_storage)`                            | `auth=AuthClientOptions(session_storage=my_storage)`               |
@@ -298,6 +316,9 @@ client = create_client(
 | `AsyncClientOptions(realtime=RealtimeClientOptions(...))`      | `realtime=RealtimeClientOptions(...)`                              |
 | `client.options.headers`                                       | `client.headers`                                                   |
 | `options.replace(schema="other")`                              | `postgrest=dataclasses.replace(postgrest_options, schema="other")` |
+
+`request_timeout` limits how long a request may go without progress, as
+described in [Request timeouts](#request-timeouts).
 
 `AuthClientOptions.session_storage` takes an `AsyncSupportedStorage` for
 `AsyncClient` and a `SyncSupportedStorage` for `Client`. It used to be called
@@ -451,6 +472,12 @@ row_ids = [row["id"] for row in inserted.data]
 | `insert(row, returning=ReturnMethod.minimal).execute()` | `insert(row).execute()`                                   |
 | `update(changes).eq("id", 1).single().execute()`        | `update(changes).eq("id", 1).select().single().execute()` |
 | `delete().eq("id", 1).execute().data`                   | `delete().eq("id", 1).select().execute().data`            |
+| `if update(changes).eq("id", 1).execute():`             | `if update(changes).eq("id", 1).select().execute().data:` |
+
+A check on the result of a write without `select()`, such as `if result:`, used
+to be true for every response and is now always false. Type checkers do not
+report it, so search for such checks. A write that fails raises, so the check
+can usually be removed.
 
 ## PostgREST counts and `HEAD` requests are methods
 
@@ -980,8 +1007,12 @@ client.auth.verify_otp(phone="+1234567890", token="123456", type="sms")
 
 - This covers `sign_up`, `sign_in_with_password`, `sign_in_with_otp`,
   `sign_in_with_id_token`, `sign_in_with_oauth`, `sign_in_with_sso`,
-  `sign_in_anonymously`, `link_identity`, `resend`, `verify_otp` and
-  `reset_password_for_email`.
+  `sign_in_anonymously`, `link_identity`, `resend`, `verify_otp`,
+  `reset_password_for_email` and `exchange_code_for_session`.
+- `exchange_code_for_session` takes the code first and `code_verifier` and
+  `redirect_to` as keyword arguments, so `CodeExchangeParams` is removed:
+  `exchange_code_for_session({"auth_code": code, "redirect_to": url})` is
+  `exchange_code_for_session(code, redirect_to=url)`.
 - The redirect URL is `redirect_to` everywhere. `email_redirect_to` of
   `sign_up`, `sign_in_with_otp`, `resend` and `update_user` is renamed.
 - `sign_in_with_sso` always skips the HTTP redirect and returns the URL, so
