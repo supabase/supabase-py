@@ -162,6 +162,21 @@ def test_decode_jwt_accepts_header_without_typ() -> None:
     assert decoded.payload.exp == 9999999999
 
 
+def test_jwt_payload_reads_numeric_dates_as_int() -> None:
+    payload = JWTPayload.model_validate(
+        {"exp": 1700003600, "nbf": 1700000000, "iat": 1700000000}
+    )
+
+    assert payload.nbf == 1700000000
+    assert isinstance(payload.nbf, int)
+
+
+def test_jwt_payload_keeps_unknown_auth_claim_as_extra() -> None:
+    payload = JWTPayload.model_validate({"auth": "authenticated"})
+
+    assert payload.model_extra == {"auth": "authenticated"}
+
+
 def test_jwt_payload_parses_amr_entries_into_models() -> None:
     payload = JWTPayload.model_validate(
         {"amr": [{"method": "password", "timestamp": 1700000000}]}
