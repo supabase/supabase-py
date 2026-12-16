@@ -9,6 +9,7 @@
     "schemas": [
       "public",
       "graphql_public",
+      "readlist",
       "postgrest_tests",
       "realtime_tests",
       "supabase_tests"
