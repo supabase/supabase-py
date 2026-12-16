@@ -8,8 +8,9 @@ from __future__ import annotations
 import re
 import secrets
 from collections.abc import Callable, Mapping
+from contextlib import AbstractContextManager
 from dataclasses import dataclass, field, replace
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Protocol
 
 from .._logging import get_logger
 from .._urls import is_loopback_host
@@ -18,7 +19,7 @@ if TYPE_CHECKING:
     from yarl import URL
 
     from .headers import Headers
-    from .request import Request
+    from .request import Request, Response
 
 TRACE_HEADERS = ("traceparent", "tracestate", "baggage")
 
@@ -103,6 +104,19 @@ def trace_id_of(headers: Headers) -> str | None:
         return None
     match = _parse_traceparent(traceparent)
     return None if match is None else match[2]
+
+
+class CallObserver(Protocol):
+    """Records how one call, its retries included, turned out."""
+
+    def response(self, response: Response) -> None:
+        """Record the final response of the call."""
+        ...
+
+
+type InstrumentCall = Callable[[Request], AbstractContextManager[CallObserver]]
+"""Wraps one call, its retries included, in a context that observes it. An
+exception raised in the context is the failure of the call."""
 
 
 @dataclass(eq=False)

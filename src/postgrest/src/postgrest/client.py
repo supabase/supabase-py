@@ -36,6 +36,7 @@ if TYPE_CHECKING:
     from collections.abc import Mapping
     from types import TracebackType
 
+    from supabase_utils.http._tracing import InstrumentCall
     from supabase_utils.types import JSON
 
     from .function_call import FunctionCall
@@ -56,6 +57,18 @@ class _HasTableExecutor[Executor](Protocol):
     def _table_executor(self) -> Executor: ...
 
 
+try:
+    from ._telemetry import call_instrumentation
+except ImportError:
+    call_instrumentation = None
+
+
+def _call_instrumentation(service_url: URL) -> InstrumentCall | None:
+    if call_instrumentation is None:
+        return None
+    return call_instrumentation(service_url)
+
+
 class PostgrestClient[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
     """PostgREST client."""
 
@@ -72,6 +85,7 @@ class PostgrestClient[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
         supabase_headers = Headers.supabase_client_headers("postgrest", __version__)
         self.executor: HttpIO = executor
         self.base_url = base_url
+        executor.instrument_call = _call_instrumentation(base_url)
         self.default_headers = (
             supabase_headers.update(default_headers)
             .override("Accept-Profile", schema)

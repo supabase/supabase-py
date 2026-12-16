@@ -363,6 +363,10 @@ receive the headers. The `trace_id` of an error is the id of the trace its
 request was sent with. A trace that is not sampled sends only its `traceparent`,
 unless you pass `TracePropagationOptions(respect_sampling_decision=False)`.
 
+With `supabase[opentelemetry]` installed, every database call also records a
+client span and an `http.client.request.duration` measurement, see
+[postgrest](https://github.com/supabase/supabase-py/tree/main/src/postgrest#opentelemetry).
+
 ## Closing the client
 
 Close the client to stop the session refresh and close its connections. An HTTP

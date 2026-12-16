@@ -91,6 +91,17 @@ small = await asian.lt("population", 1_000_000).execute()
 await client.rpc("foobar", {"arg1": "value1", "arg2": "value2"}).execute()
 ```
 
+## OpenTelemetry
+
+With `postgrest[opentelemetry]` installed, each call records a client span and
+an `http.client.request.duration` measurement under the `supabase.postgrest`
+scope, once your app configures an OpenTelemetry tracer or meter provider. They
+carry the operation and the table or function of the call. The `url.full` of the
+span keeps only the values of `select`, `order`, `limit` and `offset`, and
+redacts every query value of a function call. The span covers the retries of the
+call, and the trace context that the `supabase` client propagates names it as
+the parent.
+
 ## Local development
 
 The tests run against the local Supabase stack of the repository, which
