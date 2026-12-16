@@ -192,7 +192,7 @@ class ReadingList:
         """How many items are in each status, with a zero for empty ones."""
         counts = dict.fromkeys(ReadlistItemStatus, 0)
         for row in self._client.select(ReadlistStatusCounts).execute():
-            counts[row.status] = row.item_count or 0
+            counts[row.status] = row.item_count
         return counts
 
     def tag_counts(self) -> list[ReadlistTagCountsRow]:

@@ -17,12 +17,13 @@ See [`examples/README.md`](../README.md) to start the stack.
 From `examples/readlist`, after `make env` in `examples/`:
 
 ```bash
-uv run --env-file .env readlist signup me@example.com
-uv run --env-file .env readlist add https://peps.python.org/pep-0695/ "PEP 695" --tag python
-uv run --env-file .env readlist start 1
-uv run --env-file .env readlist done 1 --rating 5
-uv run --env-file .env readlist list --tag python
-uv run --env-file .env readlist stats
+alias readlist="uv run --env-file .env readlist"
+readlist signup me@example.com
+readlist add https://peps.python.org/pep-0695/ "PEP 695" --tag python
+readlist start 1
+readlist done 1 --rating 5
+readlist list --tag python
+readlist stats
 ```
 
 The command reads `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY`, so it also runs
