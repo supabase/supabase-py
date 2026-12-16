@@ -81,3 +81,42 @@ def test_mfa_challenge_response_keeps_an_unknown_factor_type() -> None:
 
 def test_jwt_payload_keeps_an_unknown_aal() -> None:
     assert JWTPayload.model_validate({"aal": "aal3"}).aal == "aal3"
+
+
+def test_jwt_payload_types_the_standard_access_token_claims() -> None:
+    payload = JWTPayload.model_validate(
+        {
+            "aud": "authenticated",
+            "email": "user@example.com",
+            "phone": "",
+            "is_anonymous": False,
+            "app_metadata": {"provider": "email", "providers": ["email"]},
+            "user_metadata": {"name": "User"},
+            "jti": "token-id",
+            "client_id": "client",
+            "scope": "openid email",
+        }
+    )
+
+    assert payload.aud == "authenticated"
+    assert payload.email == "user@example.com"
+    assert payload.phone == ""
+    assert payload.is_anonymous is False
+    assert payload.app_metadata == {"provider": "email", "providers": ["email"]}
+    assert payload.user_metadata == {"name": "User"}
+    assert payload.jti == "token-id"
+    assert payload.client_id == "client"
+    assert payload.scope == "openid email"
+    assert payload.model_extra == {}
+
+
+def test_jwt_payload_accepts_an_audience_list() -> None:
+    payload = JWTPayload.model_validate({"aud": ["authenticated", "api"]})
+
+    assert payload.aud == ["authenticated", "api"]
+
+
+def test_jwt_payload_keeps_custom_claims() -> None:
+    payload = JWTPayload.model_validate({"tenant": "acme"})
+
+    assert payload.model_extra == {"tenant": "acme"}

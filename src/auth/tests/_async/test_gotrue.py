@@ -61,8 +61,7 @@ async def test_get_claims_calls_get_user_if_symmetric_jwt(
     assert claims_response
     claims = claims_response.claims
 
-    assert claims.model_extra
-    assert claims.model_extra["email"] == response.user.email
+    assert claims.email == response.user.email
     spy.assert_called_once()
 
 
@@ -81,8 +80,7 @@ async def test_get_claims_fetches_jwks_to_verify_asymmetric_jwt(
     assert response
     claims = response.claims
 
-    assert claims.model_extra
-    assert claims.model_extra["email"] == user.email
+    assert claims.email == user.email
 
     assert response.headers.alg == "ES256"
     assert len(auth_client._jwks.keys) == 1
