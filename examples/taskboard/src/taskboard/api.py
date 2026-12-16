@@ -17,7 +17,12 @@ from fastapi import Depends, FastAPI, HTTPException, Request, status
 from fastapi.responses import JSONResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, Field
-from supabase import AuthError, PostgrestAPIError, create_async_client
+from supabase import (
+    AuthError,
+    PostgrestAPIError,
+    PostgrestErrorCode,
+    create_async_client,
+)
 
 from .board import Board, NewTask
 from .models import TaskCard, TaskDetail  # noqa: TC001
@@ -41,15 +46,13 @@ if TYPE_CHECKING:
 
     from supabase import AsyncClient
 
-# PostgREST and Postgres error codes, see
-# https://docs.postgrest.org/en/stable/references/errors.html
-_STATUS_OF_CODE = {
-    "PGRST116": status.HTTP_404_NOT_FOUND,
-    "42501": status.HTTP_403_FORBIDDEN,
-    "23505": status.HTTP_409_CONFLICT,
-    "23503": status.HTTP_422_UNPROCESSABLE_CONTENT,
-    "23514": status.HTTP_422_UNPROCESSABLE_CONTENT,
-    "P0002": status.HTTP_404_NOT_FOUND,
+_STATUS_OF_CODE: dict[str, int] = {
+    PostgrestErrorCode.NOT_EXACTLY_ONE_ROW: status.HTTP_404_NOT_FOUND,
+    PostgrestErrorCode.INSUFFICIENT_PRIVILEGE: status.HTTP_403_FORBIDDEN,
+    PostgrestErrorCode.UNIQUE_VIOLATION: status.HTTP_409_CONFLICT,
+    PostgrestErrorCode.FOREIGN_KEY_VIOLATION: status.HTTP_422_UNPROCESSABLE_CONTENT,
+    PostgrestErrorCode.CHECK_VIOLATION: status.HTTP_422_UNPROCESSABLE_CONTENT,
+    PostgrestErrorCode.NO_DATA_FOUND: status.HTTP_404_NOT_FOUND,
 }
 
 

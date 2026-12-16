@@ -595,9 +595,9 @@ at runtime for set returning functions, but needs a check such as
 ## PostgREST `maybe_single()` raises `PGRST116` and lets the server count writes
 
 `maybe_single()` on a result of more than one row raises `PostgrestAPIError`
-with code `PGRST116`, the code PostgREST answers `single()` with, instead of
-`"406"`. `details` names the number of rows. One check on the code now handles
-both modifiers.
+with code `PGRST116`, `PostgrestErrorCode.NOT_EXACTLY_ONE_ROW`, the code
+PostgREST answers `single()` with, instead of `"406"`. `details` names the
+number of rows. One check on the code now handles both modifiers.
 
 On an insert, upsert, update or delete, `maybe_single()` asks PostgREST for a
 single object, so the server rolls back a write that affects more than one row
