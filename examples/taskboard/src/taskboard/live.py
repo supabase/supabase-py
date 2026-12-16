@@ -17,7 +17,6 @@ from .supabase_schema import Tasks, TasksRow
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator, AsyncIterator
 
-    from realtime import ChannelMessage
     from supabase import AsyncClient
 
 
@@ -64,15 +63,13 @@ async def task_changes(
     async with client.realtime.channel(
         f"project-{project_id}-tasks", options
     ) as channel:
-        yield _decoded(channel.messages())
+        yield _decoded(channel.postgres_changes(Tasks))
 
 
 async def _decoded(
-    messages: AsyncIterator[ChannelMessage | TableChangesMessage[TasksRow]],
+    messages: AsyncIterator[TableChangesMessage[TasksRow]],
 ) -> AsyncGenerator[TaskChange]:
     async for message in messages:
-        if not isinstance(message, TableChangesMessage):
-            continue
         change = message.payload
         if change.record is not None:
             task = change.record.to_row()

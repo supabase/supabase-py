@@ -317,7 +317,7 @@ def validate_expiration(expires_at: int | None) -> None:
         raise AuthInvalidJWTError("JWT has expired")
 
 
-def _validate_not_before(not_before: float | None) -> None:
+def _validate_not_before(not_before: int | None) -> None:
     if not_before is not None and not_before > datetime.now(UTC).timestamp():
         raise AuthInvalidJWTError("JWT is not yet valid")
 

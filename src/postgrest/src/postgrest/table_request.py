@@ -183,7 +183,8 @@ class TableRequest:
     read-only transaction and is retried like a select.
 
     `HttpTableExecutor` sends such a call as a `GET`, with the payload as
-    query parameters, as the string builder's `rpc(read_only=True)` does.
+    query parameters, or as a `POST` when PostgREST would read an argument
+    as something else, as the string builder's `rpc(read_only=True)` does.
     """
 
     on_conflict: tuple[Column[Any, Any] | NullableColumn[Any, Any], ...] | None = None

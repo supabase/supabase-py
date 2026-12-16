@@ -481,6 +481,11 @@ total_without_rows: int = books.count(CountMethod.EXACT).head().execute()
 | `insert(row, count=CountMethod.exact).execute()`              | `insert(row).count(CountMethod.EXACT).execute()`          |
 | `rpc("fn", {}, count=CountMethod.exact, head=True).execute()` | `rpc("fn", {}).count(CountMethod.EXACT).head().execute()` |
 
+A function call sent with `head()` carries its arguments as query parameters. It
+raises `ValueError` for an argument that is a list or dict, since its text there
+depends on the type of the parameter. Use `count()` without `head()` instead. A
+`read_only` call with such an argument is sent as a `POST`.
+
 ## PostgREST string builder uses the names of the typed API
 
 The string builder of `from_()` and `rpc()` names each concept as the typed API
@@ -639,6 +644,14 @@ self-hosted server without TLS, pass `allow_insecure_http=True` to
 `create_client`, `create_async_client`, the client classes, `RealtimeClient` or
 `connect_once`.
 
+## Redirects to another origin are not followed
+
+The SDK does not follow a redirect to another scheme, host or port, an upgrade
+from `http` to `https` included, also with an HTTP client you pass in. It
+handles the `3xx` response like any other response outside the `2xx` range.
+Before, it was followed, and the global headers and the body of a `307` or `308`
+reached the other origin. Redirects within the origin are followed as before.
+
 ## Realtime heartbeat intervals are used as given
 
 `heartbeat_interval` was raised to 15 seconds when it was lower. It is now used
@@ -729,10 +742,10 @@ they waited forever. Pass `timeout` to `connect_once`, `RealtimeClient` or
 `RealtimeClientOptions` to change it. A join that times out is left, so a late
 reply does not join the channel.
 
-A channel keeps at most `max_queued_messages` unread messages, 1000 by default.
-When its queue is full, the oldest message is dropped and a warning is logged.
-Pass `max_queued_messages` to `connect_once`, `RealtimeClient` or
-`RealtimeClientOptions` to change it.
+Each `messages()` iterator of a channel keeps at most `max_queued_messages`
+unread messages, 1000 by default. When its queue is full, the oldest message is
+dropped and a warning is logged. Pass `max_queued_messages` to `connect_once`,
+`RealtimeClient` or `RealtimeClientOptions` to change it.
 
 ## Realtime broadcasts need a joined channel
 

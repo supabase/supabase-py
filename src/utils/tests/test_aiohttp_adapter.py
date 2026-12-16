@@ -6,6 +6,7 @@ import pytest
 from aiohttp import web
 from aiohttp.test_utils import TestServer
 from supabase_utils.http.adapters.aiohttp import AsyncAiohttpSession
+from supabase_utils.http.body import RequestContent
 from supabase_utils.http.errors import (
     SupabaseRequestTimeoutError,
     SupabaseTransportError,
@@ -121,18 +122,10 @@ async def record_credentials(request: web.Request) -> web.Response:
     )
 
 
-BOUNCE_TARGETS = web.AppKey("bounce_targets", list[URL])
-
-
 @pytest.fixture
 async def other_origin() -> AsyncIterator[TestServer]:
-    async def bounce(request: web.Request) -> web.Response:
-        raise web.HTTPFound(request.app[BOUNCE_TARGETS][0])
-
     app = web.Application()
     app.router.add_route("*", "/final", record_credentials)
-    app.router.add_route("*", "/bounce", bounce)
-    app[BOUNCE_TARGETS] = []
     test_server = TestServer(app)
     await test_server.start_server()
     yield test_server
@@ -147,21 +140,16 @@ async def redirect_server(other_origin: TestServer) -> AsyncIterator[TestServer]
     async def same_origin(request: web.Request) -> web.Response:
         raise web.HTTPFound("/final")
 
-    async def bounce_back(request: web.Request) -> web.Response:
-        raise web.HTTPFound(other_origin.make_url("/bounce"))
-
     async def other_host(request: web.Request) -> web.Response:
         raise web.HTTPFound(other_origin.make_url("/final").with_host("localhost"))
 
     app = web.Application()
     app.router.add_route("*", "/cross-origin", cross_origin)
     app.router.add_route("*", "/same-origin", same_origin)
-    app.router.add_route("*", "/bounce-back", bounce_back)
     app.router.add_route("*", "/other-host", other_host)
     app.router.add_route("*", "/final", record_credentials)
     test_server = TestServer(app)
     await test_server.start_server()
-    other_origin.app[BOUNCE_TARGETS].append(test_server.make_url("/final"))
     yield test_server
     await test_server.close()
 
@@ -185,29 +173,33 @@ def credential_request(server: TestServer, path: str) -> Request:
     )
 
 
-async def test_drops_credentials_on_cross_origin_redirect(
-    redirect_server: TestServer, other_origin: TestServer
+@pytest.mark.parametrize("path", ["/cross-origin", "/other-host"])
+async def test_returns_cross_origin_redirect(
+    redirect_server: TestServer, other_origin: TestServer, path: str
 ) -> None:
-    async with AsyncAiohttpSession(aiohttp.ClientSession()) as session:
-        response = await session.send(
+    seen: list[URL] = []
+
+    async def record(
+        request: aiohttp.ClientRequest, handler: aiohttp.ClientHandlerType
+    ) -> aiohttp.ClientResponse:
+        seen.append(request.url)
+        return await handler(request)
+
+    client = aiohttp.ClientSession(middlewares=(record,))
+    async with AsyncAiohttpSession(client) as session:
+        response = await session.send(credential_request(redirect_server, path))
+    assert response.status_code == 302
+    assert [url.path for url in seen] == [path]
+
+
+async def test_streams_cross_origin_redirect(redirect_server: TestServer) -> None:
+    async with (
+        AsyncAiohttpSession(aiohttp.ClientSession()) as session,
+        session.stream(
             credential_request(redirect_server, "/cross-origin")
-        )
-    assert response.status_code == 200
-    assert response.headers.get("x-apikey") == ""
-    assert response.headers.get("x-authorization") == ""
-    assert response.headers.get("x-traceparent") == TRACEPARENT
-
-
-async def test_drops_trace_headers_on_redirect_to_another_host(
-    redirect_server: TestServer,
-) -> None:
-    async with AsyncAiohttpSession(aiohttp.ClientSession()) as session:
-        response = await session.send(
-            credential_request(redirect_server, "/other-host")
-        )
-    assert response.status_code == 200
-    assert response.headers.get("x-apikey") == ""
-    assert response.headers.get("x-traceparent") == ""
+        ) as response,
+    ):
+        assert response.status_code == 302
 
 
 async def test_keeps_credentials_on_same_origin_redirect(
@@ -223,6 +215,124 @@ async def test_keeps_credentials_on_same_origin_redirect(
     assert response.headers.get("x-traceparent") == TRACEPARENT
 
 
+@pytest.fixture
+async def same_origin_redirects() -> AsyncIterator[TestServer]:
+    async def redirect(request: web.Request) -> web.Response:
+        status = int(request.match_info["status"])
+        return web.Response(status=status, headers={"Location": "/echo"})
+
+    async def loop(request: web.Request) -> web.Response:
+        raise web.HTTPFound("/loop")
+
+    async def slow_hop(request: web.Request) -> web.Response:
+        await asyncio.sleep(0.2)
+        raise web.HTTPFound("/slow-hop")
+
+    async def slow_body(request: web.Request) -> web.StreamResponse:
+        response = web.StreamResponse()
+        await response.prepare(request)
+        await asyncio.sleep(0.3)
+        await response.write(b"late")
+        return response
+
+    async def slow_redirect(request: web.Request) -> web.Response:
+        await asyncio.sleep(0.3)
+        raise web.HTTPFound("/slow-body")
+
+    app = web.Application()
+    app.router.add_route("*", "/slow-hop", slow_hop)
+    app.router.add_route("*", "/slow-body", slow_body)
+    app.router.add_route("*", "/redirect/302-slow-body", slow_redirect)
+    app.router.add_route("*", "/redirect/{status}", redirect)
+    app.router.add_route("*", "/loop", loop)
+    app.router.add_route("*", "/echo", echo)
+    test_server = TestServer(app)
+    await test_server.start_server()
+    yield test_server
+    await test_server.close()
+
+
+def post_request(server: TestServer, path: str, content: RequestContent) -> Request:
+    return Request(
+        url=server.make_url(path),
+        method="POST",
+        headers=Headers.from_mapping({"Content-Type": "text/plain"}),
+        content=content,
+        delay=None,
+    )
+
+
+@pytest.mark.parametrize(
+    ("status", "method", "body"),
+    [(301, "GET", b""), (302, "GET", b""), (303, "GET", b""), (307, "POST", b"hi")],
+)
+async def test_follows_same_origin_redirect(
+    same_origin_redirects: TestServer, status: int, method: str, body: bytes
+) -> None:
+    async with AsyncAiohttpSession(aiohttp.ClientSession()) as session:
+        response = await session.send(
+            post_request(same_origin_redirects, f"/redirect/{status}", b"hi")
+        )
+    assert response.status_code == 201
+    assert response.headers.get("x-method") == method
+    assert response.content == body
+
+
+async def test_returns_redirect_that_resends_a_one_shot_body(
+    same_origin_redirects: TestServer,
+) -> None:
+    async def chunks() -> AsyncIterator[bytes]:
+        yield b"hi"
+
+    async with AsyncAiohttpSession(aiohttp.ClientSession()) as session:
+        response = await session.send(
+            post_request(same_origin_redirects, "/redirect/308", chunks())
+        )
+    assert response.status_code == 308
+
+
+async def test_raises_on_redirect_loop(same_origin_redirects: TestServer) -> None:
+    async with AsyncAiohttpSession(aiohttp.ClientSession()) as session:
+        with pytest.raises(SupabaseTransportError) as error:
+            await session.send(credential_request(same_origin_redirects, "/loop"))
+    assert isinstance(error.value.__cause__, aiohttp.TooManyRedirects)
+
+
+async def test_total_timeout_covers_every_redirect(
+    same_origin_redirects: TestServer,
+) -> None:
+    client = aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=0.5))
+    async with AsyncAiohttpSession(client) as session:
+        with pytest.raises(SupabaseRequestTimeoutError):
+            await session.send(credential_request(same_origin_redirects, "/slow-hop"))
+
+
+async def test_disabled_total_timeout_is_no_limit(server: TestServer) -> None:
+    client = aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=0))
+    async with AsyncAiohttpSession(client) as session:
+        response = await session.send(
+            Request(
+                url=server.make_url("/api/items"),
+                method="GET",
+                headers=Headers.empty(),
+                content=None,
+                delay=None,
+            )
+        )
+    assert response.status_code == 201
+
+
+async def test_total_timeout_covers_the_body_after_a_redirect(
+    same_origin_redirects: TestServer,
+) -> None:
+    client = aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=0.5))
+    async with AsyncAiohttpSession(client) as session:
+        with pytest.raises(SupabaseRequestTimeoutError):
+            await session.send(
+                credential_request(same_origin_redirects, "/redirect/302-slow-body")
+            )
+
+
 async def test_keeps_session_middlewares(redirect_server: TestServer) -> None:
     seen: list[URL] = []
 
@@ -236,18 +346,6 @@ async def test_keeps_session_middlewares(redirect_server: TestServer) -> None:
     async with AsyncAiohttpSession(client) as session:
         await session.send(credential_request(redirect_server, "/same-origin"))
     assert [url.path for url in seen] == ["/same-origin", "/final"]
-
-
-async def test_does_not_resend_credentials_after_leaving_origin(
-    redirect_server: TestServer,
-) -> None:
-    async with AsyncAiohttpSession(aiohttp.ClientSession()) as session:
-        response = await session.send(
-            credential_request(redirect_server, "/bounce-back")
-        )
-    assert response.status_code == 200
-    assert response.headers.get("x-apikey") == ""
-    assert response.headers.get("x-authorization") == ""
 
 
 def get_slow(timeout: float | None) -> HttpMethod[Response]:
@@ -318,8 +416,8 @@ async def test_request_timeout_keeps_session_total() -> None:
         timeout=aiohttp.ClientTimeout(total=30, ceil_threshold=2)
     )
     async with AsyncAiohttpSession(client) as session:
-        assert session._timeout(None) is client.timeout
-        assert session._timeout(4) == aiohttp.ClientTimeout(
+        assert session._timeout(None, 30) == client.timeout
+        assert session._timeout(4, 30) == aiohttp.ClientTimeout(
             total=30, connect=4, sock_connect=4, sock_read=4, ceil_threshold=2
         )
 

@@ -285,15 +285,14 @@ the channels authorized as the session changes.
 ```python
 import os
 
-from supabase import BroadcastMessage, create_async_client
+from supabase import create_async_client
 
 async with await create_async_client(
     os.environ["SUPABASE_URL"], os.environ["SUPABASE_KEY"]
 ) as client:
     async with client.realtime.channel("room") as channel:
-        async for message in channel.messages():
-            if isinstance(message, BroadcastMessage):
-                print(message.payload)
+        async for message in channel.broadcasts("cursor"):
+            print(message.payload)
 ```
 
 ## Errors
@@ -363,6 +362,10 @@ Only the project host, `*.supabase.co`, `*.supabase.in` and loopback hosts
 receive the headers. The `trace_id` of an error is the id of the trace its
 request was sent with. A trace that is not sampled sends only its `traceparent`,
 unless you pass `TracePropagationOptions(respect_sampling_decision=False)`.
+
+With `supabase[opentelemetry]` installed, every database call also records a
+client span and an `http.client.request.duration` measurement, see
+[postgrest](https://github.com/supabase/supabase-py/tree/main/src/postgrest#opentelemetry).
 
 ## Closing the client
 

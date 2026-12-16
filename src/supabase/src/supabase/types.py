@@ -34,7 +34,7 @@ class RealtimeClientOptions:
     """Seconds to wait for the server to reply to a join, a leave, a presence update or an acknowledged broadcast, and for `RealtimeChannel.http_send()` to complete. Must be positive."""
 
     max_queued_messages: int = DEFAULT_MAX_QUEUED_MESSAGES
-    """Messages each channel keeps until they are read from `RealtimeChannel.messages()`. When a channel's queue is full, its oldest message is dropped and a warning is logged. Must be positive."""
+    """Messages each iterator of `RealtimeChannel.messages()` keeps until they are read. When its queue is full, the oldest message is dropped and a warning is logged. Must be positive."""
 
     transport: WebSocketTransport | None = None
     """Opens the WebSocket connection, instead of the ``websockets`` library."""
@@ -138,8 +138,8 @@ class TracePropagationOptions:
     not sent, and no trace is originated in its place.
 
     Only requests to the project host, to `*.supabase.co`, to `*.supabase.in`
-    and to a loopback host get the headers, and a redirect to another host is
-    followed without them. A request that has a `traceparent` already, for
+    and to a loopback host get the headers, and a redirect to another origin
+    is not followed. A request that has a `traceparent` already, for
     example from the client's `headers`, gets no trace header from the
     client. Needs the `opentelemetry` extra, installed with
     `pip install "supabase[opentelemetry]"`.

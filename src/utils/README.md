@@ -40,9 +40,10 @@ async with AsyncHttpxSession(AsyncClient()) as session:
 `HttpxSession` does the same for the sync clients, and `AsyncAiohttpSession`
 wraps an aiohttp `ClientSession`.
 
-The adapters drop the `apikey` and `Authorization` headers when a redirect
-leaves the original scheme, host and port, so another host never receives the
-project key. An upgrade from `http` to `https` on the same host keeps them.
+The adapters follow a redirect only within the scheme, host and port of the
+request. A redirect to another origin, an upgrade from `http` to `https`
+included, comes back as the `3xx` response, so another origin never receives the
+headers or the body.
 
 ## How it works
 
@@ -125,7 +126,7 @@ sent with.
 | `supabase_utils.http.sse`       | `ServerSentEvent` and `ServerSentEventDecoder`              |
 | `supabase_utils.errors`         | `SupabaseError`, the base of every exception                |
 | `supabase_utils.http.errors`    | `SupabaseAPIError`, `SupabaseTransportError` and timeouts   |
-| `supabase_utils.http.redirects` | `dropped_headers`, `keeps_credentials` and their headers    |
+| `supabase_utils.http.redirects` | `same_origin`, which redirects an adapter may follow        |
 | `supabase_utils.http.adapters`  | The httpx and aiohttp adapters                              |
 
 ## Writing an adapter
@@ -155,8 +156,8 @@ Rules for an adapter:
 - Wrap every other transport error in `SupabaseTransportError` with
   `raise ... from error`. Do not copy its message, since it can hold a signed
   URL.
-- Do not follow redirects. If you must, drop the headers
-  `dropped_headers(request.url, target)` returns.
+- Do not follow a redirect to another origin, and return the redirect response
+  instead. Follow one only if `same_origin(request.url, target)` holds.
 - Close the underlying client when the context manager exits.
 
 A minimal adapter for `requests`:

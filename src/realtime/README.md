@@ -63,14 +63,19 @@ asyncio.run(main())
   join, `RealtimeAuthorizationError` when it rejects the token or the RLS
   policies, `RealtimeTimeoutError` after `timeout` seconds (10 by default) and
   `RealtimeNotConnectedError` when the connection drops first.
-- A channel keeps at most `max_queued_messages` unread messages, 1000 by
+- `channel.messages()` yields every message of the channel. `broadcasts()`,
+  `postgres_changes()` and `presence_events()` yield those of one feature.
+- Every `channel.messages()` iterator gets its own copy of the messages that
+  arrive after its first read. `broadcasts()` and `postgres_changes()` listen
+  from the call, so call them before subscribing to get every message. Messages
+  that arrive while none reads are kept for the next one.
+- Each iterator keeps at most `max_queued_messages` unread messages, 1000 by
   default, and drops the oldest when full.
 
 ## Reconnecting
 
 The client reconnects on its own, with an exponential backoff up to 30 seconds,
-and joins every channel again. Messages sent while disconnected are lost, and
-the server drops presence, so call `track()` again after a rejoin.
+and joins every channel again. Messages sent while disconnected are lost.
 
 When the server reports an error of a channel, `channel.messages()` yields a
 `ChannelErrorMessage` and the client joins the channel again after 1, 2, 5 and
@@ -80,19 +85,37 @@ then every 10 seconds.
 (`ERRORED`) and when the channel is joined again (`JOINED`). If the rejoin is
 rejected for good, `channel.messages()` raises the error.
 
-```python
-from realtime import ChannelStateChange, ChannelStates
+The server drops presence on every rejoin. The client does not track again on
+its own, because the server closes a channel that sends too many presence
+messages. Call `track()` again on `JOINED`:
 
-async with client.channel("room") as channel:
+```python
+from contextlib import suppress
+
+from realtime import (
+    ChannelStateChange,
+    ChannelStates,
+    RealtimeChannelClosedError,
+    RealtimeChannelOptions,
+)
+
+options = RealtimeChannelOptions().presence(key="user-1", enabled=True)
+
+async with client.channel("room", options) as channel:
+    await channel.track({"user_id": 1})
     async for message in channel.messages():
-        if isinstance(message, ChannelStateChange):
-            if message.state == ChannelStates.ERRORED:
-                print("Connection lost:", message.error)
-            else:
-                print("Joined again")
-        else:
+        if not isinstance(message, ChannelStateChange):
             print(message)
+        elif message.state == ChannelStates.ERRORED:
+            print("Connection lost:", message.error)
+        elif channel.joined:
+            with suppress(RealtimeChannelClosedError):
+                await channel.track({"user_id": 1})
 ```
+
+- `channel.joined` skips a stale `JOINED` when the connection dropped again
+  before the loop read it, and `suppress()` keeps listening when it drops during
+  `track()`.
 
 `client.connection_states()` yields every `ConnectionState`, and
 `client.heartbeats()` yields every `HeartbeatStatus`.
@@ -107,17 +130,31 @@ async for state in client.connection_states():
 
 ## Broadcast
 
+A `BroadcastEvent` names its event in `__event__`, and `channel.broadcasts()`
+yields the broadcasts of that event:
+
 ```python
-from realtime import BroadcastMessage, RealtimeChannelOptions
+from realtime import BroadcastEvent, RealtimeChannelOptions
+
+
+class Cursor(BroadcastEvent):
+    __event__ = "cursor"
+    x: float
+    y: float
+
 
 options = RealtimeChannelOptions().broadcast(ack=False, listen_self=False)
 
 async with client.channel("broadcast-test", options) as channel:
-    await channel.send_broadcast("some-event", {"hello": "world"})
-    async for message in channel.messages():
-        if isinstance(message, BroadcastMessage):
-            print(message.payload)
+    await channel.send_broadcast("cursor", {"x": 1, "y": 2})
+    async for message in channel.broadcasts(Cursor):
+        cursor = message.decode()
+        print(cursor.x, cursor.y)
 ```
+
+- `decode()` raises a pydantic `ValidationError` for a payload that does not
+  validate. The stream goes on, and `message.payload` holds the raw broadcast.
+- `channel.broadcasts("cursor")` yields the raw `BroadcastMessage` of an event.
 
 - `send_broadcast()` raises `RealtimeChannelNotJoinedError` when the channel is
   not joined.
@@ -159,7 +196,9 @@ async with AsyncAiohttpSession(aiohttp.ClientSession()) as session:
 
 ## Presence
 
-Call `presence_events()` before subscribing to turn presence on.
+Call `presence_events()` before subscribing to turn presence on. To call it
+after subscribing, or to only read `presence_state()`, pass `enabled=True` to
+`presence()`, next to the `key`.
 
 ```python
 from realtime import (
@@ -197,12 +236,16 @@ from realtime import (
     RealtimePostgresChangesListenEvent,
 )
 
-options = RealtimeChannelOptions().postgres_changes(
-    RealtimePostgresChangesListenEvent.UPDATE,
-    schema="public",
-    table="users",
-    filter="username=eq.Realtime",
-    select=["id", "username"],
+options = (
+    RealtimeChannelOptions()
+    .postgres_changes(
+        RealtimePostgresChangesListenEvent.UPDATE,
+        schema="public",
+        table="users",
+        filter="username=eq.Realtime",
+        select=["id", "username"],
+    )
+    .wait_for_postgres_changes()
 )
 
 async with client.channel("db-changes", options) as channel:
@@ -216,10 +259,11 @@ async with client.channel("db-changes", options) as channel:
   `None` for an insert. Without `REPLICA IDENTITY FULL`, or under RLS, it only
   holds the primary key.
 - `select` limits the columns sent.
-- `subscribe()` can return before the server streams the changes, so a change
-  made right after it can be missed. `wait_for_postgres_changes()` makes it wait
-  until they stream, and raise `RealtimeChannelJoinError` when the server cannot
-  confirm them in time.
+- `wait_for_postgres_changes()` makes `subscribe()` wait until the server
+  streams the changes, and raise `RealtimeChannelJoinError` when the server
+  cannot confirm them in time. Without it, `subscribe()` can return earlier, and
+  a change made right after it can be missed. It needs Realtime v2.143.2 or
+  later.
 - `broadcast(replication_ready=True)` makes the server send a `SystemMessage`
   once it is ready to stream changes.
 
@@ -235,7 +279,6 @@ from pydantic import BaseModel
 from realtime import (
     RealtimeChannelOptions,
     RealtimePostgresChangesListenEvent,
-    TableChangesMessage,
 )
 
 
@@ -261,17 +304,20 @@ options = (
         filter=Tasks.project_id == 1,
     )
     .postgres_changes(RealtimePostgresChangesListenEvent.DELETE, Tasks)
+    .wait_for_postgres_changes()
 )
 
 async with client.channel("tasks", options) as channel:
-    async for message in channel.messages():
-        if isinstance(message, TableChangesMessage):
-            change = message.payload
-            if change.record is not None:
-                print("Created", change.record.to_row().title)
-            elif change.old_record is not None:
-                print("Deleted", change.old_record[Tasks.id])
+    async for message in channel.postgres_changes(Tasks):
+        change = message.payload
+        if change.record is not None:
+            print("Created", change.record.to_row().title)
+        elif change.old_record is not None:
+            print("Deleted", change.old_record[Tasks.id])
 ```
+
+- `channel.postgres_changes(Tasks)` yields the changes of the bindings given
+  `Tasks`, and raises `ValueError` when the options have none.
 
 - `record[Tasks.title]` reads one column and `record.to_row()` the whole row.
   Both validate when they read, so a record without a column, from a `select` or

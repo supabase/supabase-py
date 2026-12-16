@@ -478,7 +478,7 @@ def test_presence_events_are_not_yielded_by_messages() -> None:
 
     receive_state(channel, {"k": {"metas": [meta("A")]}})
 
-    assert channel.message_stream.empty()
+    assert channel._unread_messages.empty()
     assert queued_events(channel) == [
         PresenceJoin("k", [], [Presence(presence_ref="A")]),
         PresenceSync(),

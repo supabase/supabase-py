@@ -70,11 +70,11 @@ class FunctionCall[Row, Result]:
         `arguments` are the named arguments of the function. With
         `read_only`, the function is called with a `GET` request, in a
         read-only transaction, and retried like a select; the arguments are
-        then sent as query parameters, with a list as a PostgreSQL array
-        literal. When PostgREST would read an argument as something else,
-        one named like an option such as `limit`, a `None`, or a value that
-        starts like a filter such as `eq.x`, the call is sent as a `POST`
-        instead, which is neither read-only nor retried.
+        then sent as query parameters. When PostgREST would read an argument
+        as something else, one named like an option such as `limit`, a
+        `None`, a list or dict, or a value that starts like a filter such as
+        `eq.x`, the call is sent as a `POST` instead, which is neither
+        read-only nor retried.
         """
         return FunctionCall(
             name,

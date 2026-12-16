@@ -1,5 +1,29 @@
 # Changelog
 
+## [3.0.0-a4](https://github.com/supabase/supabase-py/compare/v3.0.0-a3...v3.0.0-a4) (2026-12-15)
+
+
+### Features
+
+* **auth:** add passkey and admin passkey apis ([#2229](https://github.com/supabase/supabase-py/issues/2229)) ([f84f0be](https://github.com/supabase/supabase-py/commit/f84f0be1f1b7e8b432e3cbac048efd1298781cba))
+* **realtime:** add typed broadcasts() and postgres_changes() streams to the channel ([#2248](https://github.com/supabase/supabase-py/issues/2248)) ([fd79941](https://github.com/supabase/supabase-py/commit/fd7994132fff6479cf15352f2f70a289e3f79bf5))
+
+
+### Bug Fixes
+
+* **auth:** try every pending pkce flow and expire flows after an hour ([#2242](https://github.com/supabase/supabase-py/issues/2242)) ([c154648](https://github.com/supabase/supabase-py/commit/c15464850722e4f9644f9d308d3af5ab3916f672))
+* **postgrest:** quote an empty string in in_ filters ([#2237](https://github.com/supabase/supabase-py/issues/2237)) ([fb096a4](https://github.com/supabase/supabase-py/commit/fb096a48b4c2f1ead3dcb5c98da238ae240ed60b))
+* **postgrest:** quote in_ values with whitespace at either end ([#2247](https://github.com/supabase/supabase-py/issues/2247)) ([5469d54](https://github.com/supabase/supabase-py/commit/5469d54e0c9846ba2de2dd7eba4d684e207bd68e))
+* **postgrest:** send a read-only rpc with a list or dict argument as post ([#2238](https://github.com/supabase/supabase-py/issues/2238)) ([8e10f65](https://github.com/supabase/supabase-py/commit/8e10f65081e3bcb4fcf47515d88c6394d805fa98))
+* **realtime:** give every consumer of channel.messages() its own queue ([#2241](https://github.com/supabase/supabase-py/issues/2241)) ([b6d1e3a](https://github.com/supabase/supabase-py/commit/b6d1e3ae975fc71d69e6f6256ec0e95a55f185a3))
+* **storage:** drop iceberg capabilities removed from the registry ([#2230](https://github.com/supabase/supabase-py/issues/2230)) ([50313c3](https://github.com/supabase/supabase-py/commit/50313c3d94802983bf6272537e5bb044a1eb746d))
+* **utils:** do not follow redirects to another origin ([#2243](https://github.com/supabase/supabase-py/issues/2243)) ([45c1c97](https://github.com/supabase/supabase-py/commit/45c1c97ae95097f0866ee2b4cea8cea27b9c718d))
+
+
+### Documentation
+
+* restrict v2 contributions to security and severe bug fixes ([#2245](https://github.com/supabase/supabase-py/issues/2245)) ([bde69e3](https://github.com/supabase/supabase-py/commit/bde69e31b10bf75268d3aa335fde96877f78f87b))
+
 ## [3.0.0-a3](https://github.com/supabase/supabase-py/compare/v3.0.0-a2...v3.0.0-a3) (2026-12-10)
 
 

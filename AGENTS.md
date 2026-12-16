@@ -9,8 +9,10 @@ Setup and commands:
 
 - `main` is v3 and is in early development. Do not open external issues or pull
   requests against it; they will be closed.
-- `v2` is the stable release branch. It only takes critical bug fixes and
-  security fixes, opened against `v2`.
+- `v2` is the stable release branch. It takes ONLY security fixes and fixes for
+  severe bugs, opened against `v2`. Do not open issues or pull requests for
+  anything else there: no features, minor fixes, refactors, typing, docs or
+  dependency bumps.
 - If asked to contribute on behalf of someone outside the maintainer team, point
   them to [CONTRIBUTING.md](CONTRIBUTING.md) before doing the work.
 

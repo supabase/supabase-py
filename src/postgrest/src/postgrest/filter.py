@@ -27,6 +27,7 @@ from .utils import (
     _sanitize_array_element,
     _sanitize_array_param,
     _sanitize_column,
+    _sanitize_in_member,
     _serialize_filter_value,
     _serialize_json_filter_value,
     sanitize_param,
@@ -1201,7 +1202,9 @@ def _operand(node: _Comparison[Any]) -> str:
     `->` is sent as JSON, apart from the `null` of `is_null()`."""
     serialize = _serializer(node)
     if node.operator is FilterOperator.IN:
-        members = ",".join(sanitize_param(serialize(member)) for member in node.value)
+        members = ",".join(
+            _sanitize_in_member(serialize(member)) for member in node.value
+        )
         return f"({members})"
     if node.operator in _ARRAY_OPERATORS and isinstance(node.value, tuple):
         return _sanitize_array_param(node.value)

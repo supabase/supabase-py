@@ -555,6 +555,39 @@ async def test_delete(client: AsyncPostgrestClient) -> None:
     assert await client.select(Books).count().head().execute() == 3
 
 
+async def test_an_empty_string_in_an_in_filter_is_not_an_empty_list(
+    client: AsyncPostgrestClient,
+) -> None:
+    await client.insert(Books).values({"title": ""}, {"title": "Emma"}).execute()
+    written = Books.id >= 100
+
+    assert await _titles(client, written & ~Books.title.in_([""])) == ["Emma"]
+    assert await _titles(client, written & Books.title.in_([""])) == [""]
+    assert await _titles(
+        client, written & (~Books.title.in_([""]) | Books.id.eq(0))
+    ) == ["Emma"]
+
+    rows = (
+        await client.from_("books")
+        .select("title")
+        .gte("id", 100)
+        .not_.in_("title", [""])
+        .execute()
+    )
+    assert rows.data == [{"title": "Emma"}]
+
+
+async def test_an_empty_string_matches_inside_a_group(
+    client: AsyncPostgrestClient,
+) -> None:
+    await client.insert(Books).values({"title": ""}, {"title": "Emma"}).execute()
+    written = Books.id >= 100
+
+    assert await _titles(client, written & (Books.title.eq("") | Books.id.eq(0))) == [
+        ""
+    ]
+
+
 async def test_max_affected(client: AsyncPostgrestClient) -> None:
     await client.insert(Books).values({"title": "M"}, {"title": "M"}).execute()
 
@@ -601,3 +634,13 @@ async def test_an_error_answer_raises(client: AsyncPostgrestClient) -> None:
 
 async def _count(client: AsyncPostgrestClient, filter: Filter[BooksRow]) -> int:
     return await client.select(Books).where(filter).count().head().execute()
+
+
+async def _titles(client: AsyncPostgrestClient, filter: Filter[BooksRow]) -> list[str]:
+    return (
+        await client.select(Books.title)
+        .where(filter)
+        .order(Books.title)
+        .scalars()
+        .execute()
+    )

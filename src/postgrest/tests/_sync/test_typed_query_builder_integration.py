@@ -526,6 +526,37 @@ def test_delete(client: SyncPostgrestClient) -> None:
     assert client.select(Books).count().head().execute() == 3
 
 
+def test_an_empty_string_in_an_in_filter_is_not_an_empty_list(
+    client: SyncPostgrestClient,
+) -> None:
+    client.insert(Books).values({"title": ""}, {"title": "Emma"}).execute()
+    written = Books.id >= 100
+
+    assert _titles(client, written & ~Books.title.in_([""])) == ["Emma"]
+    assert _titles(client, written & Books.title.in_([""])) == [""]
+    assert _titles(client, written & (~Books.title.in_([""]) | Books.id.eq(0))) == [
+        "Emma"
+    ]
+
+    rows = (
+        client.from_("books")
+        .select("title")
+        .gte("id", 100)
+        .not_.in_("title", [""])
+        .execute()
+    )
+    assert rows.data == [{"title": "Emma"}]
+
+
+def test_an_empty_string_matches_inside_a_group(
+    client: SyncPostgrestClient,
+) -> None:
+    client.insert(Books).values({"title": ""}, {"title": "Emma"}).execute()
+    written = Books.id >= 100
+
+    assert _titles(client, written & (Books.title.eq("") | Books.id.eq(0))) == [""]
+
+
 def test_max_affected(client: SyncPostgrestClient) -> None:
     client.insert(Books).values({"title": "M"}, {"title": "M"}).execute()
 
@@ -572,3 +603,9 @@ def test_an_error_answer_raises(client: SyncPostgrestClient) -> None:
 
 def _count(client: SyncPostgrestClient, filter: Filter[BooksRow]) -> int:
     return client.select(Books).where(filter).count().head().execute()
+
+
+def _titles(client: SyncPostgrestClient, filter: Filter[BooksRow]) -> list[str]:
+    return (
+        client.select(Books.title).where(filter).order(Books.title).scalars().execute()
+    )

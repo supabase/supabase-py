@@ -53,7 +53,14 @@ features:
     symbols:
       - AsyncSupabaseAuthClient.sign_in_anonymously
       - SyncSupabaseAuthClient.sign_in_anonymously
-  auth.sign_in.sign_in_with_web3: not_implemented
+  auth.sign_in.sign_in_with_web3:
+    status: implemented
+    note: "Takes a message the wallet already signed, so it also works on a server without a wallet."
+    symbols:
+      - AsyncSupabaseAuthClient.sign_in_with_web3
+      - SyncSupabaseAuthClient.sign_in_with_web3
+    supporting_symbols:
+      - Web3Chain
   auth.sign_in.verify_otp:
     status: implemented
     symbols:
@@ -83,7 +90,7 @@ features:
       - SyncSupabaseAuthClient.exchange_code_for_session
   auth.sign_in.concurrent_pkce_flows:
     status: implemented
-    note: "sign_in_with_oauth, link_identity and sign_in_with_sso return the flow id as OAuthResponse.flow_id and SSOResponse.flow_id. exchange_code_for_session(auth_code, flow_id=...) uses the verifier of that flow and raises AuthPKCECodeVerifierMissingError, without sending the code, when it is not stored. With append_flow_id_to_redirects on the auth client constructors or AuthClientOptions, every PKCE flow that is given a redirect URL also adds its flow id to it as the sb_flow_id query parameter."
+    note: "sign_in_with_oauth, link_identity and sign_in_with_sso return the flow id as OAuthResponse.flow_id and SSOResponse.flow_id. exchange_code_for_session(auth_code, flow_id=...) uses the verifier of that flow, removes the flow when the server rejects the exchange, and raises AuthPKCECodeVerifierMissingError, without sending the code, when it is not stored. Without a flow id, the pending flows are tried newest first while the server answers bad_code_verifier. A flow expires an hour after it started. With append_flow_id_to_redirects on the auth client constructors or AuthClientOptions, every PKCE flow that is given a redirect URL also adds its flow id to it as the sb_flow_id query parameter."
     symbols:
       - AsyncSupabaseAuthClient.exchange_code_for_session
       - SyncSupabaseAuthClient.exchange_code_for_session
@@ -660,7 +667,7 @@ features:
     no_public_symbols: true
   client.observability.trace_origination:
     status: implemented
-    note: "Every request to the project host, a *.supabase.co or *.supabase.in host or a loopback host that carries no traceparent gets 00-<trace-id>-<parent-id>-00 with ids from secrets. The attempts of a retried request share the trace id, each with a parent id of its own. originate_traces=False on create_client, create_async_client, the supabase clients and every sub-client constructor turns it off. SupabaseAPIError.trace_id and SupabaseTransportError.trace_id give the trace id a failed request was sent with. A redirect to another host drops the trace headers. There is no browser runtime, so Edge Functions originate like every other service. The realtime WebSocket carries no trace context."
+    note: "Every request to the project host, a *.supabase.co or *.supabase.in host or a loopback host that carries no traceparent gets 00-<trace-id>-<parent-id>-00 with ids from secrets. The attempts of a retried request share the trace id, each with a parent id of its own. originate_traces=False on create_client, create_async_client, the supabase clients and every sub-client constructor turns it off. SupabaseAPIError.trace_id and SupabaseTransportError.trace_id give the trace id a failed request was sent with. No redirect away from the origin of the request is followed. There is no browser runtime, so Edge Functions originate like every other service. The realtime WebSocket carries no trace context."
     symbols:
       - create_client
       - create_async_client
@@ -1041,11 +1048,14 @@ features:
       - AsyncClient
       - Client
   database.configuration.access_token:
-    status: partially_implemented
-    note: "set_auth(token) sets the bearer token on the client in place; there is no per-request access token option."
+    status: implemented
+    note: "SupabaseClient.with_token(token) returns a client scoped to one user, for servers that act for one user per request. It shares the HTTP session and options, does no I/O, sends the token verbatim as the bearer Authorization header of every postgrest, storage and functions request, keeps the API key header, and leaves the client it was called on unchanged. For a token that changes over time, the access_token argument of create_client and create_async_client takes a callable that the client calls before every request, and an exception it raises fails the request. A 401 is not renewed. PostgrestClient.set_auth(token) sets the token of a standalone postgrest client in place."
     symbols:
-      - PostgrestClient.set_auth
+      - SupabaseClient.with_token
     supporting_symbols:
+      - create_client
+      - create_async_client
+      - PostgrestClient.set_auth
       - PostgrestClient.set_auth_with_password
 
   database.generated_types.typed_queries:
@@ -1230,6 +1240,10 @@ features:
     status: implemented
     note: "The insert and update types that `supabase gen types --lang python` generates take `\"now\"` for a `date`, `time` or `timestamp` column, as well as the matching `datetime` type."
     no_public_symbols: true
+  database.observability.client_spans:
+    status: implemented
+    note: "Built on the OpenTelemetry API, installed with the postgrest[opentelemetry] or supabase[opentelemetry] extra, through the global tracer and meter providers, so nothing is recorded until the app configures one. The span is only the active one while it records, so a dropped span leaves the propagated trace context to the app's own span. error.type of a failure without a response is the class name of the exception."
+    no_public_symbols: true
 
   # ── Functions ──────────────────────────────────────────────────────────────
 
@@ -1386,18 +1400,23 @@ features:
 
   realtime.subscriptions.broadcast:
     status: implemented
-    note: "Broadcast messages are yielded by the RealtimeChannel.messages() async iterator."
+    note: "RealtimeChannel.broadcasts(event) yields the BroadcastMessage of one event, and RealtimeChannel.broadcasts(Model) those of the event a BroadcastEvent subclass names in __event__, as BroadcastEventMessage whose decode() validates the payload when called, so a payload that does not validate neither ends the stream nor is dropped. Both register their listener when called and take the matching messages that arrived while nothing read the channel. RealtimeChannel.messages() yields every message of the channel, broadcasts included."
     symbols:
+      - RealtimeChannel.broadcasts
       - RealtimeChannel.messages
     supporting_symbols:
+      - BroadcastEvent
+      - BroadcastEventMessage
+      - BroadcastEventMessage.decode
       - BroadcastMessage
       - BroadcastPayload
       - BroadcastMeta
   realtime.subscriptions.postgres_changes:
     status: implemented
-    note: "Register bindings with RealtimeChannelOptions.postgres_changes(); changes are yielded by RealtimeChannel.messages(). A change that matched a binding given a Table subclass is a TableChangesMessage, whose record and old_record are PartialRow of the table, validated when read; RealtimeChannelOptions and RealtimeChannel are generic over these message types, so the messages of a channel are typed by its tables. Any other change is a PostgresChangesMessage with dict records."
+    note: "Register bindings with RealtimeChannelOptions.postgres_changes(); changes are yielded by RealtimeChannel.messages(). A change that matched a binding given a Table subclass is a TableChangesMessage, whose record and old_record are PartialRow of the table, validated when read; RealtimeChannelOptions and RealtimeChannel are generic over these message types, so the messages of a channel are typed by its tables. Any other change is a PostgresChangesMessage with dict records. RealtimeChannel.postgres_changes(Table) yields the TableChangesMessage of the bindings given that Table subclass, and raises ValueError when the options have none; it adds no binding, registers its listener when called and takes the matching changes that arrived while nothing read the channel."
     symbols:
       - RealtimeChannelOptions.postgres_changes
+      - RealtimeChannel.postgres_changes
     supporting_symbols:
       - PostgresChangesMessage
       - PostgresChangesPayload
@@ -2034,7 +2053,7 @@ features:
     no_public_symbols: true
 
 supporting_symbols:
-  - dropped_headers
+  - same_origin
   - SupabaseClient
   - SupabaseClient.auth
   - SupabaseClient.postgrest

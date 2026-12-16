@@ -191,14 +191,14 @@ class TestSends:
     ) -> None:
         transport = Transport()
         call = FunctionCall.rows(
-            "search_books", BooksRow, arguments={"ids": [1, 2]}, read_only=True
+            "search_books", BooksRow, arguments={"query": "x"}, read_only=True
         )
 
         sync_client(transport).rpc(call).execute()
 
         request = transport.only_request
         assert request.method == "GET"
-        assert request.url.params["ids"] == "{1,2}"
+        assert request.url.params["query"] == "x"
         assert request.content == b""
 
     def test_the_schema_of_the_call_is_sent(self) -> None:
@@ -273,6 +273,10 @@ class TestDecodes:
         {"name": "fts(english).x"},
         {"name": "not.available"},
         {"matrix": [[1, 2], [3, 4]]},
+        {"ids": [1, 2]},
+        {"ids": [1, None]},
+        {"ids": []},
+        {"filter": {"a": 1}},
     ],
 )
 def test_a_read_only_call_postgrest_would_misread_is_posted(
@@ -298,7 +302,6 @@ def test_a_read_only_call_postgrest_would_misread_is_posted(
         {"name": "eq"},
         {"name": "notable"},
         {"name": 1},
-        {"ids": [1, None]},
     ],
 )
 def test_a_read_only_call_postgrest_reads_as_arguments_is_a_get(

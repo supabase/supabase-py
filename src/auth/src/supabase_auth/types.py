@@ -65,6 +65,9 @@ AuthFlowType = Literal["pkce", "implicit"]
 OtpChannel = Literal["sms", "whatsapp"]
 """The channel that sends an OTP to a phone number."""
 
+Web3Chain = Literal["ethereum", "solana"]
+"""The blockchain of the wallet that signs a Web3 sign-in message."""
+
 
 class AuthChangeEvent(StrEnum):
     """The kind of change an `AuthStateChange` reports."""
@@ -766,9 +769,8 @@ class JWTHeader(BaseModel, extra="allow"):
 class JWTPayload(BaseModel, extra="allow"):
     iss: str | None = None
     sub: str | None = None
-    auth: str | list[str] | None = None
     exp: int | None = None
-    nbf: float | None = None
+    nbf: int | None = None
     iat: int | None = None
     role: str | None = None
     aal: AuthenticatorAssuranceLevels | str | None = None

@@ -101,8 +101,8 @@ async def test_orphan_reply_is_not_forwarded_to_the_channel(server: FakeServer) 
         )
         await asyncio.sleep(0.1)
         queued: list[Message] = []
-        while not channel.message_stream.empty():
-            message = channel.message_stream.get_nowait()
+        while not channel._unread_messages.empty():
+            message = channel._unread_messages.get_nowait()
             assert isinstance(message, Message)
             queued.append(message)
         assert all(message.event != ChannelEvents.REPLY for message in queued)
@@ -135,8 +135,8 @@ async def test_unsubscribe_delivers_a_single_close(server: FakeServer) -> None:
         await asyncio.sleep(0.1)
 
         closes = []
-        while not channel.message_stream.empty():
-            message = channel.message_stream.get_nowait()
+        while not channel._unread_messages.empty():
+            message = channel._unread_messages.get_nowait()
             if isinstance(message, Message) and message.event == ChannelEvents.CLOSE:
                 closes.append(message)
         assert len(closes) == 1

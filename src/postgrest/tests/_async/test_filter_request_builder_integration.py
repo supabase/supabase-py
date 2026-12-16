@@ -406,6 +406,19 @@ async def test_in_(postgrest_client: AsyncPostgrestClient) -> None:
     ]
 
 
+async def test_in_keeps_leading_whitespace(
+    postgrest_client: AsyncPostgrestClient,
+) -> None:
+    res = await (
+        postgrest_client.from_("countries")
+        .select("country_name, iso")
+        .in_("nicename", [" Spain"])
+        .execute()
+    )
+
+    assert res.data == []
+
+
 async def test_or_(postgrest_client: AsyncPostgrestClient) -> None:
     res = await (
         postgrest_client.from_("countries")

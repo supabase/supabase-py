@@ -236,10 +236,10 @@ async def test_reading_messages_without_a_connection_does_not_consume_later_ones
     with pytest.raises(RealtimeNotConnectedError):
         await anext(aiter(channel.messages()))
     message = Message(topic=channel.topic, event=ChannelEvents.BROADCAST, payload={})
-    channel.message_stream.put_nowait(message)
+    channel._unread_messages.put_nowait(message)
     await asyncio.sleep(0)
 
-    assert channel.message_stream.qsize() == 1
+    assert channel._unread_messages.qsize() == 1
 
 
 async def test_join_after_a_reconnect_uses_the_current_token(

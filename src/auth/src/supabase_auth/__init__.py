@@ -133,6 +133,7 @@ from .types import (
     UserIdentity,
     UserList,
     UserResponse,
+    Web3Chain,
 )
 from .version import __version__
 
@@ -255,5 +256,6 @@ __all__ = [
     "UserIdentity",
     "UserList",
     "UserResponse",
+    "Web3Chain",
     "__version__",
 ]
