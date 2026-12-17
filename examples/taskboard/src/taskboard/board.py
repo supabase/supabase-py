@@ -2,9 +2,10 @@
 
 Every query goes through the tables and functions generated into
 `supabase_schema`, so a renamed column or a changed type is a type error here
-after `make types`. Row level security decides what the user may see and do.
-The board checks a permission itself only before `delete_project` removes the
-files of a project, which the storage policies let editors do too.
+after `make types`. Row level security decides what the user may see and do,
+and the database validates the rows and fills in their defaults. The board
+checks a permission itself only before `delete_project` removes the files of a
+project, which the storage policies let editors do too.
 """
 
 from __future__ import annotations
@@ -13,13 +14,13 @@ import datetime
 import decimal
 import uuid
 from collections import defaultdict
-from dataclasses import dataclass
 from pathlib import PurePosixPath
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Required
 
 from supabase import PostgrestAPIError, PostgrestErrorCode
+from typing_extensions import TypedDict
 
-from .models import Digest, Member, TaskCard, TaskDetail
+from .models import Digest, DigestRequest, DigestTask, Member, TaskCard, TaskDetail
 from .supabase_schema import (
     Functions,
     MemberRole,
@@ -31,25 +32,21 @@ from .supabase_schema import (
     ProjectOverviewRow,
     Projects,
     ProjectsColor,
-    ProjectsInsert,
     ProjectsRow,
     ProjectsSettings,
+    ProjectsSettingsDict,
     StatusCountsRow,
     TaskAttachments,
     TaskAttachmentsRow,
     TaskComments,
     TaskCommentsRow,
     Tasks,
-    TasksInsert,
     TasksRow,
     TaskStatus,
-    TasksUpdate,
 )
 
 if TYPE_CHECKING:
     from supabase import AsyncClient
-
-    from .supabase_schema import ProjectsSettingsDict
 
 ATTACHMENTS_BUCKET = "task-attachments"
 
@@ -58,18 +55,41 @@ class SlugTakenError(ValueError):
     """Raised when another project already has the slug."""
 
 
-@dataclass(frozen=True)
-class NewTask:
+class NewProject(TypedDict, total=False, closed=True):
+    """The fields a user fills in to create a project."""
+
+    name: Required[str]
+    slug: Required[str]
+    description: str | None
+    color: ProjectsColor
+    settings: ProjectsSettingsDict | ProjectsSettings
+
+
+class NewTask(TypedDict, total=False, closed=True):
     """The fields a user fills in to create a task."""
 
+    title: Required[str]
+    description: str | None
+    status: TaskStatus
+    priority: int
+    labels: list[str]
+    due_on: datetime.date | None
+    estimate_hours: decimal.Decimal | None
+    assignee_id: uuid.UUID | None
+
+
+class TaskChanges(TypedDict, total=False, closed=True):
+    """The fields of a task a user may change."""
+
     title: str
-    description: str | None = None
-    status: TaskStatus = TaskStatus.TODO
-    priority: int = 2
-    labels: tuple[str, ...] = ()
-    due_on: datetime.date | None = None
-    estimate_hours: decimal.Decimal | None = None
-    assignee_id: uuid.UUID | None = None
+    description: str | None
+    status: TaskStatus
+    blocked_reason: str | None
+    priority: int
+    labels: list[str]
+    due_on: datetime.date | None
+    estimate_hours: decimal.Decimal | None
+    assignee_id: uuid.UUID | None
 
 
 class Board:
@@ -88,44 +108,30 @@ class Board:
 
     async def profile(self, username: str | None = None) -> ProfilesRow:
         """The profile of the user, or of the user named `username`."""
-        query = self._client.select(Profiles)
-        query = (
-            query.where(Profiles.id == self.user_id)
+        match = (
+            Profiles.id == self.user_id
             if username is None
-            else query.where(Profiles.username == username)
+            else Profiles.username == username
         )
-        return await query.single().execute()
+        return await self._client.select(Profiles).where(match).single().execute()
 
-    async def create_project(
-        self,
-        name: str,
-        slug: str,
-        *,
-        description: str | None = None,
-        color: ProjectsColor = ProjectsColor.BLUE,
-        settings: ProjectsSettingsDict | ProjectsSettings | None = None,
-    ) -> ProjectsRow:
+    async def create_project(self, project: NewProject) -> ProjectsRow:
         """Create a project the user owns. A trigger adds them as its owner.
 
         Raises:
-            SlugTakenError: If another project already has `slug`.
+            SlugTakenError: If another project already has the slug.
         """
-        row: ProjectsInsert = {"name": name, "slug": slug, "color": color}
-        if description is not None:
-            row["description"] = description
-        if settings is not None:
-            row["settings"] = settings
         try:
-            return (
-                await self._client.insert(Projects)
-                .values(row)
+            return await (
+                self._client.insert(Projects)
+                .values({**project})
                 .returning()
                 .single()
                 .execute()
             )
         except PostgrestAPIError as error:
             if error.code == PostgrestErrorCode.UNIQUE_VIOLATION:
-                raise SlugTakenError(f"The slug {slug} is taken") from error
+                raise SlugTakenError(f"The slug {project['slug']} is taken") from error
             raise
 
     async def project_settings(self, project_id: int) -> ProjectsSettings:
@@ -161,9 +167,6 @@ class Board:
     async def delete_project(self, project_id: int) -> None:
         """Delete the project with its files. Only its owner may.
 
-        The storage policies let editors remove files too, so the board checks
-        the owner before the files go.
-
         Raises:
             PermissionError: If the user does not own the project.
         """
@@ -182,14 +185,17 @@ class Board:
             .scalars()
             .execute()
         )
-        if paths:
-            await self._client.storage.from_(ATTACHMENTS_BUCKET).remove(paths)
+        await self._remove_files(paths)
         await self._client.delete(Projects).where(Projects.id == project_id).execute()
 
     async def invite(
-        self, project_id: int, username: str, role: MemberRole = MemberRole.EDITOR
+        self, project_id: int, username: str, role: MemberRole | None = None
     ) -> ProjectMembersRow:
-        """Add the user named `username` to the project. Only owners may."""
+        """Add the user named `username` to the project. Only owners may.
+
+        Raises:
+            LookupError: If no user is named `username`.
+        """
         member = await self._client.rpc(
             Functions.invite_member(project_id=project_id, username=username, role=role)
         ).execute()
@@ -206,33 +212,19 @@ class Board:
         )
 
     async def add_task(self, project_id: int, task: NewTask) -> TasksRow:
-        row: TasksInsert = {
-            "project_id": project_id,
-            "title": task.title,
-            "status": task.status,
-            "priority": task.priority,
-            "labels": list(task.labels),
-        }
-        if task.description is not None:
-            row["description"] = task.description
-        if task.due_on is not None:
-            row["due_on"] = task.due_on
-        if task.estimate_hours is not None:
-            row["estimate_hours"] = task.estimate_hours
-        if task.assignee_id is not None:
-            row["assignee_id"] = task.assignee_id
-        return (
-            await self._client.insert(Tasks).values(row).returning().single().execute()
+        return await (
+            self._client.insert(Tasks)
+            .values({"project_id": project_id, **task})
+            .returning()
+            .single()
+            .execute()
         )
 
     async def add_tasks(self, project_id: int, titles: list[str]) -> list[int]:
         """Create one task per title in one request, returning their ids."""
-        rows: list[TasksInsert] = [
-            {"project_id": project_id, "title": title} for title in titles
-        ]
         return await (
             self._client.insert(Tasks)
-            .values(*rows)
+            .values(*({"project_id": project_id, "title": title} for title in titles))
             .returning(Tasks.id)
             .scalars()
             .execute()
@@ -247,7 +239,7 @@ class Board:
             .order(Tasks.due_on.asc().nulls_last())
             .execute()
         )
-        columns: dict[TaskStatus, list[TaskCard]] = defaultdict(list)
+        columns: defaultdict[TaskStatus, list[TaskCard]] = defaultdict(list)
         for card in cards:
             columns[card.status].append(card)
         return {status: columns[status] for status in TaskStatus}
@@ -274,10 +266,10 @@ class Board:
             .execute()
         )
 
-    async def update_task(self, task_id: int, changes: TasksUpdate) -> TasksRow:
+    async def update_task(self, task_id: int, changes: TaskChanges) -> TasksRow:
         return await (
             self._client.update(Tasks)
-            .values(changes)
+            .values({**changes})
             .where(Tasks.id == task_id)
             .returning()
             .single()
@@ -285,8 +277,8 @@ class Board:
         )
 
     async def move(self, task_id: int, status: TaskStatus) -> TasksRow:
-        """Move a task to another column. Moving it to done stamps
-        `completed_at`, which a trigger keeps."""
+        """Move a task to another column. A trigger stamps `completed_at` when
+        it moves to done."""
         return await self.update_task(task_id, {"status": status})
 
     async def block(self, task_id: int, reason: str) -> TasksRow:
@@ -298,9 +290,6 @@ class Board:
         return await self.update_task(
             task_id, {"status": TaskStatus.IN_PROGRESS, "blocked_reason": None}
         )
-
-    async def assign(self, task_id: int, assignee_id: uuid.UUID | None) -> TasksRow:
-        return await self.update_task(task_id, {"assignee_id": assignee_id})
 
     async def delete_task(self, task_id: int) -> None:
         """Delete the task, then the files of its attachments.
@@ -316,8 +305,7 @@ class Board:
             .execute()
         )
         await self._client.delete(Tasks).where(Tasks.id == task_id).execute()
-        if paths:
-            await self._client.storage.from_(ATTACHMENTS_BUCKET).remove(paths)
+        await self._remove_files(paths)
 
     async def comment(self, task_id: int, body: str) -> TaskCommentsRow:
         return await (
@@ -383,24 +371,13 @@ class Board:
             .execute()
         )
         tasks = await (
-            self._client.select(Tasks.title, Tasks.status, Tasks.due_on)
+            self._client.select(DigestTask)
             .where(Tasks.project_id == project_id)
             .order(Tasks.due_on.asc().nulls_last())
             .execute()
         )
         response = await self._client.functions.invoke(
-            "digest",
-            body={
-                "project": slug,
-                "tasks": [
-                    {
-                        "title": title,
-                        "status": status,
-                        "due_on": None if due_on is None else due_on.isoformat(),
-                    }
-                    for title, status, due_on in tasks
-                ],
-            },
+            "digest", body=DigestRequest(project=slug, tasks=tasks)
         )
         return Digest.model_validate_json(response.content)
 
@@ -457,3 +434,7 @@ class Board:
             .single()
             .execute()
         )
+
+    async def _remove_files(self, paths: list[str]) -> None:
+        if paths:
+            await self._client.storage.from_(ATTACHMENTS_BUCKET).remove(paths)

@@ -22,7 +22,7 @@ from supabase import (
 )
 
 from taskboard.__main__ import connect
-from taskboard.board import Board
+from taskboard.board import Board, NewProject
 from taskboard.scanner import Scanner
 from taskboard.settings import Settings
 from taskboard.supabase_schema import WorkerScans, WorkerScanStatus
@@ -87,7 +87,7 @@ async def carol(settings: Settings) -> AsyncIterator[User]:
 async def project(alice: User) -> AsyncIterator[ProjectsRow]:
     """A project Alice owns, deleted with its files after the test."""
     created = await alice.board.create_project(
-        "Test project", f"test-{secrets.token_hex(4)}"
+        NewProject(name="Test project", slug=f"test-{secrets.token_hex(4)}")
     )
     yield created
     await alice.board.delete_project(created.id)

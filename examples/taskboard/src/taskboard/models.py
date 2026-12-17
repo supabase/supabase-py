@@ -25,6 +25,21 @@ class Person(BaseModel):
     display_name: str | None
 
 
+class DigestTask(Projection[Tasks]):
+    """A task as the `digest` Edge Function reads it."""
+
+    title: str
+    status: TaskStatus
+    due_on: datetime.date | None
+
+
+class DigestRequest(BaseModel):
+    """What the `digest` Edge Function writes the digest of."""
+
+    project: str
+    tasks: list[DigestTask]
+
+
 class Digest(BaseModel):
     """The digest the `digest` Edge Function writes."""
 

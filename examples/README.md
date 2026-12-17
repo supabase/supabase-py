@@ -3,9 +3,9 @@
 Apps built on `supabase-py` from this repository, all running against the local
 Supabase stack that the tests of the packages share.
 
-| Example                  | What it shows                                                                                                                            |
-| ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| [`taskboard`](taskboard) | A team task board: generated types, RLS, auth, storage, realtime, an Edge Function, a FastAPI API and a worker traced with OpenTelemetry |
+| Example                  | What it shows                                                                                                                                          |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| [`taskboard`](taskboard) | A team task board: generated types, RLS, auth, storage, realtime with presence, an Edge Function, a FastAPI API and a worker traced with OpenTelemetry |
 
 ## Quick start
 

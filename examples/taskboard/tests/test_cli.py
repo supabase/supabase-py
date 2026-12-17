@@ -26,7 +26,7 @@ async def test_a_login_lasts_across_commands(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     task = await alice.board.add_task(
-        project.id, NewTask("Write docs", assignee_id=alice.board.user_id)
+        project.id, NewTask(title="Write docs", assignee_id=alice.board.user_id)
     )
     monkeypatch.setenv("TASKBOARD_PASSWORD", alice.password)
 

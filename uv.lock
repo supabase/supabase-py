@@ -2934,6 +2934,7 @@ dependencies = [
     { name = "fastapi" },
     { name = "opentelemetry-sdk" },
     { name = "supabase", extra = ["opentelemetry"] },
+    { name = "typing-extensions" },
     { name = "uvicorn" },
 ]
 
@@ -2951,6 +2952,7 @@ requires-dist = [
     { name = "fastapi", specifier = ">=0.120" },
     { name = "opentelemetry-sdk", specifier = ">=1.27.0" },
     { name = "supabase", extras = ["opentelemetry"], editable = "src/supabase" },
+    { name = "typing-extensions", specifier = ">=4.13" },
     { name = "uvicorn", specifier = ">=0.38" },
 ]
 

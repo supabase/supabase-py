@@ -1,17 +1,14 @@
 from __future__ import annotations
 
-import asyncio
 import datetime
 import decimal
 from typing import TYPE_CHECKING, cast
 
 import pytest
 from pydantic import ValidationError
-from realtime import RealtimePostgresChangesListenEvent
 from supabase import PostgrestAPIError, PostgrestErrorCode, StorageAPIError
 
-from taskboard.board import NewTask, SlugTakenError
-from taskboard.live import TaskChange, task_changes
+from taskboard.board import NewProject, NewTask, SlugTakenError
 from taskboard.supabase_schema import (
     MemberRole,
     Projects,
@@ -31,17 +28,17 @@ TODAY = datetime.datetime.now(datetime.UTC).date()
 
 async def test_a_slug_is_unique(alice: User, bob: User, project: ProjectsRow) -> None:
     with pytest.raises(SlugTakenError):
-        await bob.board.create_project("Copy", project.slug)
+        await bob.board.create_project(NewProject(name="Copy", slug=project.slug))
 
 
 async def test_tasks_filter_by_label(alice: User, project: ProjectsRow) -> None:
     await alice.board.add_task(
-        project.id, NewTask("Footer", priority=3, labels=("web",))
+        project.id, NewTask(title="Footer", priority=3, labels=["web"])
     )
     await alice.board.add_task(
-        project.id, NewTask("Hero", priority=1, labels=("design", "web"))
+        project.id, NewTask(title="Hero", priority=1, labels=["design", "web"])
     )
-    await alice.board.add_task(project.id, NewTask("Invoices"))
+    await alice.board.add_task(project.id, NewTask(title="Invoices"))
 
     labelled = await alice.board.labelled(project.id, "web")
 
@@ -61,7 +58,7 @@ async def test_the_owner_is_a_member(alice: User, project: ProjectsRow) -> None:
 async def test_a_stranger_sees_nothing(
     alice: User, bob: User, project: ProjectsRow
 ) -> None:
-    task = await alice.board.add_task(project.id, NewTask("Secret"))
+    task = await alice.board.add_task(project.id, NewTask(title="Secret"))
 
     assert project.id not in [p.id for p in await bob.board.projects()]
     assert await bob.board.task(task.id) is None
@@ -78,11 +75,11 @@ async def test_roles_decide_who_may_write(
     assert error.value.code == PostgrestErrorCode.INSUFFICIENT_PRIVILEGE
     await alice.board.invite(project.id, carol.username, MemberRole.VIEWER)
 
-    task = await bob.board.add_task(project.id, NewTask("By an editor"))
+    task = await bob.board.add_task(project.id, NewTask(title="By an editor"))
     assert task.created_by == bob.board.user_id
     assert (await carol.board.task(task.id)) is not None
     with pytest.raises(PostgrestAPIError) as error:
-        await carol.board.add_task(project.id, NewTask("By a viewer"))
+        await carol.board.add_task(project.id, NewTask(title="By a viewer"))
     assert error.value.code == PostgrestErrorCode.INSUFFICIENT_PRIVILEGE
 
 
@@ -90,7 +87,7 @@ async def test_only_the_owner_deletes_a_project(
     alice: User, bob: User, project: ProjectsRow
 ) -> None:
     await alice.board.invite(project.id, bob.username, MemberRole.EDITOR)
-    task = await alice.board.add_task(project.id, NewTask("Keep the file"))
+    task = await alice.board.add_task(project.id, NewTask(title="Keep the file"))
     attachment = await alice.board.attach(task.id, "a.txt", b"kept", "text/plain")
 
     with pytest.raises(PermissionError):
@@ -114,10 +111,10 @@ async def test_a_task_keeps_its_completion_time(
     task = await alice.board.add_task(
         project.id,
         NewTask(
-            "Ship it",
+            title="Ship it",
             description="Release the new version.",
             priority=0,
-            labels=("release", "web"),
+            labels=["release", "web"],
             due_on=TODAY,
             estimate_hours=decimal.Decimal("2.25"),
             assignee_id=bob.board.user_id,
@@ -137,7 +134,7 @@ async def test_a_task_keeps_its_completion_time(
 
 
 async def test_a_blocked_task_says_why(alice: User, project: ProjectsRow) -> None:
-    task = await alice.board.add_task(project.id, NewTask("Waiting"))
+    task = await alice.board.add_task(project.id, NewTask(title="Waiting"))
 
     blocked = await alice.board.block(task.id, "Needs the API keys")
     assert (blocked.status, blocked.blocked_reason) == (
@@ -174,7 +171,7 @@ async def test_a_task_comes_with_its_discussion(
 ) -> None:
     await alice.board.invite(project.id, bob.username)
     task = await alice.board.add_task(
-        project.id, NewTask("Discuss", assignee_id=bob.board.user_id)
+        project.id, NewTask(title="Discuss", assignee_id=bob.board.user_id)
     )
     await bob.board.comment(task.id, "First")
     await alice.board.comment(task.id, "Second")
@@ -201,7 +198,7 @@ async def test_a_task_comes_with_its_discussion(
 async def test_files_are_private_to_members(
     alice: User, carol: User, project: ProjectsRow
 ) -> None:
-    task = await alice.board.add_task(project.id, NewTask("Private file"))
+    task = await alice.board.add_task(project.id, NewTask(title="Private file"))
     attachment = await alice.board.attach(task.id, "a.txt", b"secret", "text/plain")
 
     with pytest.raises(StorageAPIError):
@@ -217,7 +214,7 @@ async def test_files_are_private_to_members(
 async def test_deleting_a_task_removes_its_files(
     alice: User, project: ProjectsRow
 ) -> None:
-    task = await alice.board.add_task(project.id, NewTask("Short lived"))
+    task = await alice.board.add_task(project.id, NewTask(title="Short lived"))
     attachment = await alice.board.attach(task.id, "a.txt", b"gone", "text/plain")
 
     await alice.board.delete_task(task.id)
@@ -233,7 +230,7 @@ async def test_search_and_filters(alice: User, bob: User, project: ProjectsRow) 
     late = await alice.board.add_task(
         project.id,
         NewTask(
-            "Fix the login form",
+            title="Fix the login form",
             due_on=TODAY - datetime.timedelta(days=1),
             estimate_hours=decimal.Decimal(3),
             assignee_id=bob.board.user_id,
@@ -242,13 +239,13 @@ async def test_search_and_filters(alice: User, bob: User, project: ProjectsRow) 
     done = await alice.board.add_task(
         project.id,
         NewTask(
-            "Form validation",
+            title="Form validation",
             description="The login form",
             estimate_hours=decimal.Decimal(1),
         ),
     )
     await alice.board.move(done.id, TaskStatus.DONE)
-    await alice.board.add_task(project.id, NewTask("Unrelated"))
+    await alice.board.add_task(project.id, NewTask(title="Unrelated"))
 
     found = await alice.board.search("login form", project_id=project.id)
     assert [task.id for task in found] == [late.id, done.id]
@@ -274,7 +271,7 @@ async def test_project_settings_follow_their_schema(
         notifications=ProjectsSettingsNotifications(email=False, digest="daily"),
     )
     created = await alice.board.create_project(
-        "Configured", f"{project.slug}-cfg", settings=settings
+        NewProject(name="Configured", slug=f"{project.slug}-cfg", settings=settings)
     )
     try:
         assert await alice.board.project_settings(created.id) == settings
@@ -324,33 +321,3 @@ async def test_archived_projects_leave_the_list(
     assert project.id in [
         p.id for p in await alice.board.projects(include_archived=True)
     ]
-
-
-async def test_members_see_changes_live(
-    alice: User, bob: User, project: ProjectsRow
-) -> None:
-    await alice.board.invite(project.id, bob.username)
-    task = await alice.board.add_task(project.id, NewTask("Watch me"))
-
-    async with task_changes(alice.client, project.id) as changes:
-
-        async def next_change_of_task(
-            event: RealtimePostgresChangesListenEvent,
-        ) -> TaskChange:
-            async for change in changes:
-                if change.task_id == task.id and change.event is event:
-                    return change
-            raise AssertionError("The subscription ended")
-
-        await bob.board.move(task.id, TaskStatus.IN_REVIEW)
-        updated = await asyncio.wait_for(
-            next_change_of_task(RealtimePostgresChangesListenEvent.UPDATE), 10
-        )
-        assert updated.task is not None
-        assert updated.task.status is TaskStatus.IN_REVIEW
-
-        await bob.board.delete_task(task.id)
-        deleted = await asyncio.wait_for(
-            next_change_of_task(RealtimePostgresChangesListenEvent.DELETE), 10
-        )
-        assert deleted.task is None

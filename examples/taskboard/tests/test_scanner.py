@@ -52,7 +52,7 @@ def scan_spans(spans: InMemorySpanExporter) -> list[ReadableSpan]:
 async def attach(
     user: User, project: ProjectsRow, name: str, content: bytes
 ) -> TaskAttachmentsRow:
-    task = await user.board.add_task(project.id, NewTask(f"Task for {name}"))
+    task = await user.board.add_task(project.id, NewTask(title=f"Task for {name}"))
     return await user.board.attach(task.id, name, content, "text/plain")
 
 
@@ -60,7 +60,7 @@ async def attach_missing(
     user: User, project: ProjectsRow, name: str = "missing.txt"
 ) -> TaskAttachmentsRow:
     """Record an attachment whose upload never happened."""
-    task = await user.board.add_task(project.id, NewTask("Lost upload"))
+    task = await user.board.add_task(project.id, NewTask(title="Lost upload"))
     return await (
         user.client.insert(TaskAttachments)
         .values(
@@ -206,7 +206,7 @@ async def test_a_scan_whose_worker_died_is_claimed_again(
 async def test_an_attachment_must_lie_in_the_folder_of_its_project(
     alice: User, project: ProjectsRow
 ) -> None:
-    task = await alice.board.add_task(project.id, NewTask("Foreign file"))
+    task = await alice.board.add_task(project.id, NewTask(title="Foreign file"))
     with pytest.raises(PostgrestAPIError) as caught:
         await (
             alice.client.insert(TaskAttachments)

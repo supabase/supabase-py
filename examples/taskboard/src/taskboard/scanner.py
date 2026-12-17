@@ -48,9 +48,9 @@ class Scanner:
         A scan that a Supabase service fails ends as `failed`, with the error
         and the trace id of the failed request in `error`. So does a scan of
         a path that the storage client rejects, like one with a `.` segment,
-        without a request. A scan whose
-        attachment was deleted, or whose expired claim another worker took
-        over, comes back as claimed, still `running`.
+        without a request. A scan whose attachment was deleted, or whose
+        expired claim another worker took over, comes back as claimed, still
+        `running`.
         """
         with tracer.start_as_current_span("taskboard.scan") as span:
             claimed = await self._client.rpc(Functions.worker_claim_scan()).execute()

@@ -2,6 +2,7 @@
 
 taskboard demo     walk through the board as two users
 taskboard report   print the progress of every project (secret key)
+taskboard archive  archive the projects nobody updated for 90 days (secret key)
 taskboard scan     scan the new attachments, printing the spans (secret key)
 taskboard serve    run the HTTP API on http://127.0.0.1:8000
 taskboard login    sign in, kept in a file for the commands below
@@ -44,13 +45,13 @@ from supabase import (
     create_client,
 )
 
-from .admin import report
-from .board import Board, NewTask
-from .live import TaskChange, task_changes
+from .admin import archive_stale_projects, report
+from .board import Board, NewProject, NewTask
+from .live import LiveBoard, TaskChange, Viewer, live_board
 from .scanner import Scanner
 from .session_file import FileSessionStorage, default_session_path
 from .settings import Settings
-from .supabase_schema import MemberRole, ProjectsColor, TasksRow, TaskStatus
+from .supabase_schema import ProjectsColor, TasksRow, TaskStatus
 from .timesheet import Timesheet
 
 if TYPE_CHECKING:
@@ -94,6 +95,14 @@ async def first_update(changes: AsyncIterator[TaskChange], task_id: int) -> Task
     raise RuntimeError("The subscription ended")
 
 
+async def viewers_with(live: LiveBoard, user_id: uuid.UUID) -> list[Viewer]:
+    """The viewers of the board, once the user `user_id` is among them."""
+    async for viewers in live.viewer_updates():
+        if any(viewer.user_id == user_id for viewer in viewers):
+            return viewers
+    raise RuntimeError("The subscription ended")
+
+
 def print_board(columns: Mapping[TaskStatus, Sequence[object]]) -> None:
     for status, cards in columns.items():
         print(f"  {status.value}: {len(cards)}")
@@ -111,20 +120,21 @@ async def demo(settings: Settings, *, keep: bool) -> None:
         alice_board = Board(alice, await sign_in(alice, "alice"))
         bob_board = Board(bob, await sign_in(bob, "bob"))
 
-        suffix = secrets.token_hex(3)
         project = await alice_board.create_project(
-            "Website relaunch",
-            f"website-{suffix}",
-            description="Everything for the new marketing site.",
-            color=ProjectsColor.PURPLE,
-            settings={
-                "wip_limit": 3,
-                "default_labels": ["web"],
-                "notifications": {"email": True, "digest": "weekly"},
-            },
+            NewProject(
+                name="Website relaunch",
+                slug=f"website-{secrets.token_hex(3)}",
+                description="Everything for the new marketing site.",
+                color=ProjectsColor.PURPLE,
+                settings={
+                    "wip_limit": 3,
+                    "default_labels": ["web"],
+                    "notifications": {"email": True, "digest": "weekly"},
+                },
+            )
         )
         print(f"Alice created {project.slug} (#{project.id})")
-        await alice_board.invite(project.id, "bob", MemberRole.EDITOR)
+        await alice_board.invite(project.id, "bob")
         for member in await alice_board.members(project.id):
             print(f"  member {member.person.username} as {member.role.value}")
 
@@ -132,10 +142,10 @@ async def demo(settings: Settings, *, keep: bool) -> None:
         design = await alice_board.add_task(
             project.id,
             NewTask(
-                "Design the landing page",
+                title="Design the landing page",
                 description="Hero, pricing table and the signup form.",
                 priority=1,
-                labels=("design", "web"),
+                labels=["design", "web"],
                 due_on=today + datetime.timedelta(days=3),
                 estimate_hours=decimal.Decimal("6.5"),
                 assignee_id=bob_board.user_id,
@@ -144,7 +154,7 @@ async def demo(settings: Settings, *, keep: bool) -> None:
         await alice_board.add_task(
             project.id,
             NewTask(
-                "Migrate the blog",
+                title="Migrate the blog",
                 priority=3,
                 due_on=today - datetime.timedelta(days=2),
                 estimate_hours=decimal.Decimal(12),
@@ -155,7 +165,19 @@ async def demo(settings: Settings, *, keep: bool) -> None:
             ["Set up analytics", "Write the launch post", "Fix the signup form"],
         )
 
-        async with task_changes(alice, project.id) as changes:
+        async with (
+            live_board(
+                alice, project.id, Viewer(user_id=alice_board.user_id, username="alice")
+            ) as alice_live,
+            live_board(
+                bob, project.id, Viewer(user_id=bob_board.user_id, username="bob")
+            ),
+        ):
+            viewers = await asyncio.wait_for(
+                viewers_with(alice_live, bob_board.user_id), timeout=10
+            )
+            names = sorted(viewer.username for viewer in viewers)
+            print(f"Viewing the board: {', '.join(names)}")
             moved = await bob_board.move(design.id, TaskStatus.IN_PROGRESS)
             await bob_board.comment(design.id, "Started on the hero section.")
             attachment = await bob_board.attach(
@@ -168,7 +190,9 @@ async def demo(settings: Settings, *, keep: bool) -> None:
                 f"Bob moved #{moved.id} to {moved.status.value} "
                 f"and attached {attachment.file_name}"
             )
-            seen = await asyncio.wait_for(first_update(changes, design.id), timeout=10)
+            seen = await asyncio.wait_for(
+                first_update(alice_live.changes, design.id), timeout=10
+            )
             print(f"Alice saw it live: #{seen.id} is {seen.status.value}")
 
         detail = await alice_board.task(design.id)
@@ -186,9 +210,8 @@ async def demo(settings: Settings, *, keep: bool) -> None:
         print(f"Overdue: {[task.title for task in overdue]}")
         found = await bob_board.search("signup", project_id=project.id)
         print(f"Search 'signup': {[task.title for task in found]}")
-        print(
-            f"Bob's open tasks: {[task.title for task in await bob_board.my_tasks()]}"
-        )
+        bob_tasks = await bob_board.my_tasks()
+        print(f"Bob's open tasks: {[task.title for task in bob_tasks]}")
         for row in await alice_board.status_counts(project.id):
             print(f"  {row.status}: {row.task_count} tasks, {row.estimate_hours} hours")
 
@@ -202,11 +225,23 @@ async def demo(settings: Settings, *, keep: bool) -> None:
             print(f"Deleted {project.slug}")
 
 
-def run_report(settings: Settings) -> None:
+def secret_key(settings: Settings, purpose: str) -> str:
     if settings.secret_key is None:
-        raise SystemExit("Set SUPABASE_SECRET_KEY to run the report")
-    with create_client(settings.supabase_url, settings.secret_key) as client:
+        raise SystemExit(f"Set SUPABASE_SECRET_KEY to {purpose}")
+    return settings.secret_key
+
+
+def run_report(settings: Settings) -> None:
+    key = secret_key(settings, "run the report")
+    with create_client(settings.supabase_url, key) as client:
         print(report(client).render())
+
+
+def run_archive(settings: Settings, *, days: int) -> None:
+    key = secret_key(settings, "archive projects")
+    with create_client(settings.supabase_url, key) as client:
+        slugs = archive_stale_projects(client, days=days)
+    print(f"Archived {', '.join(slugs)}" if slugs else "Nothing to archive")
 
 
 class OneLineExporter(SpanExporter):
@@ -226,15 +261,14 @@ class OneLineExporter(SpanExporter):
 
 
 async def scan(settings: Settings) -> None:
-    if settings.secret_key is None:
-        raise SystemExit("Set SUPABASE_SECRET_KEY to scan the attachments")
+    key = secret_key(settings, "scan the attachments")
     provider = TracerProvider(resource=Resource.create({"service.name": "taskboard"}))
     provider.add_span_processor(SimpleSpanProcessor(OneLineExporter()))
     trace.set_tracer_provider(provider)
     try:
         async with await create_async_client(
             settings.supabase_url,
-            settings.secret_key,
+            key,
             trace_propagation=TracePropagationOptions(),
         ) as client:
             for row in await Scanner(client).drain():
@@ -303,6 +337,10 @@ def main(argv: Sequence[str] | None = None) -> None:
         "--keep", action="store_true", help="keep the demo project"
     )
     commands.add_parser("report", help="print the progress of every project")
+    archive_parser = commands.add_parser(
+        "archive", help="archive the projects nobody updated for a while"
+    )
+    archive_parser.add_argument("--days", type=int, default=90)
     commands.add_parser("scan", help="scan the new attachments")
     serve_parser = commands.add_parser("serve", help="run the HTTP API")
     serve_parser.add_argument("--port", type=int, default=8000)
@@ -324,6 +362,8 @@ def main(argv: Sequence[str] | None = None) -> None:
             asyncio.run(demo(settings, keep=arguments.keep))
         case "report":
             run_report(settings)
+        case "archive":
+            run_archive(settings, days=arguments.days)
         case "scan":
             asyncio.run(scan(settings))
         case "serve":
@@ -338,8 +378,6 @@ def main(argv: Sequence[str] | None = None) -> None:
             except (AuthError, PostgrestAPIError) as error:
                 print(f"taskboard: {error}", file=sys.stderr)
                 raise SystemExit(1) from error
-        case _:
-            parser.print_help(sys.stderr)
 
 
 if __name__ == "__main__":

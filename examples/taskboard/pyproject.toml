@@ -9,6 +9,7 @@ dependencies = [
   "opentelemetry-sdk >=1.27.0",
   "fastapi >=0.120",
   "uvicorn >=0.38",
+  "typing-extensions >=4.13",
 ]
 
 [project.scripts]
@@ -39,6 +40,13 @@ testpaths = ["tests"]
 [tool.ruff]
 extend = "../../pyproject.toml"
 extend-exclude = ["src/taskboard/supabase_schema.py"]
+
+[tool.ruff.lint.flake8-type-checking]
+runtime-evaluated-base-classes = [
+  "pydantic.BaseModel",
+  "supabase.Projection",
+  "typing_extensions.TypedDict",
+]
 
 [tool.ruff.lint.per-file-ignores]
 "src/taskboard/__main__.py" = ["T20"]

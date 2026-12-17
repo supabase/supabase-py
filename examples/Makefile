@@ -1,4 +1,4 @@
-.PHONY: help env types check-types demo report scan serve tests pyrefly
+.PHONY: help env types check-types demo report archive scan serve tests pyrefly
 
 SCHEMA := taskboard/src/taskboard/supabase_schema.py
 ENV_FILE := taskboard/.env
@@ -10,6 +10,7 @@ help::
 	@echo "  check-types    -- fail when $(SCHEMA) is not what the database generates"
 	@echo "  demo           -- walk through the taskboard as two users"
 	@echo "  report         -- print the progress of every project, with the secret key"
+	@echo "  archive        -- archive the projects nobody updated for 90 days, with the secret key"
 	@echo "  scan           -- scan the new attachments and print the spans, with the secret key"
 	@echo "  serve          -- run the HTTP API of the taskboard"
 	@echo "  tests          -- type check the taskboard and run its tests"
@@ -40,6 +41,9 @@ demo:
 
 report:
 	cd taskboard && uv run --env-file .env taskboard report
+
+archive:
+	cd taskboard && uv run --env-file .env taskboard archive
 
 scan:
 	cd taskboard && uv run --env-file .env taskboard scan

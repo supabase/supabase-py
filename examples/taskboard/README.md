@@ -6,12 +6,17 @@ viewers, and move tasks across the board. It uses:
 - Types generated with `supabase gen types --lang python` for every query, in
   [`supabase_schema.py`](src/taskboard/supabase_schema.py).
 - Row level security for every permission, with helpers in a `private` schema.
+  The database validates every write and fills in its defaults.
 - Time tracking in a `tracking` schema of its own, exposed next to `public`.
 - Auth with email and password, and `with_token()` on the server.
 - Storage for attachments, with policies on the path of a file.
-- Realtime changes of the tasks, decoded into the generated row type.
+- A private Realtime channel per project, which only its members may join. It
+  carries the changes of the tasks, decoded into the generated row type, and the
+  presence of who views the board.
 - The `digest` Edge Function, invoked with the user's token.
-- A FastAPI app and a sync admin report that uses the secret key.
+- A FastAPI app that takes the board's `TypedDict`s as request bodies.
+- Sync admin jobs with the secret key: a report that reads the emails of the
+  owners of stale projects through `auth_admin`, and archiving.
 - A worker that scans every new attachment, traced with OpenTelemetry. Its
   client forwards the trace of each scan with `trace_propagation`, and a trigger
   stamps the trace id from `request.headers` on the scan, so a row leads to its
@@ -30,6 +35,7 @@ From `examples/`:
 make demo    # two users share a project, live
 make serve   # the HTTP API on http://127.0.0.1:8000/docs
 make report  # every project, read with the secret key
+make archive # archive the projects nobody updated for 90 days
 make scan    # scan the new attachments and print the spans
 make tests   # pyrefly, then pytest against the local stack
 ```
@@ -57,7 +63,7 @@ Without `TASKBOARD_PASSWORD`, `login` asks for the password.
 | -------------------------------------------------- | -------------------------------------------------- |
 | [`board.py`](src/taskboard/board.py)               | The typed queries of one user, the core of the app |
 | [`models.py`](src/taskboard/models.py)             | `Projection`s that shape the queries               |
-| [`live.py`](src/taskboard/live.py)                 | Realtime changes of a project's tasks              |
+| [`live.py`](src/taskboard/live.py)                 | Task changes and viewers of a project, live        |
 | [`api.py`](src/taskboard/api.py)                   | The FastAPI app                                    |
 | [`admin.py`](src/taskboard/admin.py)               | Jobs with the secret key and the sync client       |
 | [`scanner.py`](src/taskboard/scanner.py)           | The attachment scans, one span per scan            |
@@ -101,6 +107,26 @@ def time_on(client: Client, task_id: int) -> list[TrackingTimeEntriesRow]:
         .execute()
     )
 ```
+
+## Show who views a board
+
+Members join the private channel of a project with their presence, and
+`viewer_updates()` yields the viewers whenever someone opens or leaves the
+board:
+
+```python
+from supabase import AsyncClient
+from taskboard.live import Viewer, live_board
+
+
+async def watch(client: AsyncClient, project_id: int, me: Viewer) -> None:
+    async with live_board(client, project_id, me) as board:
+        async for viewers in board.viewer_updates():
+            print("Viewing:", ", ".join(v.username for v in viewers))
+```
+
+The policies on `realtime.messages` let only the members of a project join its
+channel.
 
 ## Trace a worker
 
