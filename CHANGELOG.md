@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.34.3](https://github.com/supabase/supabase-py/compare/v2.34.2...v2.34.3) (2026-12-17)
+
+
+### Bug Fixes
+
+* **postgrest:** quote filter columns that match query parameters ([#2273](https://github.com/supabase/supabase-py/issues/2273)) ([d664a52](https://github.com/supabase/supabase-py/commit/d664a52fae7f210f9294ff6b483e77be9b9b5e7e))
+
 ## [2.34.2](https://github.com/supabase/supabase-py/compare/v2.34.1...v2.34.2) (2026-12-14)
 
 
