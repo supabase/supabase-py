@@ -194,18 +194,47 @@ def _sanitize_json_key(key: str) -> str:
     return _quote(key)
 
 
+_RESERVED_EMBEDDABLE_QUERY_PARAMETERS = frozenset(
+    {"order", "limit", "offset", "and", "or"}
+)
+"""The query parameters PostgREST reads as options of the request, also
+after an embedded resource, as in `plans.limit`."""
+
+_RESERVED_QUERY_PARAMETERS = (
+    frozenset({"select", "columns", "on_conflict"})
+    | _RESERVED_EMBEDDABLE_QUERY_PARAMETERS
+)
+"""The query parameters PostgREST reads as options of the request rather
+than as filters or as arguments of a function."""
+
+
+def _quote_reserved_column(key: str) -> str:
+    """`key` with its column name quoted when PostgREST would read the key as
+    an option of the request, so `limit` becomes `"limit"` and `plans.order`
+    becomes `plans."order"`."""
+    path, dot, name = key.rpartition(".")
+    if (
+        key in _RESERVED_QUERY_PARAMETERS
+        or name in _RESERVED_EMBEDDABLE_QUERY_PARAMETERS
+    ):
+        return f"{path}{dot}{_quote(name)}"
+    return key
+
+
 def _sanitize_column(column: str) -> str:
     """A filter key as PostgREST reads it: the column name quoted when it
     holds a reserved character, and each key of a JSON path such as
     `data->>key` quoted on its own, so `data->>a,b` becomes `data->>"a,b"`
     rather than one column named `data->>a,b`. A trailing cast such as
-    `::int` stays outside the quotes."""
+    `::int` stays outside the quotes. A column named like an option of the
+    request, such as `limit` or `plans.order`, is quoted too, since PostgREST
+    would read it as that option and drop the filter."""
     cast_match = _CAST.search(column)
     cast = cast_match.group() if cast_match else ""
     column = column.removesuffix(cast)
     path_start = column.find("->")
     if path_start == -1:
-        return sanitize_param(column) + cast
+        return _quote_reserved_column(sanitize_param(column)) + cast
     sanitized = [sanitize_param(column[:path_start])]
     position = path_start
     while position < len(column):
@@ -255,12 +284,6 @@ def _rpc_query_param(value: Any) -> Any:
         return value
     return _serialize_filter_value(value)
 
-
-_RESERVED_QUERY_PARAMETERS = frozenset(
-    {"select", "columns", "on_conflict", "order", "limit", "offset", "and", "or"}
-)
-"""The query parameters PostgREST reads as options of the request rather
-than as arguments of a function."""
 
 _FILTER_SYNTAX = re.compile(
     r"^(not\.|(eq|gte?|lte?|neq|i?like|i?match|cs|cd|ov|sl|sr|nx[lr]|adj|"

@@ -59,6 +59,32 @@ def test_sanitize_column_quotes_each_json_key(column: str, expected: str) -> Non
     assert _sanitize_column(column) == expected
 
 
+@pytest.mark.parametrize(
+    ("column", "expected"),
+    [
+        ("limit", '"limit"'),
+        ("offset", '"offset"'),
+        ("order", '"order"'),
+        ("and", '"and"'),
+        ("or", '"or"'),
+        ("select", '"select"'),
+        ("columns", '"columns"'),
+        ("on_conflict", '"on_conflict"'),
+        ("limit::text", '"limit"::text'),
+        ("plans.limit", 'plans."limit"'),
+        ("plans.order", 'plans."order"'),
+        ("plans.select", "plans.select"),
+        ("limits", "limits"),
+        ("settings->>limit", "settings->>limit"),
+        ("limit->>a", "limit->>a"),
+    ],
+)
+def test_sanitize_column_quotes_names_of_query_parameters(
+    column: str, expected: str
+) -> None:
+    assert _sanitize_column(column) == expected
+
+
 @pytest.mark.parametrize("column", ["data->>", "data->a->"])
 def test_sanitize_column_rejects_an_empty_json_key(column: str) -> None:
     with pytest.raises(ValueError, match="empty key"):

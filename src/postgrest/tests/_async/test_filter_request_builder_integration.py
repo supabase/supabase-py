@@ -881,6 +881,44 @@ async def test_eq_on_a_json_path(
     assert res.data == [{"id": 1}]
 
 
+@pytest.mark.parametrize(("column", "value"), [("limit", 100), ("offset", 0)])
+async def test_eq_on_a_column_named_like_a_query_parameter(
+    postgrest_client: AsyncPostgrestClient, column: str, value: int
+) -> None:
+    res = await postgrest_client.from_("plans").select("id").eq(column, value).execute()
+
+    assert res.data == [{"id": 1}]
+
+
+async def test_update_on_a_column_named_like_a_query_parameter(
+    postgrest_client: AsyncPostgrestClient,
+) -> None:
+    res = await (
+        postgrest_client.from_("plans")
+        .update({"offset": 0})
+        .eq("limit", 100)
+        .select("id")
+        .execute()
+    )
+
+    assert res.data == [{"id": 1}]
+
+
+async def test_eq_on_an_embedded_column_named_like_a_query_parameter(
+    postgrest_client: AsyncPostgrestClient,
+) -> None:
+    res = await (
+        postgrest_client.from_("plans")
+        .select("id, plan_features(id)")
+        .eq("id", 1)
+        .eq("plan_features.order", 2)
+        .order("id", referenced_table="plan_features")
+        .execute()
+    )
+
+    assert res.data == [{"id": 1, "plan_features": [{"id": 2}]}]
+
+
 class FilesInsert(TypedDict):
     id: NotRequired[Annotated[UUID, Field(alias="id")]]
     name: Annotated[str, Field(alias="name")]
