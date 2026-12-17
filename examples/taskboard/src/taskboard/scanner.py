@@ -46,7 +46,9 @@ class Scanner:
         """Claim the oldest queued scan and run it, or return None without one.
 
         A scan that a Supabase service fails ends as `failed`, with the error
-        and the trace id of the failed request in `error`. A scan whose
+        and the trace id of the failed request in `error`. So does a scan of
+        a path that the storage client rejects, like one with a `.` segment,
+        without a request. A scan whose
         attachment was deleted, or whose expired claim another worker took
         over, comes back as claimed, still `running`.
         """
@@ -68,6 +70,12 @@ class Scanner:
                     scan,
                     WorkerScanStatus.FAILED,
                     error=f"{error.code}: {error.message} (trace {error.trace_id})",
+                )
+            except ValueError as error:
+                span.record_exception(error)
+                span.set_status(Status(StatusCode.ERROR, str(error)))
+                finished = await self._finish(
+                    scan, WorkerScanStatus.FAILED, error=str(error)
                 )
             span.set_attribute("scan.cancelled", finished is None)
             return finished or scan

@@ -56,7 +56,9 @@ async def attach(
     return await user.board.attach(task.id, name, content, "text/plain")
 
 
-async def attach_missing(user: User, project: ProjectsRow) -> TaskAttachmentsRow:
+async def attach_missing(
+    user: User, project: ProjectsRow, name: str = "missing.txt"
+) -> TaskAttachmentsRow:
     """Record an attachment whose upload never happened."""
     task = await user.board.add_task(project.id, NewTask("Lost upload"))
     return await (
@@ -64,7 +66,7 @@ async def attach_missing(user: User, project: ProjectsRow) -> TaskAttachmentsRow
         .values(
             {
                 "task_id": task.id,
-                "object_path": f"{project.id}/{task.id}/missing.txt",
+                "object_path": f"{project.id}/{task.id}/{name}",
                 "file_name": "missing.txt",
                 "content_type": "text/plain",
                 "size_bytes": 3,
@@ -157,6 +159,27 @@ async def test_a_failed_scan_records_the_trace_of_the_failed_request(
     assert scan.error is not None
     assert scan.error.endswith(f"(trace {trace_id(span)})")
     assert scan.finish_trace_id == trace_id(span)
+
+
+async def test_a_path_the_storage_client_rejects_fails_only_its_scan(
+    traced: Traced, alice: User, project: ProjectsRow
+) -> None:
+    dotted = await attach_missing(alice, project, "./dot.txt")
+    await attach(alice, project, "note.txt", b"abc")
+
+    try:
+        rejected, scanned = await traced.scanner.drain()
+    finally:
+        await (
+            alice.client.delete(TaskAttachments)
+            .where(TaskAttachments.id == dotted.id)
+            .execute()
+        )
+
+    assert rejected.status is WorkerScanStatus.FAILED
+    assert rejected.error is not None
+    assert "dot segments" in rejected.error
+    assert scanned.status is WorkerScanStatus.DONE
 
 
 async def test_a_scan_whose_worker_died_is_claimed_again(
