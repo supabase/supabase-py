@@ -10,6 +10,7 @@
       "public",
       "graphql_public",
       "tracking",
+      "worker",
       "postgrest_tests",
       "realtime_tests",
       "supabase_tests"

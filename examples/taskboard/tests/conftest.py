@@ -2,15 +2,30 @@ from __future__ import annotations
 
 import os
 import secrets
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
+import httpx
 import pytest
-from supabase import AsyncClient, Client, create_async_client, create_client
+from opentelemetry import trace
+from opentelemetry.sdk.trace import TracerProvider
+from opentelemetry.sdk.trace.export import SimpleSpanProcessor
+from opentelemetry.sdk.trace.export.in_memory_span_exporter import (
+    InMemorySpanExporter,
+)
+from supabase import (
+    AsyncClient,
+    Client,
+    TracePropagationOptions,
+    create_async_client,
+    create_client,
+)
 
 from taskboard.__main__ import connect
 from taskboard.board import Board
+from taskboard.scanner import Scanner
 from taskboard.settings import Settings
+from taskboard.supabase_schema import WorkerScans, WorkerScanStatus
 
 if TYPE_CHECKING:
     from collections.abc import AsyncIterator, Iterator
@@ -99,3 +114,97 @@ def alice_sync(settings: Settings, alice: User, session_home: Path) -> Iterator[
     with connect(settings) as client:
         client.auth.sign_in_with_password(email=alice.email, password=alice.password)
         yield client
+
+
+@pytest.fixture(scope="session")
+def spans() -> InMemorySpanExporter:
+    """The spans of every test. A tracer provider can be set only once."""
+    exporter = InMemorySpanExporter()
+    provider = TracerProvider()
+    provider.add_span_processor(SimpleSpanProcessor(exporter))
+    trace.set_tracer_provider(provider)
+    return exporter
+
+
+@dataclass(frozen=True)
+class SentRequest:
+    method: str
+    path: str
+    headers: dict[str, str]
+
+    @property
+    def traceparent(self) -> str | None:
+        return self.headers.get("traceparent")
+
+    @property
+    def sampled(self) -> bool | None:
+        """The sampled bit of the trace flags. Other bits, like the random
+        trace id flag of W3C Trace Context level 2, may be set too."""
+        if self.traceparent is None:
+            return None
+        return bool(int(self.traceparent.split("-")[3], 16) & 0x01)
+
+    @property
+    def trace_id(self) -> str | None:
+        return None if self.traceparent is None else self.traceparent.split("-")[1]
+
+    @property
+    def parent_id(self) -> str | None:
+        return None if self.traceparent is None else self.traceparent.split("-")[2]
+
+
+@dataclass
+class Recorder:
+    """The requests an HTTP client sent, with the headers on the wire."""
+
+    requests: list[SentRequest] = field(default_factory=list)
+
+    async def __call__(self, request: httpx.Request) -> None:
+        self.requests.append(
+            SentRequest(request.method, request.url.path, dict(request.headers))
+        )
+
+
+@dataclass(frozen=True)
+class Traced:
+    client: AsyncClient
+    scanner: Scanner
+    sent: Recorder
+
+
+async def traced_client(settings: Settings, *, propagate: bool) -> Traced:
+    if settings.secret_key is None:
+        pytest.skip("Set SUPABASE_SECRET_KEY to test the scanner")
+    recorder = Recorder()
+    client = await create_async_client(
+        settings.supabase_url,
+        settings.secret_key,
+        http_session=httpx.AsyncClient(event_hooks={"request": [recorder]}),
+        trace_propagation=TracePropagationOptions() if propagate else None,
+    )
+    return Traced(client, Scanner(client), recorder)
+
+
+@pytest.fixture
+async def traced(
+    settings: Settings, spans: InMemorySpanExporter
+) -> AsyncIterator[Traced]:
+    """A scanner whose client forwards the active trace, on an empty queue."""
+    result = await traced_client(settings, propagate=True)
+    async with result.client:
+        await (
+            result.client.delete(WorkerScans)
+            .where(WorkerScans.status == WorkerScanStatus.QUEUED)
+            .execute()
+        )
+        result.sent.requests.clear()
+        spans.clear()
+        yield result
+
+
+@pytest.fixture
+async def untraced(settings: Settings) -> AsyncIterator[Traced]:
+    """A scanner whose client does not forward the active trace."""
+    result = await traced_client(settings, propagate=False)
+    async with result.client:
+        yield result

@@ -2,6 +2,7 @@
 
 taskboard demo     walk through the board as two users
 taskboard report   print the progress of every project (secret key)
+taskboard scan     scan the new attachments, printing the spans (secret key)
 taskboard serve    run the HTTP API on http://127.0.0.1:8000
 taskboard login    sign in, kept in a file for the commands below
 taskboard tasks    list your open tasks
@@ -20,8 +21,16 @@ import getpass
 import os
 import secrets
 import sys
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, override
 
+from opentelemetry import trace
+from opentelemetry.sdk.resources import Resource
+from opentelemetry.sdk.trace import TracerProvider
+from opentelemetry.sdk.trace.export import (
+    SimpleSpanProcessor,
+    SpanExporter,
+    SpanExportResult,
+)
 from realtime import RealtimePostgresChangesListenEvent
 from supabase import (
     AsyncClient,
@@ -30,6 +39,7 @@ from supabase import (
     AuthError,
     Client,
     PostgrestAPIError,
+    TracePropagationOptions,
     create_async_client,
     create_client,
 )
@@ -37,6 +47,7 @@ from supabase import (
 from .admin import report
 from .board import Board, NewTask
 from .live import TaskChange, task_changes
+from .scanner import Scanner
 from .session_file import FileSessionStorage, default_session_path
 from .settings import Settings
 from .supabase_schema import MemberRole, ProjectsColor, TasksRow, TaskStatus
@@ -45,6 +56,8 @@ from .timesheet import Timesheet
 if TYPE_CHECKING:
     import uuid
     from collections.abc import AsyncIterator, Mapping, Sequence
+
+    from opentelemetry.sdk.trace import ReadableSpan
 
 DEMO_PASSWORD = "taskboard-demo-password"
 
@@ -196,6 +209,45 @@ def run_report(settings: Settings) -> None:
         print(report(client).render())
 
 
+class OneLineExporter(SpanExporter):
+    """Prints each finished span on one line, with its trace id. A real
+    deployment exports to a collector instead."""
+
+    @override
+    def export(self, spans: Sequence[ReadableSpan]) -> SpanExportResult:
+        for span in spans:
+            context = span.get_span_context()
+            trace_id = trace.format_trace_id(context.trace_id) if context else "?"
+            attributes = " ".join(
+                f"{key}={value}" for key, value in (span.attributes or {}).items()
+            )
+            print(f"span {span.name:<20} trace {trace_id} {attributes}")
+        return SpanExportResult.SUCCESS
+
+
+async def scan(settings: Settings) -> None:
+    if settings.secret_key is None:
+        raise SystemExit("Set SUPABASE_SECRET_KEY to scan the attachments")
+    provider = TracerProvider(resource=Resource.create({"service.name": "taskboard"}))
+    provider.add_span_processor(SimpleSpanProcessor(OneLineExporter()))
+    trace.set_tracer_provider(provider)
+    try:
+        async with await create_async_client(
+            settings.supabase_url,
+            settings.secret_key,
+            trace_propagation=TracePropagationOptions(),
+        ) as client:
+            for row in await Scanner(client).drain():
+                print(
+                    f"Scan {row.id}: {row.status.value}, claim trace "
+                    f"{row.claim_trace_id}, finish trace {row.finish_trace_id}"
+                )
+                if row.error:
+                    print(f"  error: {row.error}")
+    finally:
+        provider.shutdown()
+
+
 def connect(settings: Settings) -> Client:
     """A sync client with the session that `taskboard login` saved."""
     storage = FileSessionStorage(default_session_path(settings.supabase_url))
@@ -251,6 +303,7 @@ def main(argv: Sequence[str] | None = None) -> None:
         "--keep", action="store_true", help="keep the demo project"
     )
     commands.add_parser("report", help="print the progress of every project")
+    commands.add_parser("scan", help="scan the new attachments")
     serve_parser = commands.add_parser("serve", help="run the HTTP API")
     serve_parser.add_argument("--port", type=int, default=8000)
     login_parser = commands.add_parser("login", help="sign in")
@@ -271,6 +324,8 @@ def main(argv: Sequence[str] | None = None) -> None:
             asyncio.run(demo(settings, keep=arguments.keep))
         case "report":
             run_report(settings)
+        case "scan":
+            asyncio.run(scan(settings))
         case "serve":
             import uvicorn
 
