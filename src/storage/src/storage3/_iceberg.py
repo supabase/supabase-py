@@ -7,12 +7,7 @@ from pyiceberg.typedef import EMPTY_DICT, Identifier, Properties
 
 
 class SupabaseRestCatalog(RestCatalog):
-    """pyiceberg's REST catalog without the calls Supabase Storage has no route for.
-
-    Storage's `/v1/config` advertises no `endpoints`, so pyiceberg assumes its
-    default set, sends these requests anyway and turns Storage's 404 into a
-    misleading error, such as a missing namespace.
-    """
+    """pyiceberg's REST catalog without the calls Supabase Storage has no route for."""
 
     @override
     def update_namespace_properties(  # pyrefly: ignore[bad-override]

@@ -200,7 +200,6 @@ def test_generate_pkce_challenge() -> None:
 
 
 def test_validate_expiration_with_expired_timestamp() -> None:
-    # Set expiry to 1 hour ago
     exp = int(datetime.now(UTC).timestamp()) - 3600
 
     with pytest.raises(AuthInvalidJWTError, match="JWT has expired"):
@@ -208,25 +207,21 @@ def test_validate_expiration_with_expired_timestamp() -> None:
 
 
 def test_validate_expiration_with_valid_timestamp() -> None:
-    # Set expiry to 1 hour in the future
     exp = int(datetime.now(UTC).timestamp()) + 3600
 
-    # Should not raise an exception
     validate_expiration(exp)
 
 
 def test_is_http_url() -> None:
     from supabase_auth.helpers import is_http_url
 
-    # Test valid HTTP URLs
     assert is_http_url("http://example.com") is True
     assert is_http_url("https://example.com") is True
     assert is_http_url("https://example.com/path?query=value#fragment") is True
 
-    # Test invalid URLs
     assert is_http_url("ftp://example.com") is False
     assert is_http_url("file:///path/to/file.txt") is False
-    assert is_http_url("example.com") is False  # Missing scheme
+    assert is_http_url("example.com") is False
     assert is_http_url("") is False
     assert is_http_url("not a url") is False
 

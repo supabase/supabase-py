@@ -83,7 +83,6 @@ def test_refreshing_the_session_sends_the_new_token(
     with create_client(URL, PUBLISHABLE_KEY) as client:
         session = sign_up(client)
         assert_signed_in(client, session)
-        # A refresh in the same second as the sign-up gets the same token.
         time.sleep(1)
 
         refreshed = client.auth.refresh_session().session

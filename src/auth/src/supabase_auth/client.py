@@ -154,7 +154,7 @@ class SupabaseAuthHttpClient[
     _jwks: JWKSet
     flow_type: AuthFlowType = "implicit"
     append_flow_id_to_redirects: bool = False
-    _jwks_ttl: float = 600  # 10 minutes
+    _jwks_ttl: float = 600
     _jwks_cached_at: float | None = None
     _jwks_refetch_wait: float = 0
     _jwks_refetch_blocked_until: float = 0
@@ -580,8 +580,6 @@ class SupabaseAuthHttpClient[
         if now < self._jwks_refetch_blocked_until:
             return None
 
-        # Started before the download, as a transport error is raised outside
-        # this generator.
         self._extend_jwks_refetch_wait()
         try:
             refetched = yield from self._download_jwks()
@@ -720,8 +718,6 @@ class AsyncSupabaseAuthClient(
         expiring session, but nothing refreshes it in the background.
         """
         self._session_manager.stop_auto_refresh()
-
-    # Initializations
 
     async def initialize(self, *, url: str | None = None) -> None:
         """
@@ -1014,8 +1010,6 @@ class AsyncSupabaseAuthClient(
             )
         await self._save_session_and_notify(auth_response, event)
         return auth_response
-
-    # Public methods
 
     async def sign_in_anonymously(
         self, *, data: JSON = None, captcha_token: str | None = None
@@ -1847,8 +1841,6 @@ class SyncSupabaseAuthClient(SupabaseAuthHttpClient[SyncHttpIO, _SyncSessionMana
         """
         self._session_manager.stop_auto_refresh()
 
-    # Initializations
-
     def initialize(self, *, url: str | None = None) -> None:
         """
         Signs in from `url`, as `initialize_from_url` does, when it carries
@@ -2128,8 +2120,6 @@ class SyncSupabaseAuthClient(SupabaseAuthHttpClient[SyncHttpIO, _SyncSessionMana
             )
         self._save_session_and_notify(auth_response, event)
         return auth_response
-
-    # Public methods
 
     def sign_in_anonymously(
         self, *, data: JSON = None, captcha_token: str | None = None

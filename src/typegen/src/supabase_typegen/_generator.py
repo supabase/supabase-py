@@ -658,8 +658,6 @@ class _Module:
             )
 
         def foreign_table_described(table: Relation) -> _Table:
-            # A foreign data wrapper that cannot write reports every column of
-            # its tables as not updatable.
             writable = any(column.is_updatable for column in columns[table.id])
             return described(
                 table, is_view=False, insertable=writable, updatable=writable
@@ -1274,7 +1272,6 @@ class _Module:
                     )
                 )
                 continue
-            # A set of scalars has no PostgREST shape to select it by.
             if function.is_set_returning_function:
                 continue
             names[table.relation.id].add(function.name)

@@ -245,7 +245,6 @@ def test_client_upload(
     assert image_info.metadata is not None
     assert image_info.metadata.get("mimetype") == file.mime_type
 
-    # Default cache-control is "3600" seconds and must be stored as max-age=3600
     info = storage_file_client.info(file.bucket_path)
     assert info.cache_control == "max-age=3600"
 
@@ -379,7 +378,6 @@ def test_client_upload_to_signed_url(
     storage_file_client: StorageFileApiClient[SyncHttpIO], file: FileForTesting
 ) -> None:
     """Ensure we can upload to a signed URL with various options"""
-    # Test with content-type
     data = storage_file_client.create_signed_upload_url(file.bucket_path)
 
     storage_file_client.upload_to_signed_url(
@@ -400,7 +398,6 @@ def test_client_upload_to_signed_url(
     info = storage_file_client.info(file.bucket_path)
     assert info.metadata == {"source": "signed-upload"}
 
-    # Test with no options, still applies default cache-control max-age=3600
     data = storage_file_client.create_signed_upload_url(
         f"no_options_{file.bucket_path}"
     )
@@ -412,7 +409,6 @@ def test_client_upload_to_signed_url(
     no_options_info = storage_file_client.info(f"no_options_{file.bucket_path}")
     assert no_options_info.cache_control == "max-age=3600"
 
-    # Test with explicit cache-control
     data = storage_file_client.create_signed_upload_url(f"cached_{file.bucket_path}")
     storage_file_client.upload_to_signed_url(
         f"cached_{file.bucket_path}",
@@ -432,7 +428,6 @@ def test_client_create_signed_url(
         file.bucket_path, file.local_path, content_type=file.mime_type
     )
 
-    # Test basic signed URL
     signed_url = storage_file_client.create_signed_url(file.bucket_path, 60)
     assert signed_url
     with HttpxClient(timeout=None) as client:
@@ -440,7 +435,6 @@ def test_client_create_signed_url(
     response.raise_for_status()
     assert response.content == file.file_content
 
-    # Test with download option
     download_signed_url = storage_file_client.create_signed_url(
         file.bucket_path, 60, download="custom_download.svg"
     )
@@ -455,16 +449,11 @@ def test_client_create_signed_url(
     )
     assert response.content == file.file_content
 
-    # Test with transform options
     transform_signed_url = storage_file_client.create_signed_url(
         file.bucket_path,
         60,
         transform=TransformOptions(width=200, height=200, resize="cover"),
     )
-    # assert "width=200" in transform_signed_url["signedURL"]
-    # assert "height=200" in transform_signed_url["signedURL"]
-    # assert "resize=cover" in transform_signed_url["signedURL"]
-    # assert "format=png" in transform_signed_url["signedURL"]
     assert transform_signed_url
     with HttpxClient(timeout=None) as client:
         response = client.get(transform_signed_url)
@@ -501,14 +490,12 @@ def test_client_get_public_url(
         file.bucket_path, file.local_path, content_type=file.mime_type
     )
 
-    # Test basic public URL
     public_url = storage_file_client_public.get_public_url(file.bucket_path)
     with HttpxClient(timeout=None) as client:
         response = client.get(public_url)
     response.raise_for_status()
     assert response.content == file.file_content
 
-    # Test with download option
     download_url = storage_file_client_public.get_public_url(
         file.bucket_path, download="custom_name.svg"
     )
@@ -521,7 +508,6 @@ def test_client_get_public_url(
     )
     assert response.content == file.file_content
 
-    # Test with transform options
     transform_url = storage_file_client_public.get_public_url(
         file.bucket_path,
         transform=TransformOptions(width=100, height=100, resize="contain"),
@@ -663,21 +649,17 @@ def test_client_copy(
     storage_file_client: StorageFileApiClient[SyncHttpIO], file: FileForTesting
 ) -> None:
     """Ensure we can copy files within a bucket"""
-    # Upload original file
     storage_file_client.upload(
         file.bucket_path, file.local_path, content_type=file.mime_type
     )
 
-    # Copy to new path
     new_path = f"{file.bucket_folder}/copied_{file.name}"
     storage_file_client.copy(file.bucket_path, new_path)
 
-    # Verify both files exist and have same content
     original = storage_file_client.download(file.bucket_path)
     copied = storage_file_client.download(new_path)
     assert original == copied == file.file_content
 
-    # Verify metadata was copied
     page = storage_file_client.list(f"{file.bucket_folder}/")
     copied_info = next((f for f in page.objects if f.name == new_path), None)
     assert copied_info is not None
@@ -689,23 +671,18 @@ def test_client_move(
     storage_file_client: StorageFileApiClient[SyncHttpIO], file: FileForTesting
 ) -> None:
     """Ensure we can move files within a bucket"""
-    # Upload original file
     storage_file_client.upload(
         file.bucket_path, file.local_path, content_type=file.mime_type
     )
 
-    # Move to new path
     new_path = f"{file.bucket_folder}/moved_{file.name}"
     storage_file_client.move(file.bucket_path, new_path)
 
-    # Verify original doesn't exist
     assert not storage_file_client.exists(file.bucket_path)
 
-    # Verify moved file exists with correct content
     moved = storage_file_client.download(new_path)
     assert moved == file.file_content
 
-    # Verify metadata was preserved
     page = storage_file_client.list(f"{file.bucket_folder}/")
     moved_info = next((f for f in page.objects if f.name == new_path), None)
     assert moved_info is not None
@@ -819,18 +796,14 @@ def test_client_remove(
     storage_file_client: StorageFileApiClient[SyncHttpIO], file: FileForTesting
 ) -> None:
     """Ensure we can remove files from a bucket"""
-    # Upload file
     storage_file_client.upload(
         file.bucket_path, file.local_path, content_type=file.mime_type
     )
 
-    # Verify file exists
     assert storage_file_client.exists(file.bucket_path)
 
-    # Remove file
     storage_file_client.remove([file.bucket_path])
 
-    # Verify file no longer exists
     assert not storage_file_client.exists(file.bucket_path)
 
 
@@ -839,7 +812,6 @@ def test_client_remove_multiple(
     multi_file: list[FileForTesting],
 ) -> None:
     """Ensure we can remove multiple files from a bucket"""
-    # Upload files
     paths = []
     for file in multi_file:
         storage_file_client.upload(
@@ -847,14 +819,11 @@ def test_client_remove_multiple(
         )
         paths.append(file.bucket_path)
 
-    # Verify files exist
     for path in paths:
         assert storage_file_client.exists(path)
 
-    # Remove files
     storage_file_client.remove(paths)
 
-    # Verify files no longer exist
     for path in paths:
         assert not storage_file_client.exists(path)
 

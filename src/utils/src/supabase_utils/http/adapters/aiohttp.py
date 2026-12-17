@@ -197,11 +197,8 @@ class AsyncAiohttpSession:
             data=content,
             headers=dict(request.headers),
             timeout=self._timeout(request.timeout, deadline.remaining()),
-            # The packages read the status themselves, so an error status
-            # must come back as a response even on a session that raises.
             raise_for_status=False,
             allow_redirects=False,
-            # Per request middlewares replace the session ones, so keep those.
             middlewares=(*self.client._middlewares, sent),
         )
 

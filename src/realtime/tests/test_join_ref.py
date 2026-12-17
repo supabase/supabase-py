@@ -13,11 +13,6 @@ from realtime.message import (
 )
 from realtime.types import ChannelEvents
 
-# SDK-1526: the Realtime protocol requires every client-sent event (join, leave,
-# broadcast, presence track/untrack) to carry the channel's current `join_ref` so
-# the server can detect stale messages after a rejoin.
-# See: https://supabase.com/docs/guides/realtime/protocol#client-sent-events
-
 HOST = "127.0.0.1"
 PUBLISHABLE_KEY = "my-publishable-key"
 MessageParser: TypeAdapter[ClientMessage] = TypeAdapter(ClientMessage)

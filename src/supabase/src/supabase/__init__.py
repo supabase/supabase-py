@@ -112,8 +112,6 @@ from .types import (
     StorageClientOptions,
     TracePropagationOptions,
 )
-
-# Version
 from .version import __version__
 
 __all__ = [

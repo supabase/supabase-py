@@ -90,7 +90,6 @@ def test_jwks_ttl_cache_behavior(
 ) -> None:
     spy = mocker.spy(auth_client.executor.session, "send")
 
-    # First call should fetch JWKS from endpoint
     credentials = mock_user_credentials()
     user = (
         auth_client.sign_up(email=credentials.email, password=credentials.password)
@@ -101,21 +100,17 @@ def test_jwks_ttl_cache_behavior(
 
     first_call_count = spy.call_count
 
-    # Second call within TTL should use cache
     auth_client.get_claims()
-    assert spy.call_count == first_call_count  # No additional JWKS request
+    assert spy.call_count == first_call_count
 
-    # Mock time to be after TTL expiry
     original_time = time.time
     try:
         mock_time = mocker.patch("time.time")
-        mock_time.return_value = original_time() + 601  # TTL is 600 seconds
+        mock_time.return_value = original_time() + 601
 
-        # Call after TTL expiry should fetch fresh JWKS
         auth_client.get_claims()
-        assert spy.call_count == first_call_count + 1  # One more JWKS request
+        assert spy.call_count == first_call_count + 1
     finally:
-        # Restore original time function
         mocker.patch("time.time", original_time)
 
 
@@ -124,23 +119,18 @@ def test_set_session_with_valid_tokens(
 ) -> None:
     credentials = mock_user_credentials()
 
-    # First sign up to get valid tokens
     signup_response = auth_client.sign_up(
         email=credentials.email, password=credentials.password
     )
     assert signup_response.session is not None
 
-    # Get the tokens from the signup response
     access_token = signup_response.session.access_token
     refresh_token = signup_response.session.refresh_token
 
-    # Clear the session
     auth_client._session_manager.remove_session()
 
-    # Set the session with the tokens
     response = auth_client.set_session(access_token, refresh_token)
 
-    # Verify the response
     assert response.session is not None
     assert response.session.access_token == access_token
     assert response.session.refresh_token == refresh_token
@@ -153,32 +143,26 @@ def test_set_session_with_expired_token(
 ) -> None:
     credentials = mock_user_credentials()
 
-    # First sign up to get valid tokens
     signup_response = auth_client.sign_up(
         email=credentials.email, password=credentials.password
     )
     assert signup_response.session is not None
 
-    # Get the tokens from the signup response
     access_token = signup_response.session.access_token
     refresh_token = signup_response.session.refresh_token
 
-    # Clear the session
     auth_client._session_manager.remove_session()
 
-    # Create an expired token by modifying the JWT
     expired_token = access_token.split(".")
     payload = decode_jwt(access_token).payload
-    payload.exp = int(time.time()) - 3600  # Set expiry to 1 hour ago
+    payload.exp = int(time.time()) - 3600
     expired_token[1] = encode(
         payload.model_dump(exclude_none=True), GOTRUE_JWT_SECRET, algorithm="HS256"
     ).split(".")[1]
     expired_access_token = ".".join(expired_token)
 
-    # Set the session with the expired token
     response = auth_client.set_session(expired_access_token, refresh_token)
 
-    # Verify the response has a new access token (refreshed)
     assert response.session is not None
     assert response.session.access_token != expired_access_token
     assert response.session.refresh_token != refresh_token
@@ -191,28 +175,23 @@ def test_set_session_without_refresh_token(
 ) -> None:
     credentials = mock_user_credentials()
 
-    # First sign up to get valid tokens
     signup_response = auth_client.sign_up(
         email=credentials.email, password=credentials.password
     )
     assert signup_response.session is not None
 
-    # Get the access token from the signup response
     access_token = signup_response.session.access_token
 
-    # Clear the session
     auth_client._session_manager.remove_session()
 
-    # Create an expired token
     expired_token = access_token.split(".")
     payload = decode_jwt(access_token).payload
-    payload.exp = int(time.time()) - 3600  # Set expiry to 1 hour ago
+    payload.exp = int(time.time()) - 3600
     expired_token[1] = encode(
         payload.model_dump(exclude_none=True), GOTRUE_JWT_SECRET, algorithm="HS256"
     ).split(".")[1]
     expired_access_token = ".".join(expired_token)
 
-    # Try to set the session with an expired token but no refresh token
     with pytest.raises(AuthSessionMissingError):
         auth_client.set_session(expired_access_token, "")
 
@@ -220,7 +199,6 @@ def test_set_session_without_refresh_token(
 def test_set_session_with_invalid_token(
     auth_client: SyncSupabaseAuthClient,
 ) -> None:
-    # Try to set the session with invalid tokens
     with pytest.raises(AuthInvalidJWTError):
         auth_client.set_session("invalid.token.here", "invalid_refresh_token")
 
@@ -228,11 +206,9 @@ def test_set_session_with_invalid_token(
 def test_mfa_enroll(auth_client_with_session: SyncSupabaseAuthClient) -> None:
     credentials = mock_user_credentials()
 
-    # First sign up to get a valid session
     _signup_response = auth_client_with_session.sign_up(
         email=credentials.email, password=credentials.password
     )
-    # Test MFA enrollment
     enroll_response = auth_client_with_session.mfa.enroll(
         MFAEnroll.totp(issuer="test-issuer", friendly_name="test-factor")
     )
@@ -247,18 +223,15 @@ def test_mfa_enroll(auth_client_with_session: SyncSupabaseAuthClient) -> None:
 def test_mfa_challenge(auth_client: SyncSupabaseAuthClient) -> None:
     credentials = mock_user_credentials()
 
-    # First sign up to get a valid session
     signup_response = auth_client.sign_up(
         email=credentials.email, password=credentials.password
     )
     assert signup_response.session is not None
 
-    # Enroll a factor first
     enroll_response = auth_client.mfa.enroll(
         MFAEnroll.totp(issuer="test-issuer", friendly_name="test-factor")
     )
 
-    # Test MFA challenge
     challenge_response = auth_client.mfa.challenge(factor_id=enroll_response.id)
     assert challenge_response.id is not None
     assert challenge_response.expires_at is not None
@@ -267,18 +240,15 @@ def test_mfa_challenge(auth_client: SyncSupabaseAuthClient) -> None:
 def test_mfa_unenroll(auth_client: SyncSupabaseAuthClient) -> None:
     credentials = mock_user_credentials()
 
-    # First sign up to get a valid session
     signup_response = auth_client.sign_up(
         email=credentials.email, password=credentials.password
     )
     assert signup_response.session is not None
 
-    # Enroll a factor first
     enroll_response = auth_client.mfa.enroll(
         MFAEnroll.totp(issuer="test-issuer", friendly_name="test-factor")
     )
 
-    # Test MFA unenroll
     unenroll_response = auth_client.mfa.unenroll(factor_id=enroll_response.id)
     assert unenroll_response.id == enroll_response.id
 
@@ -286,18 +256,15 @@ def test_mfa_unenroll(auth_client: SyncSupabaseAuthClient) -> None:
 def test_mfa_list_factors(auth_client: SyncSupabaseAuthClient) -> None:
     credentials = mock_user_credentials()
 
-    # First sign up to get a valid session
     signup_response = auth_client.sign_up(
         email=credentials.email, password=credentials.password
     )
     assert signup_response.session is not None
 
-    # Enroll a factor first
     auth_client.mfa.enroll(
         MFAEnroll.totp(issuer="test-issuer", friendly_name="test-factor")
     )
 
-    # Test MFA list factors
     list_response = auth_client.mfa.list_factors()
     assert len(list_response.all) == 1
 
@@ -307,55 +274,45 @@ def test_get_authenticator_assurance_level(
 ) -> None:
     credentials = mock_user_credentials()
 
-    # Without a session, should return null values
     aal_response = auth_client.mfa.get_authenticator_assurance_level()
     assert aal_response.current_level is None
     assert aal_response.next_level is None
     assert aal_response.current_authentication_methods == []
 
-    # Sign up to get a valid session
     signup_response = auth_client.sign_up(
         email=credentials.email, password=credentials.password
     )
     assert signup_response.session is not None
 
-    # With a session, should return authentication methods
     aal_response = auth_client.mfa.get_authenticator_assurance_level()
-    # Basic auth will have password as an authentication method
     assert aal_response.current_authentication_methods is not None
 
 
 def test_get_user_identities(auth_client: SyncSupabaseAuthClient) -> None:
     credentials = mock_user_credentials()
 
-    # Sign up to get a valid session
     signup_response = auth_client.sign_up(
         email=credentials.email, password=credentials.password
     )
     assert signup_response.session is not None
 
-    # New users won't have any identities yet, but the call should work
     identities_response = auth_client.get_user_identities()
     assert identities_response is not None
-    # For a new user, identities will be an empty list or None
     assert hasattr(identities_response, "identities")
 
 
 def test_sign_in_with_password(auth_client: SyncSupabaseAuthClient) -> None:
     credentials = mock_user_credentials()
 
-    # First create a user we can sign in with
     signup_response = auth_client.sign_up(
         email=credentials.email, password=credentials.password
     )
     assert signup_response.session is not None
 
-    # Test signing in with the same credentials (email)
     signin_response = auth_client.sign_in_with_password(
         email=credentials.email, password=credentials.password
     )
 
-    # Verify the response has a valid session and user
     assert signin_response.session is not None
     assert signin_response.user is not None
     assert signin_response.user.email == credentials.email
@@ -381,7 +338,6 @@ def test_sign_out(auth_client: SyncSupabaseAuthClient) -> None:
         email=credentials.email, password=credentials.password
     )
 
-    # Verify the response has a valid session and user
     assert signin_response.session is not None
     assert signin_response.user is not None
     assert signin_response.user.email == credentials.email

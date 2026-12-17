@@ -48,8 +48,6 @@ if TYPE_CHECKING:
     from supabase_utils.types import JSON
 
 
-# used to not send non-required values as `null`
-# for they cannot be null
 def remove_none(**kwargs: JSON) -> JSON:
     return {key: val for key, val in kwargs.items() if val is not None}
 

@@ -73,13 +73,12 @@ def test_errors_can_be_pickled() -> None:
 
 
 def test_error_message_types() -> None:
-    # Test that errors handle different message types appropriately
     test_cases = [
         "Simple string",
         "String with unicode: 你好",
         "String with special chars: !@#$%^&*()",
-        "",  # Empty string
-        "A" * 1000,  # Long string
+        "",
+        "A" * 1000,
     ]
 
     for message in test_cases:

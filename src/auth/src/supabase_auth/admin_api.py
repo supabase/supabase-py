@@ -661,8 +661,6 @@ class SupabaseAuthAdmin[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
         _check_sign_out_scope(scope)
         yield from _logout(jwt, scope)
 
-    # User Admin API
-
     @handle_http_io
     def create_user(self, attributes: AdminUserAttributes) -> HttpMethod[UserResponse]:
         """

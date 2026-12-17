@@ -18,7 +18,6 @@ from pydantic import (
 if TYPE_CHECKING:
     from supabase_utils.types import JSON
 
-# Constants
 DEFAULT_TIMEOUT = 10
 PHOENIX_CHANNEL = "phoenix"
 PROTOCOL_VERSION = "2.0.0"
@@ -53,11 +52,9 @@ def validate_push_options(timeout: float, max_queued_messages: int) -> None:
         )
 
 
-# Type variables and custom types
 type Callback[**T_ParamSpec, T_Retval] = Callable[T_ParamSpec, T_Retval]
 
 
-# Enums
 class ChannelEvents(str, Enum):
     """
     ChannelEvents are a bunch of constant strings that are defined according to
@@ -118,7 +115,6 @@ class RealtimeSubscribeStates(str, Enum):
     CHANNEL_ERROR = "CHANNEL_ERROR"
 
 
-# Literals
 class RealtimePostgresChangesListenEvent(str, Enum):
     ALL = "*"
     INSERT = "INSERT"

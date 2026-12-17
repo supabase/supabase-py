@@ -146,8 +146,7 @@ class _HttpTableExecutor[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
         return hash((type(self), id(self.client)))
 
     def _headers(self) -> Headers:
-        """The headers of the client as they are now, so that a request sent
-        later carries the current access token, with `typed-api` among the
+        """The current headers of the client, with `typed-api` among the
         features of `X-Client-Info`."""
         return self.client.default_headers.with_client_info_features((_TYPED_API,))
 

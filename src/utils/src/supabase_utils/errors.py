@@ -45,6 +45,4 @@ class SupabaseError(Exception):
         the client named it."""
 
     def __reduce__(self) -> tuple[Any, ...]:
-        # The constructors of the subclasses take different arguments than the
-        # ones stored in `args`, so rebuild from the instance state instead.
         return (_rebuild, (type(self), self.args, self.__dict__))

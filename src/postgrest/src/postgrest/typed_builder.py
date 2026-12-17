@@ -703,8 +703,7 @@ class TypedMutationBuilder[Executor: (TableExecutor, AsyncTableExecutor), Row]:
         return the request that can run.
 
         Returns:
-            Nothing, since it always raises. The return type is `Any` so that
-            awaiting it on an async client adds no second error.
+            Nothing, since it always raises.
 
         Raises:
             TypeError: Always, since the rows to affect are not chosen yet.

@@ -455,8 +455,6 @@ class _AsyncSessionManager(_SessionManagerCommon[AsyncHttpIO]):
         return session
 
     async def _auto_refresh_tick(self, refresh_token: str | None) -> None:
-        # The timer that fired is spent. Forgetting it here keeps the refresh
-        # below from cancelling the very task that runs it.
         self.refresh_token_timer = None
         await self._refresh_or_retry(scheduled_for=refresh_token)
 
@@ -698,7 +696,6 @@ class _SyncSessionManager(_SessionManagerCommon[SyncHttpIO]):
         return session
 
     def _auto_refresh_tick(self, refresh_token: str | None) -> None:
-        # The timer that fired is spent, like in the async manager.
         self.refresh_token_timer = None
         self._refresh_or_retry(scheduled_for=refresh_token)
 

@@ -290,8 +290,7 @@ class StorageFileApiClient[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
 
     @property
     def default_headers(self) -> Headers:
-        """The headers of the storage client, read for every request, so that
-        a token the client got since this bucket was opened is sent."""
+        """The current headers of the storage client."""
         return self.client.default_headers
 
     def __post_init__(self) -> None:
@@ -391,7 +390,7 @@ class StorageFileApiClient[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
         return _parse_upload_response(response, "/".join(path_parts))
 
     def _make_signed_url(self, signed_url: str, url_query: URLQuery) -> str:
-        url = URL(signed_url[1:])  # ignore starting slash
+        url = URL(signed_url[1:])
         signed = self.base_url.join(url).extend_query(url_query.as_query())
         return str(signed)
 
@@ -454,7 +453,6 @@ class StorageFileApiClient[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
         data = SignedUrlsJsonResponse.validate_json(response.content)
         signed_urls = []
         for item in data:
-            # Prepare URL
             url = (
                 self._make_signed_url(item.signed_url, url_query)
                 if item.signed_url
@@ -754,7 +752,7 @@ class StorageFileApiClient[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
         Returns:
             The information of the file.
         """
-        path_parts: tuple[str, ...] = relative_path_to_parts(path)  # split paths by /
+        path_parts: tuple[str, ...] = relative_path_to_parts(path)
         query = URLQuery.empty()
         if version_id is not None:
             query = query.set("versionId", version_id)
