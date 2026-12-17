@@ -67,7 +67,6 @@ class StorageAPIErrorMessage(BaseModel, validate_by_name=True):
     code: str | None = None
 
 
-# Kept as an alias: the vector endpoints return the same error body.
 VectorBucketErrorMessage = StorageAPIErrorMessage
 
 

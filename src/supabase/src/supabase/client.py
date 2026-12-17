@@ -310,10 +310,8 @@ class SupabaseClient[
     def table(self, table_name: str) -> RequestBuilder[HttpIO]:
         """Perform a table operation.
 
-        It returns the string builder of the table named `table_name`. Note
-        that the supabase client uses the `from` method, but in Python,
-        this is a reserved keyword, so we have elected to use the name
-        `table`. Alternatively you can use the `.from_()` method.
+        It returns the string builder of the table named `table_name`, like
+        `from_()`.
 
         The typed queries of a `Table` subclass start from `select`,
         `insert`, `update` and `delete` instead.

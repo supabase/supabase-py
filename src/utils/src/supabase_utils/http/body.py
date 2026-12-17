@@ -43,8 +43,6 @@ class FileContent:
             return
         position = self.start
         while True:
-            # A retry can iterate while a worker thread of the abandoned
-            # attempt still reads, so every read seeks to its own position.
             with self._lock:
                 self.file.seek(position)
                 chunk = self.file.read(CHUNK_SIZE)

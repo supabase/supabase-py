@@ -43,8 +43,8 @@ Provider = Literal[
     "slack_oidc",
     "spotify",
     "twitch",
-    "twitter",  # Uses OAuth 1.0a
-    "x",  # Uses OAuth 2.0
+    "twitter",
+    "x",
     "workos",
     "zoom",
 ]
@@ -214,8 +214,6 @@ class Session(BaseModel):
     @model_validator(mode="after")
     def validator(self) -> Session:
         if self.expires_at is None:
-            # A session without a lifetime expires now and is refreshed on
-            # its first use, instead of being dropped as unusable.
             self.expires_at = _expires_at_from_now(self.expires_in)
         return self
 

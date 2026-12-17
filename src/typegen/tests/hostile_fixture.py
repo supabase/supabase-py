@@ -249,7 +249,6 @@ HOSTILE_COMMENT = (
     "    and an indented line\u2028after a line separator"
 )
 
-# Relation ids.
 CLASS_TABLE = 100
 TABLE_TABLE = 101
 PEOPLE = 102
@@ -263,7 +262,6 @@ READ_ONLY_REMOTE = 109
 LEGACY_VIEW = 110
 FUNCTIONS_TABLE = 111
 
-# User type ids.
 STATUS = 200
 ADDRESS = 201
 GEO = 202

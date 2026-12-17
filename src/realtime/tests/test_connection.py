@@ -130,7 +130,6 @@ async def test_broadcast_events(socket: RealtimeClient) -> None:
         "test-broadcast",
         options=channel_options,
     ) as chan:
-        # Send 3 broadcast events
         for i in range(3):
             await chan.send_broadcast("test-event", {"message": f"Event {i + 1}"})
 
@@ -620,7 +619,6 @@ async def test_subscribe_to_private_channel_with_broadcast_replay(
     topic = "test-channel"
     event = "broadcast"
 
-    # Calculate replay timestamp
     ten_mins_ago = datetime.datetime.now(datetime.UTC) - datetime.timedelta(minutes=10)
     ten_mins_ago_ms = int(ten_mins_ago.timestamp() * 1000)
 

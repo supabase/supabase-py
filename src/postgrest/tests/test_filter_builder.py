@@ -141,14 +141,12 @@ def test_contains(filter_request_builder: BaseFilterRequestBuilder) -> None:
 def test_contains_dictionary(filter_request_builder: BaseFilterRequestBuilder) -> None:
     builder = filter_request_builder.contains("x", {"a": "b"})
 
-    # {"a":"b"}
     assert builder.request.query.get("x") == 'cs.{"a": "b"}'
 
 
 def test_contains_any_item(filter_request_builder: BaseFilterRequestBuilder) -> None:
     builder = filter_request_builder.contains("x", ["a", "b"])
 
-    # {a,b}
     assert builder.request.query.get("x") == "cs.{a,b}"
 
 
@@ -191,7 +189,6 @@ def test_overlaps_non_string_items(
 def test_contains_in_list(filter_request_builder: BaseFilterRequestBuilder) -> None:
     builder = filter_request_builder.contains("x", '[{"a": "b"}]')
 
-    # [{"a":+"b"}] (the + represents the space)
     assert builder.request.query.get("x") == 'cs.[{"a": "b"}]'
 
 
@@ -258,7 +255,6 @@ def test_range_greater_than_or_equal_to(
         "x", "2000-01-02 08:30", "2000-01-02 09:30"
     )
 
-    # {a,["b",+"c"]}
     assert builder.request.query.get("x") == "nxl.(2000-01-02 08:30,2000-01-02 09:30)"
 
 
@@ -267,7 +263,6 @@ def test_range_less_than(filter_request_builder: BaseFilterRequestBuilder) -> No
         "x", "2000-01-02 08:30", "2000-01-02 09:30"
     )
 
-    # {a,["b",+"c"]}
     assert builder.request.query.get("x") == "sl.(2000-01-02 08:30,2000-01-02 09:30)"
 
 
@@ -278,7 +273,6 @@ def test_range_less_than_or_equal_to(
         "x", "2000-01-02 08:30", "2000-01-02 09:30"
     )
 
-    # {a,["b",+"c"]}
     assert builder.request.query.get("x") == "nxr.(2000-01-02 08:30,2000-01-02 09:30)"
 
 
@@ -287,14 +281,12 @@ def test_range_adjacent(filter_request_builder: BaseFilterRequestBuilder) -> Non
         "x", "2000-01-02 08:30", "2000-01-02 09:30"
     )
 
-    # {a,["b",+"c"]}
     assert builder.request.query.get("x") == "adj.(2000-01-02 08:30,2000-01-02 09:30)"
 
 
 def test_overlaps(filter_request_builder: BaseFilterRequestBuilder) -> None:
     builder = filter_request_builder.overlaps("x", ["is:closed", "severity:high"])
 
-    # {a,["b",+"c"]}
     assert builder.request.query.get("x") == "ov.{is:closed,severity:high}"
 
 
@@ -305,7 +297,6 @@ def test_overlaps_with_timestamp_range(
         "x", "[2000-01-01 12:45, 2000-01-01 13:15)"
     )
 
-    # {a,["b",+"c"]}
     assert builder.request.query.get("x") == "ov.[2000-01-01 12:45, 2000-01-01 13:15)"
 
 

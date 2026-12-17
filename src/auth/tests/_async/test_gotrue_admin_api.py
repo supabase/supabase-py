@@ -427,7 +427,6 @@ async def test_get_oauth_client(
     secret_key_api_client: AsyncSupabaseAuthAdmin,
 ) -> None:
     """Test getting an OAuth client by ID."""
-    # First create a client
     create_response = await secret_key_api_client.oauth.create_client(
         CreateOAuthClientParams(
             client_name="Test OAuth Client for Get",
@@ -441,12 +440,10 @@ async def test_get_oauth_client(
         assert response.client.client_id == client_id
 
 
-# Server is not yet released, so this test is not yet relevant.
 async def test_update_oauth_client(
     secret_key_api_client: AsyncSupabaseAuthAdmin,
 ) -> None:
     """Test updating an OAuth client."""
-    # First create a client
     create_response = await secret_key_api_client.oauth.create_client(
         CreateOAuthClientParams(
             client_name="Test OAuth Client for Update",
@@ -469,7 +466,6 @@ async def test_delete_oauth_client(
     secret_key_api_client: AsyncSupabaseAuthAdmin,
 ) -> None:
     """Test deleting an OAuth client."""
-    # First create a client
     create_response = await secret_key_api_client.oauth.create_client(
         CreateOAuthClientParams(
             client_name="Test OAuth Client for Delete",
@@ -485,7 +481,6 @@ async def test_regenerate_oauth_client_secret(
     secret_key_api_client: AsyncSupabaseAuthAdmin,
 ) -> None:
     """Test regenerating an OAuth client secret."""
-    # First create a client
     create_response = await secret_key_api_client.oauth.create_client(
         CreateOAuthClientParams(
             client_name="Test OAuth Client for Regenerate",

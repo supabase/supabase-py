@@ -26,8 +26,6 @@ import re
 import sys
 from pathlib import Path
 
-# The other names griffe reads a section under, or a name it does not read,
-# and the one to write instead.
 RENAMED = {
     "Arguments": "Args",
     "Params": "Args",
@@ -45,7 +43,6 @@ RENAMED = {
     "Warnings": "Warning",
 }
 
-# The Google section for each NumPy section.
 NUMPY_SECTIONS = {
     "Parameters": "Args",
     "Other Parameters": "Other Parameters",
@@ -65,7 +62,6 @@ FIELD = re.compile(
     r"^\s*:(param|parameter|arg|argument|key|keyword|type|raises?|except"
     r"|exception|returns?|rtype|yields?|ytype|var|ivar|cvar|vartype)\b[^:]*:"
 )
-# The Google section for each kind of Sphinx field. An attribute field has none.
 FIELD_SECTIONS = {
     "param": "Args",
     "parameter": "Args",

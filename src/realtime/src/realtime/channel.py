@@ -1334,7 +1334,6 @@ class RealtimeChannel(Generic[Change]):
             )
             await self.socket._close_if_unused()
 
-    # Presence methods
     async def track(self, user_status: Mapping[str, JSON]) -> None:
         """
         Publish the presence of this connection, or replace it.
@@ -1419,7 +1418,6 @@ class RealtimeChannel(Generic[Change]):
         with _raise_not_connected(self.socket, func_name, self.topic):
             await self.socket._send_no_wait(message)
 
-    # Broadcast methods
     async def send_broadcast(
         self,
         event: str,
@@ -1591,8 +1589,6 @@ class RealtimeChannel(Generic[Change]):
             originate=self.socket.originate_traces,
         )
         return request
-
-    # Internal methods
 
     def _check_persist(
         self, func_name: str, persist: BroadcastPersistence | None

@@ -22,8 +22,6 @@ def is_loopback_host(host: str | None) -> bool:
     except ValueError:
         return False
     if isinstance(address, ipaddress.IPv4Address):
-        # Browsers and inet_aton read a part with a leading zero as octal, so
-        # 0127.0.0.1 is 87.0.0.1 to them. Only the canonical form is trusted.
         return address in _IPV4_LOOPBACK and str(address) == host
     return address == _IPV6_LOOPBACK
 

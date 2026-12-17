@@ -93,7 +93,6 @@ async def test_refreshing_the_session_sends_the_new_token(
     async with await create_async_client(URL, PUBLISHABLE_KEY) as client:
         session = await sign_up(client)
         await assert_signed_in(client, session)
-        # A refresh in the same second as the sign-up gets the same token.
         await asyncio.sleep(1)
 
         refreshed = (await client.auth.refresh_session()).session

@@ -74,7 +74,6 @@ from .utils import (
 
 
 class QueryArgs(NamedTuple):
-    # groups the method, json, headers and params for a query in a single object
     method: HTTPRequestMethod
     params: URLQuery
     headers: Headers
@@ -956,11 +955,8 @@ class BaseFilterRequestBuilder:
         self: Self, column: str, value: Iterable[FilterValue] | str | dict[str, JSON]
     ) -> Self:
         if isinstance(value, str):
-            # range types can be inclusive '[', ']' or exclusive '(', ')' so just
-            # keep it simple and accept a string
             return self.filter(column, FilterOperator.CONTAINS, value)
         if not isinstance(value, dict) and isinstance(value, Iterable):
-            # Expected to be some type of iterable
             return self.filter(
                 column, FilterOperator.CONTAINS, _sanitize_array_param(value)
             )
@@ -971,7 +967,6 @@ class BaseFilterRequestBuilder:
         self: Self, column: str, value: Iterable[FilterValue] | str | dict[str, JSON]
     ) -> Self:
         if isinstance(value, str):
-            # range
             return self.filter(column, FilterOperator.CONTAINED_BY, value)
         if not isinstance(value, dict) and isinstance(value, Iterable):
             return self.filter(
@@ -983,8 +978,6 @@ class BaseFilterRequestBuilder:
         self: Self, column: str, value: Iterable[FilterValue] | str | dict[str, JSON]
     ) -> Self:
         if isinstance(value, str):
-            # range types can be inclusive '[', ']' or exclusive '(', ')' so just
-            # keep it simple and accept a string
             return self.filter(column, FilterOperator.OVERLAPS, value)
         if not isinstance(value, dict) and isinstance(value, Iterable):
             return self.filter(

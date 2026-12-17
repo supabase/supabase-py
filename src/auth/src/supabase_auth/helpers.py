@@ -189,8 +189,6 @@ def _handle_error_response(response: Response) -> AuthError:
     try:
         raw_error = RawAPIError.model_validate_json(response.content)
     except ValidationError:
-        # A gateway or rate limiter answers with its own page, not with an
-        # auth error. The status still says the request may succeed later.
         if _is_retryable_status(response.status_code):
             return AuthRetryableError(
                 "Unexpected error: Unable to parse API error",
@@ -241,15 +239,11 @@ def _handle_error_response(response: Response) -> AuthError:
 
 
 def _str_from_base64url(base64url: str) -> str:
-    # Addding padding otherwise the following error happens:
-    # binascii.Error: Incorrect padding
     base64url_with_padding = base64url + "=" * (-len(base64url) % 4)
     return urlsafe_b64decode(base64url_with_padding).decode("utf-8")
 
 
 def base64url_to_bytes(base64url: str) -> bytes:
-    # Addding padding otherwise the following error happens:
-    # binascii.Error: Incorrect padding
     base64url_with_padding = base64url + "=" * (-len(base64url) % 4)
     return urlsafe_b64decode(base64url_with_padding)
 
@@ -289,7 +283,6 @@ def generate_pkce_verifier(length: int = 64) -> str:
     if length < 43 or length > 128:
         raise ValueError("PKCE verifier length must be between 43 and 128 characters")
 
-    # Define characters that can be used in the PKCE verifier
     charset = string.ascii_letters + string.digits + "-._~"
 
     return "".join(secrets.choice(charset) for _ in range(length))
@@ -297,7 +290,6 @@ def generate_pkce_verifier(length: int = 64) -> str:
 
 def generate_pkce_challenge(code_verifier: str) -> str:
     """Generate a code challenge from a PKCE verifier."""
-    # Hash the verifier using SHA-256
     verifier_bytes = code_verifier.encode("utf-8")
     sha256_hash = hashlib.sha256(verifier_bytes).digest()
 

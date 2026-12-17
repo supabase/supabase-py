@@ -143,7 +143,6 @@ async def test_async_auto_refresh_persists_the_rotated_session_with_a_suspending
     class SuspendingStorage(AsyncMemoryStorage):
         @override
         async def set_item(self, key: str, value: str) -> None:
-            # A database or file backed storage yields to the event loop.
             await asyncio.sleep(0)
             await super().set_item(key, value)
 

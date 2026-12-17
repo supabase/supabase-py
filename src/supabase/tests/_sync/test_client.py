@@ -235,23 +235,19 @@ def test_httpx_client_base_url_isolation(create_client: SyncClientCallable) -> N
     Storage requests to hit the wrong endpoint (404 errors).
     See: https://github.com/supabase/supabase-py/issues/1244
     """
-    # Create client with shared httpx instance
     with create_client(url, key) as client:
-        # Access storage and capture its base_url
         storage = client.storage
         storage_base_url = str(storage.base_url).rstrip("/")
         assert storage_base_url.endswith("/storage/v1"), (
             f"Expected storage base_url to end with '/storage/v1', got {storage_base_url}"
         )
 
-        # Access postgrest (this should NOT mutate storage's base_url)
         postgrest = client.postgrest
         postgrest_base_url = str(postgrest.base_url).rstrip("/")
         assert postgrest_base_url.endswith("/rest/v1"), (
             f"Expected postgrest base_url to end with '/rest/v1', got {postgrest_base_url}"
         )
 
-        # Verify storage still has the correct base_url
         storage_base_url_after = str(storage.base_url).rstrip("/")
         assert storage_base_url_after.endswith("/storage/v1"), (
             f"Storage base_url was mutated! Expected '/storage/v1', got {storage_base_url_after}"

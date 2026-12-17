@@ -9,8 +9,6 @@ import pytest
 from pydantic import BaseModel, Field
 from supabase_utils.http.headers import Headers
 from supabase_utils.http.io import SyncHttpIO
-
-# Import the class to test
 from supabase_utils.http.request import (
     HTTPRequestMethod,
     Request,
@@ -103,9 +101,7 @@ def test_set_auth_valid_token() -> None:
     valid_token = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.dozjgNryP4J3jVmNHl0w5N_XgL0n3I9PlFUP0THsR8U"
     assert client.default_headers.get("Authorization") is None
     client.set_auth("")
-    assert (
-        client.default_headers["Authorization"] == "Bearer "
-    )  # just to ensure that authorization field is non-empty beforehand
+    assert client.default_headers["Authorization"] == "Bearer "
     client.set_auth(valid_token)
     assert client.default_headers["Authorization"] == f"Bearer {valid_token}"
 
@@ -128,7 +124,6 @@ def test_invoke_with_region() -> None:
     client = client_returning(content=b'{"message": "success"}', status=200)
     response = client.invoke("test-function", region=FunctionRegion.US_EAST_1)
     assert response.request.headers["x-region"] == "us-east-1"
-    # Check that the URL contains the forceFunctionRegion query parameter
     assert response.request.url.query["forceFunctionRegion"] == "us-east-1"
 
 
