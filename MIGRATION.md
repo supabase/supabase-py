@@ -582,6 +582,16 @@ The URL and the HTTP session are positional and required. `AsyncHttpxSession`
 and `HttpxSession` are in `supabase_utils.http.adapters.httpx` and wrap an httpx
 client.
 
+### The admin API is `auth_admin`
+
+The auth client has no `admin`. The admin client is `auth_admin` on the supabase
+client. It always sends the API key, so a sign-in on the same client does not
+change it.
+
+| Before                           | After                            |
+| -------------------------------- | -------------------------------- |
+| `client.auth.admin.list_users()` | `client.auth_admin.list_users()` |
+
 ### Sign-in methods take keyword arguments
 
 The sign-in methods take keyword arguments instead of a dictionary of

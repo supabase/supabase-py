@@ -452,6 +452,124 @@ async def test_async_functions_send_a_custom_authorization_header_with_a_new_for
     assert requests[0].headers.get("authorization") == "Bearer customjwt"
 
 
+def user_list_transport(requests: list[httpx.Request]) -> httpx.MockTransport:
+    def handler(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        return httpx.Response(200, json={"users": [], "aud": "authenticated"})
+
+    return httpx.MockTransport(handler)
+
+
+@pytest.mark.parametrize("key", SECRET_KEYS)
+def test_sync_auth_admin_sends_the_api_key_after_a_sign_in(key: str) -> None:
+    requests: list[httpx.Request] = []
+    with SyncHttpxClient(transport=user_list_transport(requests)) as http_client:
+        client = Client(
+            URL, key, HttpxSession(client=http_client), headers={"X-Custom": "1"}
+        )
+        client.auth._session_manager.notify_all_subscribers(
+            AuthStateChange(
+                AuthChangeEvent.SIGNED_IN, MagicMock(access_token="userjwt")
+            )
+        )
+        client.auth_admin.list_users()
+        client.with_token("userjwt").auth_admin.list_users()
+
+    assert len(requests) == 2
+    for request in requests:
+        assert request.url.path == "/auth/v1/admin/users"
+        assert request.headers.get("apikey") == key
+        assert request.headers.get("authorization") == f"Bearer {key}"
+        assert request.headers.get("x-custom") == "1"
+        assert request.headers.get("x-client-info", "").startswith("supabase-py/")
+
+
+@pytest.mark.parametrize("key", SECRET_KEYS)
+async def test_async_auth_admin_sends_the_api_key_after_a_sign_in(key: str) -> None:
+    requests: list[httpx.Request] = []
+    async with AsyncHttpxClient(transport=user_list_transport(requests)) as http_client:
+        client = AsyncClient(
+            URL, key, AsyncHttpxSession(client=http_client), headers={"X-Custom": "1"}
+        )
+        client.auth._session_manager.notify_all_subscribers(
+            AuthStateChange(
+                AuthChangeEvent.SIGNED_IN, MagicMock(access_token="userjwt")
+            )
+        )
+        await client.auth_admin.list_users()
+        await client.with_token("userjwt").auth_admin.list_users()
+
+    assert len(requests) == 2
+    for request in requests:
+        assert request.url.path == "/auth/v1/admin/users"
+        assert request.headers.get("apikey") == key
+        assert request.headers.get("authorization") == f"Bearer {key}"
+        assert request.headers.get("x-custom") == "1"
+        assert request.headers.get("x-client-info", "").startswith("supabase-py/")
+
+
+def test_sync_auth_admin_uses_the_auth_options() -> None:
+    policy = RetryPolicy(max_retries=2)
+    with SyncHttpxClient() as http_client:
+        client = Client(
+            URL,
+            KEY,
+            HttpxSession(client=http_client),
+            request_timeout=10,
+            auth=AuthClientOptions(request_timeout=3, retry=policy),
+            originate_traces=False,
+        )
+        admin = client.auth_admin
+
+        assert client.auth_admin is admin
+        assert admin.executor.request_timeout == 3
+        assert admin.executor.retry_policy is policy
+        assert not admin.executor.originate_traces
+
+
+async def test_async_auth_admin_uses_the_auth_options() -> None:
+    policy = RetryPolicy(max_retries=2)
+    async with AsyncHttpxClient() as http_client:
+        client = AsyncClient(
+            URL,
+            KEY,
+            AsyncHttpxSession(client=http_client),
+            request_timeout=10,
+            auth=AuthClientOptions(request_timeout=3, retry=policy),
+            originate_traces=False,
+        )
+        admin = client.auth_admin
+
+        assert client.auth_admin is admin
+        assert admin.executor.request_timeout == 3
+        assert admin.executor.retry_policy is policy
+        assert not admin.executor.originate_traces
+
+
+def test_sync_closing_auth_admin_leaves_the_http_session_open() -> None:
+    requests: list[httpx.Request] = []
+    with SyncHttpxClient(transport=user_list_transport(requests)) as http_client:
+        client = Client(URL, SERVICE_ROLE_JWT, HttpxSession(client=http_client))
+        with client.auth_admin as admin:
+            admin.list_users()
+        client.auth_admin.list_users()
+
+    assert len(requests) == 2
+
+
+async def test_async_closing_auth_admin_leaves_the_http_session_open() -> None:
+    requests: list[httpx.Request] = []
+    async with AsyncHttpxClient(transport=user_list_transport(requests)) as http_client:
+        client = AsyncClient(
+            URL, SERVICE_ROLE_JWT, AsyncHttpxSession(client=http_client)
+        )
+        async with client.auth_admin as admin:
+            await admin.list_users()
+        await client.auth_admin.list_users()
+
+    assert len(requests) == 2
+
+
 def test_sync_client_passes_request_timeouts_to_sub_clients() -> None:
     with SyncHttpxClient() as http_client:
         client = Client(

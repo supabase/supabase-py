@@ -134,10 +134,10 @@ To verify the token, use `await shared.auth.get_claims(access_token)`.
 With a
 [third-party auth provider](https://supabase.com/docs/guides/auth/third-party/overview),
 such as Clerk, Firebase Auth, Auth0, AWS Cognito or WorkOS, pass `access_token`.
-The client calls it before every request and sends the JWT it returns, or the
-API key when it returns `None`. The async client also uses it for realtime. Such
-a client has no auth client, so using `client.auth` raises
-`SupabaseClientError`.
+The client calls it before every request, apart from those of `auth_admin`, and
+sends the JWT it returns, or the API key when it returns `None`. The async
+client also uses it for realtime. Such a client has no auth client, so using
+`client.auth` raises `SupabaseClientError`.
 
 ```python
 import os
@@ -173,6 +173,17 @@ OAuth, SSO, magic links and password resets redirect back to your app with a
 ```python
 def callback(url: str) -> None:
     supabase.auth.initialize_from_url(url)
+```
+
+### Admin
+
+`auth_admin` manages users with the secret key of the client, also after a
+sign-in. Only `sign_out(jwt)` sends the JWT it is given. Only use it on a
+server.
+
+```python
+supabase.auth_admin.invite_user_by_email("someone@example.com")
+users = supabase.auth_admin.list_users().users
 ```
 
 ## Database

@@ -12,12 +12,14 @@ from postgrest.utils import _renamed
 from realtime import RealtimeClient
 from storage3 import AsyncStorageClient, SyncStorageClient
 from supabase_auth import (
+    AsyncSupabaseAuthAdmin,
     AsyncSupabaseAuthClient,
     AsyncSupportedStorage,
     AuthAPIError,
     AuthChangeEvent,
     AuthRetryableError,
     AuthUnknownError,
+    SyncSupabaseAuthAdmin,
     SyncSupabaseAuthClient,
     SyncSupportedStorage,
 )
@@ -80,6 +82,7 @@ if TYPE_CHECKING:
     )
     from postgrest.typed_builder import _ProjectionOf, _Reads
     from storage3.client import StorageClient
+    from supabase_auth.admin_api import SupabaseAuthAdmin
     from supabase_auth.client import SupabaseAuthHttpClient
     from supabase_auth.types import AuthStateChange
     from supabase_functions.client import FunctionsClient
@@ -262,7 +265,7 @@ class SupabaseClient[
         refreshed or replaced. The returned client has no auth client, so
         using its `auth` raises `SupabaseClientError`. Use the `auth` of this
         client instead, for example `auth.get_claims(access_token)` to verify
-        the JWT.
+        the JWT. Its `auth_admin` still sends the API key, not `access_token`.
         """
         if not access_token:
             raise ValueError("access_token is required")
@@ -287,6 +290,10 @@ class SupabaseClient[
     @property
     @abstractmethod
     def auth(self) -> SupabaseAuthHttpClient[HttpIO, Any]: ...
+
+    @property
+    @abstractmethod
+    def auth_admin(self) -> SupabaseAuthAdmin[HttpIO]: ...
 
     @property
     @abstractmethod
@@ -739,6 +746,12 @@ class SupabaseClient[
     def _create_auth_header(self, token: str) -> str:
         return f"Bearer {token}"
 
+    def _auth_admin_headers(self) -> dict[str, str]:
+        return {
+            **self._headers,
+            "Authorization": self._create_auth_header(self.supabase_key),
+        }
+
     def _get_auth_headers(self, headers: Mapping[str, str]) -> dict[str, str]:
         authorization = _find_authorization(headers) or self._create_auth_header(
             self.supabase_key
@@ -1021,6 +1034,30 @@ class AsyncClient(SupabaseClient[AsyncHttpIO, AsyncSupportedStorage]):
         if self._auth is None:
             raise self._no_auth_error()
         return self._auth
+
+    @cached_property
+    @override
+    def auth_admin(self) -> AsyncSupabaseAuthAdmin:
+        """The auth admin client, which manages users and auth settings.
+
+        It sends the API key of this client as the `Authorization` header,
+        never the token of a signed in user, an `Authorization` header passed
+        to the client or the token of `access_token`, so it needs a secret or
+        `service_role` key. Only `sign_out(jwt)` sends the JWT it is given.
+        Only use it on a server. It shares the HTTP session and trace
+        propagation of this client, and uses the timeout and retries of the
+        `auth` options.
+        """
+        client = AsyncSupabaseAuthAdmin(
+            str(self.auth_url),
+            _SharedAsyncHttpSession(self.http_session),
+            self._auth_admin_headers(),
+            request_timeout=self._timeout_for(self._auth_options),
+            retry=self._retry_for(self._auth_options.retry),
+            originate_traces=self._originate_traces,
+        )
+        client.executor.trace_propagator = self._trace_propagator
+        return client
 
     def _service_session(self, fallback: str | None) -> AsyncHttpSession:
         if self._access_token_callback is None:
@@ -1346,6 +1383,30 @@ class Client(SupabaseClient[SyncHttpIO, SyncSupportedStorage]):
         if self._auth is None:
             raise self._no_auth_error()
         return self._auth
+
+    @cached_property
+    @override
+    def auth_admin(self) -> SyncSupabaseAuthAdmin:
+        """The auth admin client, which manages users and auth settings.
+
+        It sends the API key of this client as the `Authorization` header,
+        never the token of a signed in user, an `Authorization` header passed
+        to the client or the token of `access_token`, so it needs a secret or
+        `service_role` key. Only `sign_out(jwt)` sends the JWT it is given.
+        Only use it on a server. It shares the HTTP session and trace
+        propagation of this client, and uses the timeout and retries of the
+        `auth` options.
+        """
+        client = SyncSupabaseAuthAdmin(
+            str(self.auth_url),
+            _SharedHttpSession(self.http_session),
+            self._auth_admin_headers(),
+            request_timeout=self._timeout_for(self._auth_options),
+            retry=self._retry_for(self._auth_options.retry),
+            originate_traces=self._originate_traces,
+        )
+        client.executor.trace_propagator = self._trace_propagator
+        return client
 
     def _service_session(self, fallback: str | None) -> HttpSession:
         if self._access_token_callback is None:

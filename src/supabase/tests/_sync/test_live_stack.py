@@ -2,7 +2,7 @@ import time
 
 import pytest
 from storage3 import StorageAPIError
-from supabase_auth import Session
+from supabase_auth import AuthAPIError, Session
 from supabase_utils.types import JSON
 
 from supabase import Client, TracePropagationOptions
@@ -14,6 +14,7 @@ from ..live_stack import (
     PUBLISHABLE_KEY,
     ROW_LEVEL_SECURITY_VIOLATION,
     SCHEMA,
+    SERVICE_ROLE_KEY,
     TRACEPARENT,
     URL,
     active_span,
@@ -147,3 +148,18 @@ def test_a_request_without_a_trace_originates_one(
 
         assert isinstance(traceparent, str)
         assert ORIGINATED_TRACEPARENT.fullmatch(traceparent)
+
+
+def test_auth_admin_manages_users_with_the_service_role_key(
+    create_client: SyncClientCallable,
+) -> None:
+    session = third_party_session()
+
+    with create_client(URL, SERVICE_ROLE_KEY) as client:
+        response = client.auth_admin.get_user_by_id(session.user.id)
+        assert response.user.email == session.user.email
+
+        client.auth_admin.delete_user(user_id=session.user.id)
+
+        with pytest.raises(AuthAPIError, match="User not found"):
+            client.auth_admin.get_user_by_id(session.user.id)
