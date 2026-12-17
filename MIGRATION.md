@@ -68,11 +68,12 @@ exports the client classes; import everything else from `supabase`.
 | `supabase.client.AsyncSupabaseStorageClient`                     | `storage3.AsyncStorageClient`                     |
 | `ASupabaseStorageClient`                                         | `storage3.AsyncStorageClient`                     |
 
-The constructors of `AsyncClient` and `Client` take a required `http_session`
-after the key. The client does not close it, so the caller closes it.
-`create_client` and `create_async_client` create a session and close it with the
-client. To keep the constructor, wrap an httpx client in an `HttpxSession` or
-`AsyncHttpxSession`:
+The constructors and `create` methods of `AsyncClient` and `Client` take a
+required `http_session` after the key. The client does not close it, so the
+caller closes it. `create_client` and `create_async_client` create a session and
+close it with the client. To pass your own, wrap an httpx client in an
+`HttpxSession` or `AsyncHttpxSession`. Use `create`, which restores the session
+in the session storage like `create_client` does; the constructor does not.
 
 ```python
 import httpx
@@ -80,7 +81,8 @@ from supabase import Client
 from supabase_utils.http.adapters.httpx import HttpxSession
 
 with HttpxSession(httpx.Client()) as session:
-    client = Client(url, key, session)
+    client = Client.create(url, key, session)
+    client.from_("countries").select().execute()
 ```
 
 ### Client options are keyword arguments
