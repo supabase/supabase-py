@@ -5,7 +5,8 @@ description = "A team task board on Supabase, built with supabase-py and generat
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
-  "supabase",
+  "supabase[opentelemetry]",
+  "opentelemetry-sdk >=1.27.0",
   "fastapi >=0.120",
   "uvicorn >=0.38",
 ]

@@ -2932,7 +2932,8 @@ version = "0.1.0"
 source = { editable = "examples/taskboard" }
 dependencies = [
     { name = "fastapi" },
-    { name = "supabase" },
+    { name = "opentelemetry-sdk" },
+    { name = "supabase", extra = ["opentelemetry"] },
     { name = "uvicorn" },
 ]
 
@@ -2948,7 +2949,8 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "fastapi", specifier = ">=0.120" },
-    { name = "supabase", editable = "src/supabase" },
+    { name = "opentelemetry-sdk", specifier = ">=1.27.0" },
+    { name = "supabase", extras = ["opentelemetry"], editable = "src/supabase" },
     { name = "uvicorn", specifier = ">=0.38" },
 ]
 

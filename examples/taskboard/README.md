@@ -12,6 +12,11 @@ viewers, and move tasks across the board. It uses:
 - Realtime changes of the tasks, decoded into the generated row type.
 - The `digest` Edge Function, invoked with the user's token.
 - A FastAPI app and a sync admin report that uses the secret key.
+- A worker that scans every new attachment, traced with OpenTelemetry. Its
+  client forwards the trace of each scan with `trace_propagation`, and a trigger
+  stamps the trace id from `request.headers` on the scan, so a row leads to its
+  trace. A queue in a `worker` schema hands out scans with `skip locked`, and
+  claims a scan again when its worker died.
 - A sync command line that keeps the user's session in a file, through a custom
   `SyncSupportedStorage`.
 
@@ -25,6 +30,7 @@ From `examples/`:
 make demo    # two users share a project, live
 make serve   # the HTTP API on http://127.0.0.1:8000/docs
 make report  # every project, read with the secret key
+make scan    # scan the new attachments and print the spans
 make tests   # pyrefly, then pytest against the local stack
 ```
 
@@ -54,6 +60,7 @@ Without `TASKBOARD_PASSWORD`, `login` asks for the password.
 | [`live.py`](src/taskboard/live.py)                 | Realtime changes of a project's tasks              |
 | [`api.py`](src/taskboard/api.py)                   | The FastAPI app                                    |
 | [`admin.py`](src/taskboard/admin.py)               | Jobs with the secret key and the sync client       |
+| [`scanner.py`](src/taskboard/scanner.py)           | The attachment scans, one span per scan            |
 | [`timesheet.py`](src/taskboard/timesheet.py)       | Time tracking of one user on the sync client       |
 | [`session_file.py`](src/taskboard/session_file.py) | The session storage in a file                      |
 | [`__main__.py`](src/taskboard/__main__.py)         | The `taskboard` command                            |
@@ -94,6 +101,27 @@ def time_on(client: Client, task_id: int) -> list[TrackingTimeEntriesRow]:
         .execute()
     )
 ```
+
+## Trace a worker
+
+Turn on trace propagation when you create the client:
+
+```python
+from supabase import TracePropagationOptions, create_async_client
+
+client = await create_async_client(
+    "https://project.supabase.co",
+    "sb_secret_...",
+    trace_propagation=TracePropagationOptions(),
+)
+```
+
+Every request then carries the `traceparent` of the active span, so the Supabase
+logs of a request share the trace id of your span. A failed scan stores the
+`trace_id` of its error. Without propagation, the database client span still
+joins your trace, but the request carries a new trace id that is not sampled.
+`make scan` prints the spans to the console. In a real deployment, export them
+to your collector instead.
 
 ## Regenerate the types
 
