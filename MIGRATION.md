@@ -60,11 +60,28 @@ exports the client classes; import everything else from `supabase`.
 | `from supabase_auth._async.storage import AsyncSupportedStorage` | `from supabase_auth import AsyncSupportedStorage` |
 | `from supabase_auth._sync.storage import SyncMemoryStorage`      | `from supabase_auth import SyncMemoryStorage`     |
 | `from supabase.client import RetryPolicy`                        | `from supabase import RetryPolicy`                |
+| `Client(url, key)`                                               | `create_client(url, key)`                         |
+| `AsyncClient(url, key)`                                          | `await create_async_client(url, key)`             |
 | `acreate_client(url, key)`                                       | `await create_async_client(url, key)`             |
 | `AClient`                                                        | `AsyncClient`                                     |
 | `supabase.SupabaseStorageClient`                                 | `storage3.SyncStorageClient`                      |
 | `supabase.client.AsyncSupabaseStorageClient`                     | `storage3.AsyncStorageClient`                     |
 | `ASupabaseStorageClient`                                         | `storage3.AsyncStorageClient`                     |
+
+The constructors of `AsyncClient` and `Client` take a required `http_session`
+after the key. The client does not close it, so the caller closes it.
+`create_client` and `create_async_client` create a session and close it with the
+client. To keep the constructor, wrap an httpx client in an `HttpxSession` or
+`AsyncHttpxSession`:
+
+```python
+import httpx
+from supabase import Client
+from supabase_utils.http.adapters.httpx import HttpxSession
+
+with HttpxSession(httpx.Client()) as session:
+    client = Client(url, key, session)
+```
 
 ### Client options are keyword arguments
 
