@@ -1,5 +1,27 @@
 # Changelog
 
+## [3.0.0-a6](https://github.com/supabase/supabase-py/compare/v3.0.0-a5...v3.0.0-a6) (2026-12-17)
+
+
+### Features
+
+* **supabase:** expose the auth admin client as auth_admin ([#2270](https://github.com/supabase/supabase-py/issues/2270)) ([11f153b](https://github.com/supabase/supabase-py/commit/11f153b7c76f00c10cad9046e5b6ce9e2d507351))
+
+
+### Bug Fixes
+
+* **postgrest:** quote filter columns that match query parameters ([#2276](https://github.com/supabase/supabase-py/issues/2276)) ([0d74e26](https://github.com/supabase/supabase-py/commit/0d74e267ffe45f3fa7b7e9914ca5e37a039b2a1b))
+
+
+### Documentation
+
+* **examples:** add time tracking and a signed in sync cli to the taskboard ([#2263](https://github.com/supabase/supabase-py/issues/2263)) ([7b975e0](https://github.com/supabase/supabase-py/commit/7b975e0d2b786f330bce47a49c13c32fe42e1ea3))
+* fill migration guide gaps found migrating aitino ([#2264](https://github.com/supabase/supabase-py/issues/2264)) ([b4c7a69](https://github.com/supabase/supabase-py/commit/b4c7a6998d0674851396448f5c53f7554bd22d85))
+* restructure the migration guide ([#2266](https://github.com/supabase/supabase-py/issues/2266)) ([5a875dc](https://github.com/supabase/supabase-py/commit/5a875dc21390b52e21e0c176cab17baba2bee2c4))
+* state the python 3.12 minimum in the migration guide ([#2267](https://github.com/supabase/supabase-py/issues/2267)) ([ed6ef76](https://github.com/supabase/supabase-py/commit/ed6ef761097c1b2c935e866dc7fec0c03cafcc0f))
+* **storage:** document the renamed path argument of list() in the migration guide ([#2268](https://github.com/supabase/supabase-py/issues/2268)) ([4b8a3a6](https://github.com/supabase/supabase-py/commit/4b8a3a6e2a09ccc3573c64fe5f5e09286a1000b4))
+* tell agents to write no code comments and brief docstrings ([#2277](https://github.com/supabase/supabase-py/issues/2277)) ([fa4b65b](https://github.com/supabase/supabase-py/commit/fa4b65b7f8cdc48bc38fb12ee7ca5614d26f7fba))
+
 ## [3.0.0-a5](https://github.com/supabase/supabase-py/compare/v3.0.0-a4...v3.0.0-a5) (2026-12-16)
 
 
