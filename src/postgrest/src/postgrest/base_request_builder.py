@@ -385,8 +385,15 @@ class BaseFilterRequestBuilder(Generic[C]):
         if self.negate_next is True:
             self.negate_next = False
             operator = f"{Filters.NOT}.{operator}"
-        key, val = sanitize_param(column), f"{operator}.{criteria}"
-        self.request.params = self.request.params.add(key, val)
+        key = sanitize_param(column)
+        path, dot, name = key.rpartition(".")
+        if name in {"order", "limit", "offset", "and", "or"} or key in {
+            "select",
+            "columns",
+            "on_conflict",
+        }:
+            key = f"{path}{dot}{_quote(name)}"
+        self.request.params = self.request.params.add(key, f"{operator}.{criteria}")
         return self
 
     def eq(self: Self, column: str, value: Any) -> Self:
