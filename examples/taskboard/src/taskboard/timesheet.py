@@ -8,13 +8,12 @@ user to their own entries, so no query here filters by user.
 from __future__ import annotations
 
 from collections import Counter
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Literal
 
 from .supabase_schema import (
     Functions,
     TasksRow,
     TrackingTimeEntries,
-    TrackingTimeEntriesInsert,
     TrackingTimeEntriesRow,
 )
 
@@ -41,17 +40,20 @@ class Timesheet:
         minutes: int,
         *,
         note: str | None = None,
-        logged_on: datetime.date | None = None,
+        logged_on: datetime.date | Literal["now"] = "now",
     ) -> TrackingTimeEntriesRow:
-        """Log `minutes` on the task, today unless `logged_on` says otherwise."""
-        row: TrackingTimeEntriesInsert = {"task_id": task_id, "minutes": minutes}
-        if note is not None:
-            row["note"] = note
-        if logged_on is not None:
-            row["logged_on"] = logged_on
+        """Log `minutes` on the task, on the database's today unless
+        `logged_on` says otherwise."""
         return (
             self._client.insert(TrackingTimeEntries)
-            .values(row)
+            .values(
+                {
+                    "task_id": task_id,
+                    "minutes": minutes,
+                    "note": note,
+                    "logged_on": logged_on,
+                }
+            )
             .returning()
             .single()
             .execute()

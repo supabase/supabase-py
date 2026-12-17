@@ -7,6 +7,7 @@ import httpx
 import pytest
 
 from taskboard.api import create_app
+from taskboard.board import NewProject
 from taskboard.supabase_schema import MemberRole
 
 if TYPE_CHECKING:
@@ -79,6 +80,16 @@ async def test_a_user_works_through_the_api(
         assert patched.status_code == 200, patched.text
         assert patched.json()["completed_at"] is not None
 
+        invalid: list[dict[str, str | None]] = [
+            {"title": None},
+            {"created_by": str(bob.board.user_id)},
+        ]
+        for changes in invalid:
+            rejected = await api.patch(
+                f"/tasks/{task_id}", headers=headers, json=changes
+            )
+            assert rejected.status_code == 422, rejected.text
+
         comment = await api.post(
             f"/tasks/{task_id}/comments", headers=headers, json={"body": "Done!"}
         )
@@ -114,7 +125,9 @@ async def test_requests_need_a_valid_token(api: httpx.AsyncClient) -> None:
 async def test_a_viewer_cannot_change_tasks(
     api: httpx.AsyncClient, alice: User, carol: User
 ) -> None:
-    project = await alice.board.create_project("Viewer", f"v-{secrets.token_hex(4)}")
+    project = await alice.board.create_project(
+        NewProject(name="Viewer", slug=f"v-{secrets.token_hex(4)}")
+    )
     try:
         await alice.board.invite(project.id, carol.username, MemberRole.VIEWER)
         headers = {"Authorization": f"Bearer {await access_token(carol)}"}

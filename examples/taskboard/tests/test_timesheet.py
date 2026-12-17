@@ -27,9 +27,9 @@ async def test_time_adds_up_per_task(
     alice: User, alice_sync: Client, project: ProjectsRow
 ) -> None:
     design = await alice.board.add_task(
-        project.id, NewTask("Design", assignee_id=alice.board.user_id)
+        project.id, NewTask(title="Design", assignee_id=alice.board.user_id)
     )
-    build = await alice.board.add_task(project.id, NewTask("Build"))
+    build = await alice.board.add_task(project.id, NewTask(title="Build"))
     timesheet = Timesheet(alice_sync)
 
     timesheet.log(design.id, 90, note="Sketches")
@@ -51,7 +51,7 @@ async def test_only_members_log_time(
     project: ProjectsRow,
     session_home: Path,
 ) -> None:
-    task = await alice.board.add_task(project.id, NewTask("Private"))
+    task = await alice.board.add_task(project.id, NewTask(title="Private"))
     Timesheet(alice_sync).log(task.id, 10)
 
     with connect(settings) as client:
