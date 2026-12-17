@@ -444,8 +444,12 @@ class WorkerScansRow(BaseModel):
 
     attachment_id: uuid.UUID
     attempts: int
+    """Claims so far. A worker finishes the scan only while it still holds the latest
+    claim.
+    """
     claim_trace_id: str | None = None
     """Trace id of the request that claimed the scan."""
+    claimed_at: datetime.datetime | None = None
     created_at: datetime.datetime
     error: str | None = None
     finish_trace_id: str | None = None
@@ -465,6 +469,7 @@ class WorkerScansInsert(TypedDict):
     attachment_id: uuid.UUID
     attempts: NotRequired[int]
     claim_trace_id: NotRequired[str | None]
+    claimed_at: NotRequired[datetime.datetime | Literal["now"] | None]
     created_at: NotRequired[datetime.datetime | Literal["now"]]
     error: NotRequired[str | None]
     finish_trace_id: NotRequired[str | None]
@@ -481,6 +486,7 @@ class WorkerScansUpdate(TypedDict, total=False):
     attachment_id: uuid.UUID
     attempts: int
     claim_trace_id: str | None
+    claimed_at: datetime.datetime | Literal["now"] | None
     created_at: datetime.datetime | Literal["now"]
     error: str | None
     finish_trace_id: str | None
@@ -803,8 +809,12 @@ class WorkerScans(Table[WorkerScansRow, WorkerScansInsert, WorkerScansUpdate]):
     __schema__ = "worker"
     attachment_id = Column[WorkerScansRow, uuid.UUID]("attachment_id")
     attempts = Column[WorkerScansRow, int]("attempts")
+    """Claims so far. A worker finishes the scan only while it still holds the latest
+    claim.
+    """
     claim_trace_id = NullableColumn[WorkerScansRow, str]("claim_trace_id")
     """Trace id of the request that claimed the scan."""
+    claimed_at = NullableColumn[WorkerScansRow, datetime.datetime]("claimed_at")
     created_at = Column[WorkerScansRow, datetime.datetime]("created_at")
     error = NullableColumn[WorkerScansRow, str]("error")
     finish_trace_id = NullableColumn[WorkerScansRow, str]("finish_trace_id")

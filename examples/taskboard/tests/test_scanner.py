@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import datetime
 import hashlib
 from typing import TYPE_CHECKING
 
@@ -8,12 +9,14 @@ from opentelemetry import baggage, context, trace
 from opentelemetry.sdk.trace import TracerProvider
 from opentelemetry.sdk.trace.sampling import ALWAYS_OFF
 from opentelemetry.trace import SpanKind, StatusCode
-from supabase import StorageAPIError
+from supabase import PostgrestAPIError, PostgrestErrorCode, StorageAPIError
 
 from taskboard.board import ATTACHMENTS_BUCKET, NewTask
 from taskboard.supabase_schema import (
+    Functions,
     TaskAttachments,
     TaskAttachmentsRow,
+    WorkerScans,
     WorkerScanStatus,
 )
 
@@ -154,6 +157,48 @@ async def test_a_failed_scan_records_the_trace_of_the_failed_request(
     assert scan.error is not None
     assert scan.error.endswith(f"(trace {trace_id(span)})")
     assert scan.finish_trace_id == trace_id(span)
+
+
+async def test_a_scan_whose_worker_died_is_claimed_again(
+    traced: Traced, alice: User, project: ProjectsRow
+) -> None:
+    await attach(alice, project, "note.txt", b"abc")
+    (abandoned,) = await traced.client.rpc(Functions.worker_claim_scan()).execute()
+    assert await traced.scanner.run_one() is None
+
+    an_hour_ago = datetime.datetime.now(datetime.UTC) - datetime.timedelta(hours=1)
+    await (
+        traced.client.update(WorkerScans)
+        .values({"claimed_at": an_hour_ago})
+        .where(WorkerScans.id == abandoned.id)
+        .execute()
+    )
+    scan = await traced.scanner.run_one()
+
+    assert scan is not None
+    assert (scan.id, scan.attempts) == (abandoned.id, 2)
+    assert scan.status is WorkerScanStatus.DONE
+
+
+async def test_an_attachment_must_lie_in_the_folder_of_its_project(
+    alice: User, project: ProjectsRow
+) -> None:
+    task = await alice.board.add_task(project.id, NewTask("Foreign file"))
+    with pytest.raises(PostgrestAPIError) as caught:
+        await (
+            alice.client.insert(TaskAttachments)
+            .values(
+                {
+                    "task_id": task.id,
+                    "object_path": f"{project.id + 1}/1/secret.txt",
+                    "file_name": "secret.txt",
+                    "content_type": "text/plain",
+                    "size_bytes": 3,
+                }
+            )
+            .execute()
+        )
+    assert caught.value.code == PostgrestErrorCode.INSUFFICIENT_PRIVILEGE
 
 
 async def test_without_a_span_each_call_gets_a_trace_of_its_own(

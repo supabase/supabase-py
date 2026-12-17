@@ -46,7 +46,9 @@ class Scanner:
         """Claim the oldest queued scan and run it, or return None without one.
 
         A scan that a Supabase service fails ends as `failed`, with the error
-        and the trace id of the failed request in `error`.
+        and the trace id of the failed request in `error`. A scan whose
+        attachment was deleted, or whose expired claim another worker took
+        over, comes back as claimed, still `running`.
         """
         with tracer.start_as_current_span("taskboard.scan") as span:
             claimed = await self._client.rpc(Functions.worker_claim_scan()).execute()
@@ -58,17 +60,19 @@ class Scanner:
             span.set_attribute("scan.id", scan.id)
             span.set_attribute("scan.attempt", scan.attempts)
             try:
-                return await self._scan(scan)
+                finished = await self._scan(scan)
             except SupabaseAPIError as error:
                 span.record_exception(error)
                 span.set_status(Status(StatusCode.ERROR, error.message))
-                return await self._finish(
-                    scan.id,
+                finished = await self._finish(
+                    scan,
                     WorkerScanStatus.FAILED,
                     error=f"{error.code}: {error.message} (trace {error.trace_id})",
                 )
+            span.set_attribute("scan.cancelled", finished is None)
+            return finished or scan
 
-    async def _scan(self, scan: WorkerScansRow) -> WorkerScansRow:
+    async def _scan(self, scan: WorkerScansRow) -> WorkerScansRow | None:
         path, size = await (
             self._client.select(TaskAttachments.object_path, TaskAttachments.size_bytes)
             .where(TaskAttachments.id == scan.attachment_id)
@@ -81,30 +85,32 @@ class Scanner:
             )
         if len(content) != size:
             return await self._finish(
-                scan.id,
+                scan,
                 WorkerScanStatus.FAILED,
                 error=f"The file has {len(content)} bytes, not {size}",
             )
         return await self._finish(
-            scan.id,
+            scan,
             WorkerScanStatus.DONE,
             sha256=hashlib.sha256(content).hexdigest(),
         )
 
     async def _finish(
         self,
-        scan_id: int,
+        scan: WorkerScansRow,
         status: WorkerScanStatus,
         *,
         sha256: str | None = None,
         error: str | None = None,
-    ) -> WorkerScansRow:
+    ) -> WorkerScansRow | None:
+        """Record the result, unless the scan is gone or claimed again."""
         return await (
             self._client.update(WorkerScans)
             .values({"status": status, "sha256": sha256, "error": error})
-            .where(WorkerScans.id == scan_id)
+            .where(WorkerScans.id == scan.id)
+            .where(WorkerScans.attempts == scan.attempts)
             .returning()
-            .single()
+            .maybe_single()
             .execute()
         )
 

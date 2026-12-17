@@ -15,7 +15,8 @@ viewers, and move tasks across the board. It uses:
 - A worker that scans every new attachment, traced with OpenTelemetry. Its
   client forwards the trace of each scan with `trace_propagation`, and a trigger
   stamps the trace id from `request.headers` on the scan, so a row leads to its
-  trace. A queue in a `worker` schema hands out scans with `skip locked`.
+  trace. A queue in a `worker` schema hands out scans with `skip locked`, and
+  claims a scan again when its worker died.
 - A sync command line that keeps the user's session in a file, through a custom
   `SyncSupportedStorage`.
 
