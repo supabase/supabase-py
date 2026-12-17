@@ -731,15 +731,16 @@ The ids the auth service sends as UUIDs are `uuid.UUID` instead of `str`. A
 ### `list()` is the cursor-paged listing
 
 `list()` calls `POST /object/list-v2` instead of the legacy `POST /object/list`,
-and `list_v2()` is removed. `prefix` is the only positional parameter. `list()`
-needs Supabase Storage v1.19.0 or newer; on the platform, a project whose
-storage schema predates list-v2 gets a `StorageAPIError` with the code
-`FeatureNotEnabled`.
+and `list_v2()` is removed. The `path` parameter of `list()` is now `prefix`,
+the only positional parameter. `list()` needs Supabase Storage v1.19.0 or newer;
+on the platform, a project whose storage schema predates list-v2 gets a
+`StorageAPIError` with the code `FeatureNotEnabled`.
 
 | Before                                             | After                                                |
 | -------------------------------------------------- | ---------------------------------------------------- |
 | `list_v2(prefix="photos/")`                        | `list("photos/")`                                    |
 | `list("photos")`                                   | `list("photos/", with_delimiter=True)`               |
+| `list(path="photos")`                              | `list("photos/", with_delimiter=True)`               |
 | `list("photos", search="cat")`                     | `list("photos/cat", with_delimiter=True)`            |
 | `list("photos", limit=50, offset=50)`              | `list("photos/", limit=50, cursor=page.next_cursor)` |
 | `list("photos", sortBy=SortByType(column="name"))` | `list("photos/", sort_by=SortBy(column="name"))`     |
