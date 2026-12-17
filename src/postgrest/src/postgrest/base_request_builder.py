@@ -44,6 +44,15 @@ class QueryArgs(NamedTuple):
 C = TypeVar("C", Client, AsyncClient)
 MAX_RETRIES = 3
 
+_RESERVED_QUERY_PARAMETERS = frozenset({"select", "columns", "on_conflict"})
+"""Query parameters PostgREST reads as request options, never as filters."""
+
+_RESERVED_EMBEDDABLE_QUERY_PARAMETERS = frozenset(
+    {"order", "limit", "offset", "and", "or"}
+)
+"""Query parameter names PostgREST reads as request options, never as
+filters, also when they follow an embedded resource, as in `plans.limit`."""
+
 
 class RequestConfig(Generic[C]):
     def __init__(
@@ -387,11 +396,10 @@ class BaseFilterRequestBuilder(Generic[C]):
             operator = f"{Filters.NOT}.{operator}"
         key = sanitize_param(column)
         path, dot, name = key.rpartition(".")
-        if name in {"order", "limit", "offset", "and", "or"} or key in {
-            "select",
-            "columns",
-            "on_conflict",
-        }:
+        if (
+            name in _RESERVED_EMBEDDABLE_QUERY_PARAMETERS
+            or key in _RESERVED_QUERY_PARAMETERS
+        ):
             key = f"{path}{dot}{_quote(name)}"
         self.request.params = self.request.params.add(key, f"{operator}.{criteria}")
         return self
