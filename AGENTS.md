@@ -81,8 +81,10 @@ registry.
 
 ## Docstrings
 
-Write Google style docstrings, as [CONTRIBUTING.md](CONTRIBUTING.md#docstrings)
-describes.
+Never add code comments. Document public API with docstrings only, kept as brief
+as possible: describe current behavior, not history or rationale, which belong
+in the pull request description. Write them in Google style, as
+[CONTRIBUTING.md](CONTRIBUTING.md#docstrings) describes.
 
 ## Service compatibility
 
