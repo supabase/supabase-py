@@ -1,5 +1,22 @@
 # Changelog
 
+## [3.0.0-a7](https://github.com/supabase/supabase-py/compare/v3.0.0-a6...v3.0.0-a7) (2026-12-18)
+
+
+### Features
+
+* **postgrest:** decode pgvector columns into a Vector type ([#2282](https://github.com/supabase/supabase-py/issues/2282)) ([379a1a3](https://github.com/supabase/supabase-py/commit/379a1a3fbd9e25fa8b1ee1edd2856c152fa13b4d))
+* **typegen:** generate range and multirange columns as typed Range values ([#2283](https://github.com/supabase/supabase-py/issues/2283)) ([fa3ec88](https://github.com/supabase/supabase-py/commit/fa3ec88d466c5082670e16788a3367dd212b607b))
+
+
+### Documentation
+
+* **examples:** add an attachment scan worker traced with opentelemetry to the taskboard ([#2274](https://github.com/supabase/supabase-py/issues/2274)) ([bd5f178](https://github.com/supabase/supabase-py/commit/bd5f178688952935cd703d24d41cae612c9c1818))
+* **examples:** show presence, auth admin and archiving in the taskboard ([#2280](https://github.com/supabase/supabase-py/issues/2280)) ([7e06d03](https://github.com/supabase/supabase-py/commit/7e06d0379d49f674a5ecb4bd876b3a998709163f))
+* fill migration guide gaps found migrating modularrsi ([#2285](https://github.com/supabase/supabase-py/issues/2285)) ([0e7d8bd](https://github.com/supabase/supabase-py/commit/0e7d8bd9dcf4d8043459dcd860d60a04f3ffebbd))
+* fill migration guide gaps found migrating savehub ([#2284](https://github.com/supabase/supabase-py/issues/2284)) ([24c3a5e](https://github.com/supabase/supabase-py/commit/24c3a5e353939ae19e519a1a55789ded4c7f4727))
+* **supabase:** document that the client constructors need an http_session ([#2281](https://github.com/supabase/supabase-py/issues/2281)) ([19a76a7](https://github.com/supabase/supabase-py/commit/19a76a7805da3fce59fe0f3cb78eb605e6c11cec))
+
 ## [3.0.0-a6](https://github.com/supabase/supabase-py/compare/v3.0.0-a5...v3.0.0-a6) (2026-12-17)
 
 
