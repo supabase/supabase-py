@@ -3,8 +3,9 @@ generator will declare them, over the schema of
 `supabase/migrations/20240102000000_postgrest_typed_api.sql`,
 `20240106000000_postgrest_relations.sql`,
 `20240109000000_postgrest_server_time.sql`,
-`20240110000000_postgrest_numeric.sql` and
-`20261218120000_postgrest_vector.sql` at the root of the repository."""
+`20240110000000_postgrest_numeric.sql`,
+`20261218120000_postgrest_vector.sql` and
+`20261218130000_postgrest_ranges.sql` at the root of the repository."""
 
 from __future__ import annotations
 
@@ -17,7 +18,9 @@ from pydantic import AllowInfNan, BaseModel, JsonValue
 from postgrest import (
     Column,
     ComputedField,
+    Multirange,
     NullableColumn,
+    Range,
     Table,
     ToManyRelation,
     ToOneRelation,
@@ -209,4 +212,46 @@ class Embeddings(Table[EmbeddingsRow, EmbeddingsInsert, EmbeddingsUpdate]):
     id = Column[EmbeddingsRow, int]("id")
     embedding = Column[EmbeddingsRow, list[float]]("embedding")
     half = NullableColumn[EmbeddingsRow, list[float]]("half")
+    __primary_key__ = (id,)
+
+
+class BookingsRow(BaseModel):
+    id: int
+    seats: Range[int]
+    during: Range[datetime] | None = None
+    season: Range[date] | None = None
+    price_band: Range[Annotated[Decimal, AllowInfNan()]] | None = None
+    free_seats: Multirange[int] | None = None
+    stays: Multirange[datetime] | None = None
+
+
+class BookingsInsert(TypedDict):
+    id: NotRequired[int]
+    seats: Range[int]
+    during: NotRequired[Range[datetime] | None]
+    season: NotRequired[Range[date] | None]
+    price_band: NotRequired[Range[Annotated[Decimal, AllowInfNan()]] | None]
+    free_seats: NotRequired[Multirange[int] | None]
+    stays: NotRequired[Multirange[datetime] | None]
+
+
+class BookingsUpdate(TypedDict, total=False):
+    id: int
+    seats: Range[int]
+    during: Range[datetime] | None
+    season: Range[date] | None
+    price_band: Range[Annotated[Decimal, AllowInfNan()]] | None
+    free_seats: Multirange[int] | None
+    stays: Multirange[datetime] | None
+
+
+class Bookings(Table[BookingsRow, BookingsInsert, BookingsUpdate]):
+    __tablename__ = "bookings"
+    id = Column[BookingsRow, int]("id")
+    seats = Column[BookingsRow, Range[int]]("seats")
+    during = NullableColumn[BookingsRow, Range[datetime]]("during")
+    season = NullableColumn[BookingsRow, Range[date]]("season")
+    price_band = NullableColumn[BookingsRow, Range[Decimal]]("price_band")
+    free_seats = NullableColumn[BookingsRow, Multirange[int]]("free_seats")
+    stays = NullableColumn[BookingsRow, Multirange[datetime]]("stays")
     __primary_key__ = (id,)

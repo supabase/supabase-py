@@ -12,7 +12,14 @@ from typing import Any
 
 from pydantic import JsonValue
 
-from postgrest import Column, ComputedField, Filter, NullableColumn, Range
+from postgrest import (
+    Column,
+    ComputedField,
+    Filter,
+    Multirange,
+    NullableColumn,
+    Range,
+)
 
 
 class BooksRow:
@@ -31,6 +38,7 @@ class Books:
     pages = Column[BooksRow, Range[int]]("pages")
     on_sale = NullableColumn[BooksRow, Range[date]]("on_sale")
     available = Column[BooksRow, Range[datetime]]("available")
+    shelves = NullableColumn[BooksRow, Multirange[int]]("shelves")
 
 
 patterns: Filter[BooksRow] = (
@@ -70,6 +78,17 @@ ranges: Filter[BooksRow] = (
         Range(datetime(2024, 1, 1, tzinfo=UTC), datetime(2024, 2, 1, tzinfo=UTC), "[]")
     )
 )
+multiranges: Filter[BooksRow] = (
+    Books.shelves.contains(Multirange([Range(1, 3)]))
+    & Books.shelves.contained_by(Multirange([Range(1, 3), Range(5, 7)]))
+    & Books.shelves.overlaps(Multirange([Range(None, 3)]))
+    & Books.shelves.range_lt(Multirange([Range(5, None)]))
+    & Books.shelves.range_gt(Multirange[int]())
+    & Books.shelves.range_gte(Multirange([Range(1, 2)]))
+    & Books.shelves.range_lte(Multirange([Range(1, 2)]))
+    & Books.shelves.range_adjacent(Multirange([Range(1, 2)]))
+    & Books.pages.overlaps(Range[int].empty())
+)
 ad_hoc: Filter[Any] = (
     Column("title").like("%a%")
     & Column("tags").contains(["a"])
@@ -101,3 +120,9 @@ wrong_bound_date: Filter[BooksRow] = Books.on_sale.overlaps(Range(1, 2))  # erro
 wrong_element_bound: Filter[BooksRow] = Books.pages.contains("5")  # error: str
 range_literal: Filter[BooksRow] = Books.pages.range_lt("[1,2)")  # error: not a Range
 wrong_bounds: Range[int] = Range(1, 2, "[>")  # error: not a bounds form
+shelf = Range(1, 2)
+range_on_multirange: Filter[BooksRow] = Books.shelves.overlaps(shelf)  # error: Range
+no_shelves: Multirange[int] = Multirange()
+on_range: Filter[BooksRow] = Books.pages.range_lt(no_shelves)  # error: Multirange
+text_shelves = Multirange([Range("a", "b")])
+text_bound: Filter[BooksRow] = Books.shelves.contains(text_shelves)  # error: str

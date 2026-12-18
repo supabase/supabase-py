@@ -18,6 +18,13 @@ if TYPE_CHECKING:
 _PYTHON: TypeAdapter[Any] = TypeAdapter(Any)
 
 
+class _Literal:
+    """A value that PostgreSQL reads from its text, `str()` of it, which is
+    how it is written and filtered by."""
+
+    __slots__ = ()
+
+
 def _renamed[T](old_name: str, old: T | None, new_name: str, new: T | None) -> T | None:
     """The value of a parameter given by its new name, or by the name
     `old_name` it had in v2, with a `DeprecationWarning` for the old name.
@@ -72,18 +79,20 @@ def _serialize_json_filter_value(value: Any) -> str:
     return json.dumps(jsonable, separators=(",", ":"))
 
 
-def _hex_bytes(value: object) -> object:
+def _postgres_text(value: object) -> object:
     """`value`, dumped to plain Python, with every `bytes` in it as the `\\x`
     hex text PostgreSQL reads for `bytea`, which pydantic would otherwise
-    send decoded as UTF-8."""
+    send decoded as UTF-8, and every range as its literal."""
     if isinstance(value, (bytes, bytearray, memoryview)):
         return "\\x" + bytes(value).hex()
+    if isinstance(value, _Literal):
+        return str(value)
     if isinstance(value, Mapping):
         mapping: Mapping[object, object] = value
-        return {key: _hex_bytes(item) for key, item in mapping.items()}
+        return {key: _postgres_text(item) for key, item in mapping.items()}
     if isinstance(value, Iterable) and not isinstance(value, str):
         items: Iterable[object] = value
-        return [_hex_bytes(item) for item in items]
+        return [_postgres_text(item) for item in items]
     return value
 
 
@@ -97,7 +106,7 @@ def _jsonable(value: object, error: str) -> JSON:
     dataclass becomes a mapping and the `bytes` it holds are reached.
     """
     try:
-        plain = _hex_bytes(_PYTHON.dump_python(value, mode="python"))
+        plain = _postgres_text(_PYTHON.dump_python(value, mode="python"))
         jsonable = to_jsonable_python(plain)
     except PydanticSerializationError as cause:
         raise TypeError(error) from cause
