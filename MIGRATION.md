@@ -270,7 +270,7 @@ it as a keyword argument.
 | `postgrest`          | `APIError(error)`                                           | `PostgrestAPIError(error, status_code=..., response=...)`, with `status_code` and `response` attributes                                              |
 | `postgrest`          | `str(error)` was the error dictionary                       | `str(error)` is the error message, `error.json()` is the dictionary                                                                                  |
 | `storage3`           | `StorageApiError(message=..., code=..., status=...)`        | `StorageAPIError(message, status_code=..., code=..., response=...)`                                                                                  |
-| `storage3`           | `StorageApiError.status`                                    | `StorageAPIError.code`. See below                                                                                                                    |
+| `storage3`           | `StorageApiError.status`                                    | `StorageAPIError.status_code`, the HTTP status. See below                                                                                            |
 | `supabase_functions` | `FunctionsError(message, name, status)`, `.name`, `.status` | `FunctionsError(message)`. Use `type(error).__name__` for the name; the status lives on the response errors                                          |
 | `supabase_functions` | `FunctionsHttpError(message, code)`, `.status`              | `FunctionsHTTPError(message, status_code=..., response=...)`, `.status_code`                                                                         |
 | `supabase_functions` | `FunctionsRelayError(message, code)`, `.status`             | `FunctionsRelayError(message, status_code=..., response=...)`, `.status_code`                                                                        |
@@ -295,11 +295,12 @@ except PostgrestAPIError as error:
 ```
 
 Search for checks on the `status` of a `StorageApiError`, like
-`error.status == 409`. Storage answers most errors with HTTP 400 and puts the
-status in the body. v2 read `status` from the body, while `status_code` is the
-HTTP status, so the same check on `status_code` is always false. Compare the
-`code` instead, such as `KeyAlreadyExists`, `AccessDenied`, `NoSuchKey` or
-`NoSuchBucket`.
+`error.status == 409`. The object and bucket endpoints of storage answer errors
+with HTTP 400 and put the status in the body. v2 read `status` from the body,
+while `status_code` is the HTTP status, so the same check on `status_code` is
+always false for them. Compare the `code` instead, such as `KeyAlreadyExists`,
+`AccessDenied`, `NoSuchKey` or `NoSuchBucket`. A resumable upload answers with
+the HTTP status and reports a duplicate as `Duplicate`.
 
 ```python
 from storage3 import StorageAPIError
