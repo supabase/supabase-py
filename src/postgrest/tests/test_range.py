@@ -1,4 +1,4 @@
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, time, timedelta, timezone
 from decimal import Decimal
 from enum import StrEnum
 from typing import Annotated
@@ -255,6 +255,15 @@ def test_a_model_field_reads_and_writes_ranges() -> None:
         "during": "[2024-01-01,2024-01-08)",
         "free": "{[1,3)}",
     }
+
+
+def test_a_union_with_a_time_bound_gets_its_offset_completed() -> None:
+    adapter = TypeAdapter(Range[time | datetime])
+
+    assert adapter.validate_python("[10:00+05,11:00+05)") == Range(
+        time(10, tzinfo=timezone(timedelta(hours=5))),
+        time(11, tzinfo=timezone(timedelta(hours=5))),
+    )
 
 
 def test_only_a_time_bound_gets_its_offset_completed() -> None:

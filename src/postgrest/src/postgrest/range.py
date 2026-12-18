@@ -4,6 +4,7 @@ import re
 from collections.abc import Callable, Iterable, Iterator, Sequence
 from datetime import datetime, time
 from functools import partial
+from types import UnionType
 from typing import (
     TYPE_CHECKING,
     Annotated,
@@ -11,6 +12,7 @@ from typing import (
     Generic,
     Literal,
     Self,
+    Union,
     cast,
     get_args,
     get_origin,
@@ -294,10 +296,10 @@ def _bound_type(source: object) -> Any:
 
 
 def _holds_times(bound: object) -> bool:
-    """Whether `bound` is a `datetime` or a `time`, whose UTC offset
-    Postgres may write as hours alone."""
-    if get_origin(bound) is Annotated:
-        bound = get_args(bound)[0]
+    """Whether `bound` is, or may be, a `datetime` or a `time`, whose UTC
+    offset Postgres may write as hours alone."""
+    if get_origin(bound) in (Annotated, Union, UnionType):
+        return any(_holds_times(member) for member in get_args(bound))
     return isinstance(bound, type) and issubclass(bound, (datetime, time))
 
 
