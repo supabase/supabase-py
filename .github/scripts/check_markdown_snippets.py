@@ -43,6 +43,7 @@ PRELUDES = {
         "key": "str",
         "my_storage": "supabase_auth.SyncSupportedStorage",
         "account_id": "str",
+        "access_token": "str",
     },
     "src/supabase/README.md": {"supabase": "supabase.Client"},
     "src/auth/README.md": {"client": "supabase_auth.SyncSupabaseAuthClient"},

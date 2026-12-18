@@ -34,7 +34,10 @@ release before them.
 - Since 2.18.1, `supabase` depends on `supabase_auth` and `supabase_functions`
   instead of `gotrue` and `supafunc`. Import from the new names, for example
   `from supabase_auth import OAuthResponse`. A type checker that ignores missing
-  imports does not report the old names.
+  imports does not report the old names. Remove `gotrue` and `supafunc` from
+  your dependencies too: while they are installed, the old imports still
+  resolve, and `except gotrue.errors.AuthApiError` never catches the errors
+  `supabase_auth` raises.
 - Since 2.21, the rows of the string builder are typed as `JSON` instead of
   `Any`; in v3 they are `dict[str, JSON]`. Validate a row into a model, such as
   `Profile.model_validate(response.data[0])` instead of
@@ -274,6 +277,22 @@ it as a keyword argument.
 | `realtime`           | `realtime.client.MaxRetriesExceeded`, an `Exception`        | Removed. `RealtimeClient` reconnects on its own                                                                                                      |
 | `realtime`           | A failed `subscribe()` raised `Exception`                   | It raises a `RealtimeError`: `RealtimeChannelJoinError`, `RealtimeAuthorizationError`, `RealtimeTimeoutError` or `RealtimeNotConnectedError`         |
 | `realtime`           | `AuthorizationError(message)`, never raised                 | `RealtimeAuthorizationError(topic, reason)`, a `RealtimeChannelJoinError` raised when the server rejects the token or the RLS policies deny the join |
+
+Search for error codes matched in `str(error)`, like `"23505" in str(e)`: they
+are now always false, and type checkers do not report them. Compare the `code`
+of the `PostgrestAPIError` with a `PostgrestErrorCode` instead. Where
+`"PGRST116"` caught a `single()` that found no row, call `maybe_single()`, which
+resolves to `None`.
+
+```python
+from postgrest import PostgrestAPIError, PostgrestErrorCode
+
+try:
+    client.table("feeds").insert({"url": "https://example.com/rss"}).execute()
+except PostgrestAPIError as error:
+    if error.code != PostgrestErrorCode.UNIQUE_VIOLATION:
+        raise
+```
 
 ## Timeouts and retries
 
@@ -589,6 +608,16 @@ client.from_("countries").select("*").execute()
 client.set_auth_with_password("user", "secret")
 ```
 
+On the supabase client, replace `client.postgrest.auth(token)` on a client
+created per request with `with_token(token)` on one shared client. It sends the
+token to every service and shares the connections of the first client. The
+client it returns has no `auth`, so call `auth` on the shared client.
+
+```python
+user_client = client.with_token(access_token)
+user_client.table("feeds").select("*").execute()
+```
+
 ## Auth
 
 ### Auth clients take an HTTP session
@@ -755,6 +784,9 @@ The ids the auth service sends as UUIDs are `uuid.UUID` instead of `str`. A
 - The methods that take one of these ids accept a `UUID` or a `str`.
 - `User.deleted_at`, `User.banned_until`, `OAuthClient.created_at` and
   `OAuthClient.updated_at` are `datetime` instead of `str`.
+- `json.dumps` rejects a `UUID`, so convert an id with `str(user.id)` before it
+  leaves your code as JSON, such as in the arguments of a task queue like
+  Celery.
 
 ## Storage
 
@@ -876,6 +908,43 @@ vector `list_buckets()`, `list_indexes()` and `list()`, and of `query()` after
   are removed.
 
 ## Realtime
+
+### Channels yield messages instead of calling callbacks
+
+`AsyncClient` has no `channel()` and `remove_channel()`; call them on
+`client.realtime`. A channel has no `on_postgres_changes()`, `on_broadcast()` or
+other `on_*` methods, and `subscribe()` takes no callback. Declare what the
+channel listens to in `RealtimeChannelOptions`, then read its messages in a
+task.
+
+| Before                                                        | After                                                                            |
+| ------------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| `client.channel(topic)`                                       | `client.realtime.channel(topic, options)`                                        |
+| `channel.on_postgres_changes(event, table=..., callback=...)` | `RealtimeChannelOptions().postgres_changes(event, table=...)`                    |
+| `channel.on_broadcast(event, callback)`                       | `channel.broadcasts(event)`                                                      |
+| `await channel.subscribe(lambda status, error: ...)`          | `await channel.subscribe()`, which raises a `RealtimeError` when it fails        |
+| `await client.remove_channel(channel)`                        | `await channel.unsubscribe()` or `await client.realtime.remove_channel(channel)` |
+
+```python
+from realtime import (
+    PostgresChangesMessage,
+    RealtimeChannelOptions,
+    RealtimePostgresChangesListenEvent,
+)
+from supabase import create_async_client
+
+async_client = await create_async_client(url, key)
+options = (
+    RealtimeChannelOptions()
+    .postgres_changes(RealtimePostgresChangesListenEvent.INSERT, table="feeds")
+    .wait_for_postgres_changes()
+)
+channel = async_client.realtime.channel("feeds", options)
+await channel.subscribe()
+async for message in channel.messages():
+    if isinstance(message, PostgresChangesMessage):
+        print(message.payload.record)
+```
 
 ### Clients connect on the first subscribe
 
