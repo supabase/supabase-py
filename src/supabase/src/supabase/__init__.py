@@ -30,6 +30,7 @@ from postgrest import (
     TypedInsertBuilder,
     TypedMutationBuilder,
     TypedUpdateBuilder,
+    Vector,
 )
 from postgrest import RPCResponse as PostgrestRPCResponse
 from realtime import (
@@ -215,6 +216,7 @@ __all__ = [
     "TypedInsertBuilder",
     "TypedMutationBuilder",
     "TypedUpdateBuilder",
+    "Vector",
     "WebSocketTransport",
     "__version__",
     "create_async_client",

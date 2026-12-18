@@ -1161,6 +1161,7 @@ features:
       - Range
       - Bytea
       - Numeric
+      - Vector
       - TableRequest
       - TableResult
       - TableOperation

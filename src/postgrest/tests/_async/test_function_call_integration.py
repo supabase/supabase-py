@@ -103,3 +103,17 @@ async def test_a_scalar_of_another_type_raises(
 
     with pytest.raises(ValidationError):
         await postgrest_client.rpc(call).execute()
+
+
+@pytest.mark.parametrize("read_only", [False, True])
+async def test_a_function_takes_a_vector_as_its_text(
+    postgrest_client: AsyncPostgrestClient, read_only: bool
+) -> None:
+    call = FunctionCall.value(
+        "vector_norm_of",
+        float,
+        arguments={"query": str([3.0, 4.0])},
+        read_only=read_only,
+    )
+
+    assert await postgrest_client.rpc(call).execute() == 5.0

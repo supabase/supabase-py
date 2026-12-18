@@ -83,6 +83,7 @@ _TYPE_NAMES: Final = frozenset(
         "ToManyRelation",
         "ToOneRelation",
         "TypedDict",
+        "Vector",
     }
 )
 """The names the module imports, which no generated class takes."""
@@ -356,14 +357,21 @@ _BUILTIN_TYPES: Final[dict[str, _PythonType]] = {
 """The Python types of the built-in types of `pg_catalog`. PostgREST sends
 `oid` and `xid8` as strings, which an `int` field decodes."""
 
+_VECTOR: Final = _PythonType(
+    "Vector", lambda value: f"str({value})", "list[float]", decodes=True
+)
+"""A pgvector `vector` or `halfvec`, passed to a function as its text, which a
+read-only call sends as a query parameter."""
+
 _EXTENSION_TYPES: Final[dict[str, _PythonType]] = {
     "citext": _STR,
-    "vector": _STR,
-    "halfvec": _STR,
+    "vector": _VECTOR,
+    "halfvec": _VECTOR,
     "sparsevec": _STR,
 }
 """The Python types of extension types, which live in whichever schema the
-extension was created in. PostgREST sends pgvector values as their text."""
+extension was created in. PostgREST sends pgvector values as their text, which
+`Vector` decodes for a `vector` or a `halfvec`."""
 
 _IMPORTS: Final[dict[str, str]] = {
     "Annotated": "typing",
@@ -383,6 +391,7 @@ _IMPORTS: Final[dict[str, str]] = {
     "Literal": "typing",
     "Bytea": "supabase",
     "Numeric": "supabase",
+    "Vector": "supabase",
     "JSON": "supabase",
     "Column": "supabase",
     "ComputedField": "supabase",
