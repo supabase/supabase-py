@@ -1215,6 +1215,23 @@ class Functions_:
     """
 
     @staticmethod
+    def match_documents(
+        *,
+        query: list[float],
+        read_only: bool = False,
+    ) -> FunctionCall[Never, int | None]:
+        """Calls the `match_documents` function. With `read_only`, it is called with a
+        `GET` request in a read-only transaction, and retried like a select.
+        """
+        return FunctionCall.value(
+            "match_documents",
+            int,
+            arguments={"query": str(query)},
+            schema="public",
+            read_only=read_only,
+        )
+
+    @staticmethod
     def other_ping(*, read_only: bool = False) -> FunctionCall[Never, str | None]:
         """Calls the `other.ping` function. With `read_only`, it is called with a `GET`
         request in a read-only transaction, and retried like a select.

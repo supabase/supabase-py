@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-from typing import Any
-
 import pytest
 from pydantic import BaseModel, TypeAdapter, ValidationError
 
@@ -61,12 +59,11 @@ def test_filters_send_the_text_form() -> None:
     ]
 
 
-def test_a_function_call_posts_a_vector_as_a_list() -> None:
-    arguments: Any = {"query": Vector([1.0, 0.5])}
-    request = pre_rpc("match_documents", arguments, get=True)
+def test_a_read_only_function_call_sends_the_text_of_a_vector() -> None:
+    request = pre_rpc("match_documents", {"query": str(Vector([1.0, 0.5]))}, get=True)
 
-    assert request.method == "POST"
-    assert request.body == {"query": [1.0, 0.5]}
+    assert request.method == "GET"
+    assert request.query["query"] == "[1.0, 0.5]"
 
 
 def test_a_model_has_a_json_schema() -> None:

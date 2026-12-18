@@ -10,3 +10,11 @@ create table postgrest_tests.embeddings (
 );
 
 grant select, insert, update, delete on postgrest_tests.embeddings to anon;
+
+create function postgrest_tests.vector_norm_of(query extensions.vector)
+returns float8
+language sql
+stable
+as $$ select extensions.vector_norm(query) $$;
+
+grant execute on function postgrest_tests.vector_norm_of to anon;

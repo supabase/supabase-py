@@ -273,6 +273,7 @@ CLASS_ROW_TYPE = 208
 DOCUMENT_TAGS_ROW_TYPE = 209
 HIDDEN_LEVEL = 210
 HIDDEN_FLAG = 211
+VECTOR = 212
 NONE_TABLE = 112
 CHECKS = 113
 
@@ -769,6 +770,13 @@ def hostile_metadata() -> JsonObject:
                 BUILTINS["jsonb"],
             ),
             function(
+                319,
+                "public",
+                "match_documents",
+                [("in", "query", VECTOR)],
+                BUILTINS["int4"],
+            ),
+            function(
                 317,
                 "public",
                 "scores",
@@ -809,6 +817,7 @@ def hostile_metadata() -> JsonObject:
             builtin_type("jsonb"),
             builtin_type("_jsonb"),
             builtin_type("int4range"),
+            user_type(VECTOR, "extensions", "vector"),
             user_type(OTHER_STATUS, "other", "status", enums=["on", "off"]),
             user_type(HIDDEN_LEVEL, "hidden", "level", enums=["low", "high"]),
             user_type(HIDDEN_FLAG, "hidden", "_flag", enums=["up", "down"]),
@@ -853,6 +862,17 @@ def hostile_metadata() -> JsonObject:
             user_type(STATUS_ARRAY, "public", "_status"),
         ],
         "rpcFunctions": [
+            {
+                "schema": "public",
+                "name": "match_documents",
+                "overloads": [
+                    overload(
+                        319,
+                        [argument("query", reference(VECTOR, "vector", "extensions"))],
+                        builtin_reference("int4"),
+                    )
+                ],
+            },
             {
                 "schema": "other",
                 "name": "ping",
