@@ -266,21 +266,30 @@ _NUMERIC: Final = _PythonType(
 )
 
 _RANGE_BOUNDS: Final = {
-    "int4": "int",
-    "int8": "int",
-    "num": "decimal.Decimal",
-    "date": "datetime.date",
-    "ts": "datetime.datetime",
-    "tstz": "datetime.datetime",
+    "int4": ("int", None),
+    "int8": ("int", None),
+    "num": (_NUMERIC_FIELD, "decimal.Decimal"),
+    "date": ("datetime.date", None),
+    "ts": ("datetime.datetime", None),
+    "tstz": ("datetime.datetime", None),
 }
 """The bound types of the built-in range types, by the range type name
-without its `range` or `multirange` suffix."""
+without its `range` or `multirange` suffix, as read and, when it differs, as
+filtered by: a `numrange` reads and writes infinite bounds, as a `numeric`
+does."""
 
 
-def _range(annotation: str) -> _PythonType:
+def _range(container: str, bound: str, sent_bound: str | None) -> _PythonType:
     """A range or a multirange, passed to a function as its literal, which a
     read-only call sends as a query parameter."""
-    return _PythonType(annotation, lambda value: f"str({value})", decodes=True)
+    annotation = f"{container}[{bound}]"
+    return _PythonType(
+        annotation,
+        lambda value: f"str({value})",
+        None if sent_bound is None else f"{container}[{sent_bound}]",
+        None if sent_bound is None else annotation,
+        decodes=True,
+    )
 
 
 _TEXT_TYPES: Final = (
@@ -360,8 +369,8 @@ _BUILTIN_TYPES: Final[dict[str, _PythonType]] = {
     "json": _JSON_VALUE,
     "jsonb": _JSON_VALUE,
     **{
-        f"{name}{kind}": _range(f"{container}[{bound}]")
-        for name, bound in _RANGE_BOUNDS.items()
+        f"{name}{kind}": _range(container, bound, sent_bound)
+        for name, (bound, sent_bound) in _RANGE_BOUNDS.items()
         for kind, container in (("range", "Range"), ("multirange", "Multirange"))
     },
     "record": _PythonType("dict[str, Any]", is_json=True, fits_query=False),

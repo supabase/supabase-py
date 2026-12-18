@@ -1,9 +1,10 @@
 from datetime import UTC, date, datetime
 from decimal import Decimal
 from enum import StrEnum
+from typing import Annotated
 
 import pytest
-from pydantic import BaseModel, TypeAdapter, ValidationError
+from pydantic import AllowInfNan, BaseModel, TypeAdapter, ValidationError
 
 from postgrest import Multirange, Range
 
@@ -253,4 +254,28 @@ def test_a_model_field_reads_and_writes_ranges() -> None:
     assert booking.model_dump(mode="json") == {
         "during": "[2024-01-01,2024-01-08)",
         "free": "{[1,3)}",
+    }
+
+
+def test_only_a_time_bound_gets_its_offset_completed() -> None:
+    assert TypeAdapter(Range[str]).validate_python('["10:00+05",z)') == Range(
+        "10:00+05", "z"
+    )
+
+
+def test_an_infinite_numeric_bound_is_kept_where_the_type_allows_it() -> None:
+    adapter = TypeAdapter(Range[Annotated[Decimal, AllowInfNan()]])
+
+    decoded = adapter.validate_python("[1,infinity)")
+
+    assert decoded == Range(Decimal(1), Decimal("Infinity"))
+    assert str(decoded) == "[1,Infinity)"
+
+
+def test_the_json_schema_of_a_dump_is_a_string() -> None:
+    assert TypeAdapter(Range[int]).json_schema(mode="serialization") == {
+        "type": "string"
+    }
+    assert TypeAdapter(Multirange[int]).json_schema(mode="serialization") == {
+        "type": "string"
     }

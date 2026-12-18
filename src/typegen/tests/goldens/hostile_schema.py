@@ -470,7 +470,7 @@ class ClassRow(BaseModel):
     owner: int | None = None
     payload: Bytea | None = None
     period: Range[int] | None = None
-    price_band: Range[decimal.Decimal] | None = None
+    price_band: Range[Annotated[decimal.Decimal, AllowInfNan()]] | None = None
     stays: Multirange[datetime.datetime] | None = None
     schema_: str = Field(alias="schema")
     """Says \"\"\"hi\"\"\" with a \\ backslash,
@@ -519,7 +519,7 @@ class ClassInsert(TypedDict):
     owner: NotRequired[int | None]
     payload: NotRequired[bytes | None]
     period: NotRequired[Range[int] | None]
-    price_band: NotRequired[Range[decimal.Decimal] | None]
+    price_band: NotRequired[Range[Annotated[decimal.Decimal, AllowInfNan()]] | None]
     stays: NotRequired[Multirange[datetime.datetime] | None]
     search: NotRequired[str | None]
     starts: NotRequired[datetime.time | Literal["now"] | None]
@@ -561,7 +561,7 @@ class ClassUpdate(TypedDict, total=False):
     owner: int | None
     payload: bytes | None
     period: Range[int] | None
-    price_band: Range[decimal.Decimal] | None
+    price_band: Range[Annotated[decimal.Decimal, AllowInfNan()]] | None
     stays: Multirange[datetime.datetime] | None
     search: str | None
     starts: datetime.time | Literal["now"] | None

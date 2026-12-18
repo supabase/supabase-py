@@ -2,14 +2,18 @@ from __future__ import annotations
 
 import re
 from collections.abc import Callable, Iterable, Iterator, Sequence
+from datetime import datetime, time
+from functools import partial
 from typing import (
     TYPE_CHECKING,
+    Annotated,
     Any,
     Generic,
     Literal,
     Self,
     cast,
     get_args,
+    get_origin,
     overload,
     override,
 )
@@ -21,7 +25,8 @@ from typing_extensions import TypeVar
 from .utils import _Literal, _quote, _serialize_filter_value
 
 if TYPE_CHECKING:
-    from pydantic import GetCoreSchemaHandler
+    from pydantic import GetCoreSchemaHandler, GetJsonSchemaHandler
+    from pydantic.json_schema import JsonSchemaValue
 
 Bound = TypeVar("Bound", default=Any)
 """The Python type of the bounds of a `Range`."""
@@ -39,6 +44,17 @@ syntax."""
 _INFINITE_BOUNDS = frozenset({"infinity", "+infinity", "-infinity"})
 """The spellings of an infinite bound, which a bound type without an infinite
 value, such as `datetime`, reads as unbounded."""
+
+
+def _literal(value: object, info: core_schema.SerializationInfo) -> object:
+    return str(value) if info.mode_is_json() else value
+
+
+_LITERAL_SERIALIZATION = core_schema.plain_serializer_function_ser_schema(
+    _literal, info_arg=True, return_schema=core_schema.any_schema()
+)
+"""A `Range` or a `Multirange` dumped to JSON as its literal, and kept as it
+is otherwise."""
 
 _HOUR_OFFSET = re.compile(r"(\d\d:\d\d(?::\d\d(?:\.\d+)?)?[+-]\d\d)$")
 """A time whose UTC offset Postgres writes as hours alone, `+00`, which
@@ -149,7 +165,8 @@ class Range(_Literal, Generic[Bound]):
     def __get_pydantic_core_schema__(
         cls, source: type[Any], handler: GetCoreSchemaHandler
     ) -> core_schema.CoreSchema:
-        side = core_schema.nullable_schema(handler.generate_schema(_bound_type(source)))
+        bound = _bound_type(source)
+        side = core_schema.nullable_schema(handler.generate_schema(bound))
         parts = core_schema.tuple_schema(
             [
                 side,
@@ -161,14 +178,18 @@ class Range(_Literal, Generic[Bound]):
         return core_schema.no_info_after_validator_function(
             cls._from_parts,
             core_schema.no_info_wrap_validator_function(
-                _range_parts,
+                partial(_range_parts, times=_holds_times(bound)),
                 parts,
                 json_schema_input_schema=core_schema.str_schema(),
             ),
-            serialization=core_schema.plain_serializer_function_ser_schema(
-                _literal, info_arg=True
-            ),
+            serialization=_LITERAL_SERIALIZATION,
         )
+
+    @classmethod
+    def __get_pydantic_json_schema__(
+        cls, schema: core_schema.CoreSchema, handler: GetJsonSchemaHandler
+    ) -> JsonSchemaValue:
+        return {"type": "string"}
 
     @classmethod
     def _from_parts(cls, parts: tuple[Any, Any, RangeBounds, bool]) -> Self:
@@ -243,10 +264,14 @@ class Multirange(_Literal, Sequence[Range[Bound]], Generic[Bound]):
                 ranges,
                 json_schema_input_schema=core_schema.str_schema(),
             ),
-            serialization=core_schema.plain_serializer_function_ser_schema(
-                _literal, info_arg=True
-            ),
+            serialization=_LITERAL_SERIALIZATION,
         )
+
+    @classmethod
+    def __get_pydantic_json_schema__(
+        cls, schema: core_schema.CoreSchema, handler: GetJsonSchemaHandler
+    ) -> JsonSchemaValue:
+        return {"type": "string"}
 
 
 def _bound(value: object) -> str:
@@ -268,25 +293,34 @@ def _bound_type(source: object) -> Any:
     return arguments[0] if arguments else Any
 
 
-def _literal(value: _Literal, info: core_schema.SerializationInfo) -> object:
-    """`value` as its literal in JSON, and as it is otherwise."""
-    return str(value) if info.mode_is_json() else value
+def _holds_times(bound: object) -> bool:
+    """Whether `bound` is a `datetime` or a `time`, whose UTC offset
+    Postgres may write as hours alone."""
+    if get_origin(bound) is Annotated:
+        bound = get_args(bound)[0]
+    return isinstance(bound, type) and issubclass(bound, (datetime, time))
 
 
 type _Parts = tuple[object, object, str, bool]
 
 
 def _range_parts(
-    value: object, validate: Callable[[_Parts], tuple[Any, Any, RangeBounds, bool]]
+    value: object,
+    validate: Callable[[_Parts], tuple[Any, Any, RangeBounds, bool]],
+    *,
+    times: bool,
 ) -> tuple[Any, Any, RangeBounds, bool]:
     """The bounds of `value`, a `Range` or its literal, validated as the
-    bound type. An infinite bound the bound type rejects is unbounded."""
+    bound type, with an hours-only UTC offset completed when they are
+    `times`. An infinite bound the bound type rejects is unbounded."""
     if isinstance(value, Range):
         range = cast("Range[Any]", value)
         return validate((range.lower, range.upper, range.bounds, range.is_empty))
     if not isinstance(value, str):
         raise ValueError(f"a range is a Range or its text, not {type(value).__name__}")
     lower, upper, bounds, is_empty = _parsed_range(value)
+    if times:
+        lower, upper = (_with_offset_minutes(bound) for bound in (lower, upper))
     try:
         return validate((lower, upper, bounds, is_empty))
     except ValidationError:
@@ -317,14 +351,12 @@ def _parsed_range(literal: str) -> tuple[str | None, str | None, str, bool]:
     bounds = _split_bounds(text[1:-1])
     if bounds is None:
         raise ValueError(f"{literal!r} is not a range literal")
-    lower, upper = (
-        None if bound is None else _with_offset_minutes(bound) for bound in bounds
-    )
+    lower, upper = bounds
     return lower, upper, text[0] + text[-1], False
 
 
-def _with_offset_minutes(bound: str) -> str:
-    return _HOUR_OFFSET.sub(r"\1:00", bound, count=1)
+def _with_offset_minutes(bound: str | None) -> str | None:
+    return None if bound is None else _HOUR_OFFSET.sub(r"\1:00", bound, count=1)
 
 
 def _split_bounds(inner: str) -> tuple[str | None, str | None] | None:

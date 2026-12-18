@@ -220,7 +220,7 @@ class BookingsRow(BaseModel):
     seats: Range[int]
     during: Range[datetime] | None = None
     season: Range[date] | None = None
-    price_band: Range[Decimal] | None = None
+    price_band: Range[Annotated[Decimal, AllowInfNan()]] | None = None
     free_seats: Multirange[int] | None = None
     stays: Multirange[datetime] | None = None
 
@@ -230,7 +230,7 @@ class BookingsInsert(TypedDict):
     seats: Range[int]
     during: NotRequired[Range[datetime] | None]
     season: NotRequired[Range[date] | None]
-    price_band: NotRequired[Range[Decimal] | None]
+    price_band: NotRequired[Range[Annotated[Decimal, AllowInfNan()]] | None]
     free_seats: NotRequired[Multirange[int] | None]
     stays: NotRequired[Multirange[datetime] | None]
 
@@ -240,7 +240,7 @@ class BookingsUpdate(TypedDict, total=False):
     seats: Range[int]
     during: Range[datetime] | None
     season: Range[date] | None
-    price_band: Range[Decimal] | None
+    price_band: Range[Annotated[Decimal, AllowInfNan()]] | None
     free_seats: Multirange[int] | None
     stays: Multirange[datetime] | None
 
