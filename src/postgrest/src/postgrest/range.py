@@ -2,20 +2,14 @@ from __future__ import annotations
 
 import re
 from collections.abc import Callable, Iterable, Iterator, Sequence
-from datetime import datetime, time
-from functools import partial
-from types import UnionType
 from typing import (
     TYPE_CHECKING,
-    Annotated,
     Any,
     Generic,
     Literal,
     Self,
-    Union,
     cast,
     get_args,
-    get_origin,
     overload,
     override,
 )
@@ -180,7 +174,7 @@ class Range(_Literal, Generic[Bound]):
         return core_schema.no_info_after_validator_function(
             cls._from_parts,
             core_schema.no_info_wrap_validator_function(
-                partial(_range_parts, times=_holds_times(bound)),
+                _range_parts,
                 parts,
                 json_schema_input_schema=core_schema.str_schema(),
             ),
@@ -295,47 +289,33 @@ def _bound_type(source: object) -> Any:
     return arguments[0] if arguments else Any
 
 
-def _holds_times(bound: object) -> bool:
-    """Whether `bound` is, or may be, a `datetime` or a `time`, whose UTC
-    offset Postgres may write as hours alone."""
-    if get_origin(bound) in (Annotated, Union, UnionType):
-        return any(_holds_times(member) for member in get_args(bound))
-    return isinstance(bound, type) and issubclass(bound, (datetime, time))
-
-
 type _Parts = tuple[object, object, str, bool]
 
 
 def _range_parts(
-    value: object,
-    validate: Callable[[_Parts], tuple[Any, Any, RangeBounds, bool]],
-    *,
-    times: bool,
+    value: object, validate: Callable[[_Parts], tuple[Any, Any, RangeBounds, bool]]
 ) -> tuple[Any, Any, RangeBounds, bool]:
     """The bounds of `value`, a `Range` or its literal, validated as the
-    bound type, with an hours-only UTC offset completed when they are
-    `times`. An infinite bound the bound type rejects is unbounded."""
+    bound type. Bounds the type rejects as they are written are retried with
+    an hours-only UTC offset completed, `+00` as `+00:00`, and then with an
+    infinite bound as unbounded."""
     if isinstance(value, Range):
         range = cast("Range[Any]", value)
         return validate((range.lower, range.upper, range.bounds, range.is_empty))
     if not isinstance(value, str):
         raise ValueError(f"a range is a Range or its text, not {type(value).__name__}")
     lower, upper, bounds, is_empty = _parsed_range(value)
-    if times:
-        lower, upper = (_with_offset_minutes(bound) for bound in (lower, upper))
-    try:
-        return validate((lower, upper, bounds, is_empty))
-    except ValidationError:
-        if not (_is_infinite(lower) or _is_infinite(upper)):
-            raise
-        return validate(
-            (
-                None if _is_infinite(lower) else lower,
-                None if _is_infinite(upper) else upper,
-                bounds,
-                is_empty,
-            )
-        )
+    completed = (_with_offset_minutes(lower), _with_offset_minutes(upper))
+    finite = tuple(None if _is_infinite(bound) else bound for bound in completed)
+    *retried, (last_lower, last_upper) = dict.fromkeys(
+        [(lower, upper), completed, finite]
+    )
+    for lower_bound, upper_bound in retried:
+        try:
+            return validate((lower_bound, upper_bound, bounds, is_empty))
+        except ValidationError:
+            pass
+    return validate((last_lower, last_upper, bounds, is_empty))
 
 
 def _is_infinite(bound: str | None) -> bool:

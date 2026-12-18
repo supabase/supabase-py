@@ -270,6 +270,9 @@ def test_only_a_time_bound_gets_its_offset_completed() -> None:
     assert TypeAdapter(Range[str]).validate_python('["10:00+05",z)') == Range(
         "10:00+05", "z"
     )
+    assert TypeAdapter(Range[str | time]).validate_python("[10:00+05,z)") == Range(
+        "10:00+05", "z"
+    )
 
 
 def test_an_infinite_numeric_bound_is_kept_where_the_type_allows_it() -> None:
