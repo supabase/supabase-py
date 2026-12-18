@@ -270,7 +270,7 @@ it as a keyword argument.
 | `postgrest`          | `APIError(error)`                                           | `PostgrestAPIError(error, status_code=..., response=...)`, with `status_code` and `response` attributes                                              |
 | `postgrest`          | `str(error)` was the error dictionary                       | `str(error)` is the error message, `error.json()` is the dictionary                                                                                  |
 | `storage3`           | `StorageApiError(message=..., code=..., status=...)`        | `StorageAPIError(message, status_code=..., code=..., response=...)`                                                                                  |
-| `storage3`           | `StorageApiError.status`                                    | `StorageAPIError.status_code`                                                                                                                        |
+| `storage3`           | `StorageApiError.status`                                    | `StorageAPIError.status_code`, the HTTP status. See below                                                                                            |
 | `supabase_functions` | `FunctionsError(message, name, status)`, `.name`, `.status` | `FunctionsError(message)`. Use `type(error).__name__` for the name; the status lives on the response errors                                          |
 | `supabase_functions` | `FunctionsHttpError(message, code)`, `.status`              | `FunctionsHTTPError(message, status_code=..., response=...)`, `.status_code`                                                                         |
 | `supabase_functions` | `FunctionsRelayError(message, code)`, `.status`             | `FunctionsRelayError(message, status_code=..., response=...)`, `.status_code`                                                                        |
@@ -293,6 +293,29 @@ except PostgrestAPIError as error:
     if error.code != PostgrestErrorCode.UNIQUE_VIOLATION:
         raise
 ```
+
+Search for checks on the `status` of a `StorageApiError`, like
+`error.status == 409`. The object and bucket endpoints of storage answer errors
+with HTTP 400 and put the status in the body. v2 read `status` from the body,
+while `status_code` is the HTTP status, so the same check on `status_code` is
+always false for them. Compare the `code` instead, such as `KeyAlreadyExists`,
+`AccessDenied`, `NoSuchKey` or `NoSuchBucket`. A resumable upload answers with
+the HTTP status and reports a duplicate as `Duplicate`.
+
+```python
+from storage3 import StorageAPIError
+
+try:
+    client.storage.from_("packages").upload("a.tar.gz", b"data")
+except StorageAPIError as error:
+    if error.code != "KeyAlreadyExists":
+        raise
+```
+
+Search for httpx and aiohttp exceptions in `except` clauses, retry conditions
+and exception tuples, like `retry_if_exception_type(httpx.RequestError)`. The
+SDK raises `SupabaseTransportError` instead, so they no longer match and retries
+silently stop.
 
 ## Timeouts and retries
 
@@ -679,7 +702,8 @@ client.auth.verify_otp(phone="+1234567890", token="123456", type="sms")
   `reset_password_for_email` and `exchange_code_for_session`.
 - `exchange_code_for_session({"auth_code": code, "redirect_to": url})` is
   `exchange_code_for_session(code, redirect_to=url)`, and `CodeExchangeParams`
-  is removed.
+  is removed. Leave out an empty `code_verifier`: v2 read the stored verifier in
+  its place, v3 sends it and the auth service rejects it.
 - The redirect URL is `redirect_to` everywhere. `email_redirect_to` of
   `sign_up`, `sign_in_with_otp`, `resend` and `update_user` is renamed.
 - `sign_in_with_sso` always returns the URL, so `skip_http_redirect` is removed.
