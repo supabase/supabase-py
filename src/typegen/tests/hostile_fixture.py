@@ -504,6 +504,15 @@ def hostile_metadata() -> JsonObject:
                 nullable=True,
             ),
             column(CLASS_TABLE, "public", "class", "ends", "timetz", nullable=True),
+            column(
+                CLASS_TABLE,
+                "public",
+                "class",
+                "half",
+                "halfvec",
+                type_schema="extensions",
+                nullable=True,
+            ),
             column(CLASS_TABLE, "public", "class", "from", "int4", identity="ALWAYS"),
             column(CLASS_TABLE, "public", "class", "holidays", "_date", nullable=True),
             column(
@@ -515,6 +524,15 @@ def hostile_metadata() -> JsonObject:
                 default="gen_random_uuid()",
             ),
             column(CLASS_TABLE, "public", "class", "ip", "inet", nullable=True),
+            column(
+                CLASS_TABLE,
+                "public",
+                "class",
+                "sparse",
+                "sparsevec",
+                type_schema="extensions",
+                nullable=True,
+            ),
             column(CLASS_TABLE, "public", "class", "json", "jsonb", nullable=True),
             column(CLASS_TABLE, "public", "class", "layers", "_jsonb", nullable=True),
             column(

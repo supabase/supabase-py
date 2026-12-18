@@ -83,6 +83,7 @@ from .types import (
     ResultShape,
     TextSearchType,
 )
+from .vector import Vector
 from .version import __version__
 
 __all__ = [
@@ -163,6 +164,7 @@ __all__ = [
     "TypedMutationBuilder",
     "TypedTransformBuilder",
     "TypedUpdateBuilder",
+    "Vector",
     "WriteRequestBuilder",
     "__version__",
 ]

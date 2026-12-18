@@ -2,8 +2,9 @@
 generator will declare them, over the schema of
 `supabase/migrations/20240102000000_postgrest_typed_api.sql`,
 `20240106000000_postgrest_relations.sql`,
-`20240109000000_postgrest_server_time.sql` and
-`20240110000000_postgrest_numeric.sql` at the root of the repository."""
+`20240109000000_postgrest_server_time.sql`,
+`20240110000000_postgrest_numeric.sql` and
+`20261218120000_postgrest_vector.sql` at the root of the repository."""
 
 from __future__ import annotations
 
@@ -20,6 +21,7 @@ from postgrest import (
     Table,
     ToManyRelation,
     ToOneRelation,
+    Vector,
 )
 
 
@@ -181,4 +183,30 @@ class Prices(Table[PricesRow, PricesInsert, PricesUpdate]):
     id = Column[PricesRow, int]("id")
     amount = Column[PricesRow, Decimal]("amount")
     ratio = NullableColumn[PricesRow, Decimal]("ratio")
+    __primary_key__ = (id,)
+
+
+class EmbeddingsRow(BaseModel):
+    id: int
+    embedding: Vector
+    half: Vector | None = None
+
+
+class EmbeddingsInsert(TypedDict):
+    id: NotRequired[int]
+    embedding: list[float]
+    half: NotRequired[list[float] | None]
+
+
+class EmbeddingsUpdate(TypedDict, total=False):
+    id: int
+    embedding: list[float]
+    half: list[float] | None
+
+
+class Embeddings(Table[EmbeddingsRow, EmbeddingsInsert, EmbeddingsUpdate]):
+    __tablename__ = "embeddings"
+    id = Column[EmbeddingsRow, int]("id")
+    embedding = Column[EmbeddingsRow, list[float]]("embedding")
+    half = NullableColumn[EmbeddingsRow, list[float]]("half")
     __primary_key__ = (id,)

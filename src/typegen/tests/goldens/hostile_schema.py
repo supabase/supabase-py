@@ -26,6 +26,7 @@ from supabase import (
     Table,
     ToManyRelation,
     ToOneRelation,
+    Vector,
 )
 
 
@@ -451,12 +452,14 @@ class ClassRow(BaseModel):
     amounts: list[Annotated[decimal.Decimal, AllowInfNan()]] | None = None
     created_at: datetime.datetime = Field(alias="createdAt")
     datetime_: datetime.date | None = Field(default=None, alias="datetime")
-    embedding: str | None = None
+    embedding: Vector | None = None
     ends: str | None = None
+    half: Vector | None = None
     from_: int = Field(alias="from")
     holidays: list[datetime.date] | None = None
     id: uuid.UUID
     ip: str | None = None
+    sparse: str | None = None
     json_: JsonValue | None = Field(default=None, alias="json")
     layers: list[JsonValue] | None = None
     model_config_: str | None = Field(default=None, alias="model_config")
@@ -497,11 +500,13 @@ class ClassInsert(TypedDict):
     datetime_: NotRequired[
         Annotated[datetime.date | Literal["now"] | None, Field(alias="datetime")]
     ]
-    embedding: NotRequired[str | None]
+    embedding: NotRequired[list[float] | None]
     ends: NotRequired[str | None]
+    half: NotRequired[list[float] | None]
     holidays: NotRequired[list[datetime.date | Literal["now"]] | None]
     id: NotRequired[uuid.UUID]
     ip: NotRequired[str | None]
+    sparse: NotRequired[str | None]
     json_: NotRequired[Annotated[JSON | None, Field(alias="json")]]
     layers: NotRequired[Sequence[JSON] | None]
     model_config_: NotRequired[Annotated[str | None, Field(alias="model_config")]]
@@ -535,11 +540,13 @@ class ClassUpdate(TypedDict, total=False):
     amounts: list[Annotated[decimal.Decimal, AllowInfNan()]] | None
     created_at: Annotated[datetime.datetime | Literal["now"], Field(alias="createdAt")]
     datetime_: Annotated[datetime.date | Literal["now"] | None, Field(alias="datetime")]
-    embedding: str | None
+    embedding: list[float] | None
     ends: str | None
+    half: list[float] | None
     holidays: list[datetime.date | Literal["now"]] | None
     id: uuid.UUID
     ip: str | None
+    sparse: str | None
     json_: Annotated[JSON | None, Field(alias="json")]
     layers: Sequence[JSON] | None
     model_config_: Annotated[str | None, Field(alias="model_config")]
@@ -902,12 +909,14 @@ class Class(Table[ClassRow, ClassInsert, ClassUpdate]):
     amounts = NullableColumn[ClassRow, list[decimal.Decimal]]("amounts")
     created_at = Column[ClassRow, datetime.datetime]("createdAt")
     datetime_ = NullableColumn[ClassRow, datetime.date]("datetime")
-    embedding = NullableColumn[ClassRow, str]("embedding")
+    embedding = NullableColumn[ClassRow, list[float]]("embedding")
     ends = NullableColumn[ClassRow, str]("ends")
+    half = NullableColumn[ClassRow, list[float]]("half")
     from_ = Column[ClassRow, int]("from")
     holidays = NullableColumn[ClassRow, list[datetime.date]]("holidays")
     id = Column[ClassRow, uuid.UUID]("id")
     ip = NullableColumn[ClassRow, str]("ip")
+    sparse = NullableColumn[ClassRow, str]("sparse")
     json_ = NullableColumn[ClassRow, JsonValue]("json")
     layers = NullableColumn[ClassRow, list[JsonValue]]("layers")
     model_config_ = NullableColumn[ClassRow, str]("model_config")

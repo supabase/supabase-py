@@ -11,12 +11,14 @@ from postgrest import (
     Filter,
     PostgrestAPIError,
     SyncPostgrestClient,
+    Vector,
 )
 from tests.typed_schema import (
     Books,
     BooksRow,
     BookTitles,
     BookTitlesRow,
+    Embeddings,
     Events,
     Places,
     Prices,
@@ -490,6 +492,43 @@ def test_numeric_values_round_trip_exactly(
         assert average == Decimal("6.30")
     finally:
         client.delete(Prices).where(Prices.id.in_(ids)).execute()
+
+
+def test_vector_values_round_trip(client: SyncPostgrestClient) -> None:
+    inserted = (
+        client.insert(Embeddings)
+        .values(
+            {"embedding": [1.0, 0.0, 0.0], "half": [0.5, -0.25, 2.0]},
+            {"embedding": [0.0, 1.0, 0.0]},
+        )
+        .returning()
+        .execute()
+    )
+    ids = [row.id for row in inserted]
+    try:
+        first, second = inserted
+        assert first.embedding == [1.0, 0.0, 0.0]
+        assert first.half == [0.5, -0.25, 2.0]
+        assert second.half is None
+
+        matching = (
+            client.select(Embeddings.id)
+            .where(Embeddings.id.in_(ids) & (Embeddings.embedding == [0.0, 1.0, 0.0]))
+            .scalars()
+            .execute()
+        )
+        halves = (
+            client.select(Embeddings.half)
+            .where(Embeddings.id == first.id)
+            .scalars()
+            .single()
+            .execute()
+        )
+        assert matching == [second.id]
+        assert halves == [0.5, -0.25, 2.0]
+        assert isinstance(halves, Vector)
+    finally:
+        client.delete(Embeddings).where(Embeddings.id.in_(ids)).execute()
 
 
 def test_update_all_in_a_dry_run(client: SyncPostgrestClient) -> None:
