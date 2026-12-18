@@ -19,7 +19,7 @@ from typing import (
 
 from typing_extensions import TypeVar, deprecated
 
-from .range import Bound, Range
+from .range import Bound, Multirange, Range
 from .types import _TEXT_SEARCH_OPERATORS, FilterOperator, TextSearchType
 from .utils import (
     _in_members,
@@ -323,8 +323,9 @@ class ColumnExpression(Expression[Row, Value], Ordering[Row], ABC, Generic[Row, 
     `is_null()`.
 
     The operators of one kind of value exist on that kind only: `like()` on a
-    `str` expression, `contains()` on a `list`, a `Range` or a `JsonValue`
-    one, `range_lt()` on a `Range` one, `json_text()` on a `JsonValue` one.
+    `str` expression, `contains()` on a `list`, a `Range`, a `Multirange` or
+    a `JsonValue` one, `range_lt()` on a `Range` or a `Multirange` one,
+    `json_text()` on a `JsonValue` one.
     They have no operator form. There is no `not_in()` or `is_not_null()`:
     negate the filter with `~` instead.
 
@@ -587,6 +588,12 @@ class ColumnExpression(Expression[Row, Value], Ordering[Row], ABC, Generic[Row, 
     ) -> Filter[Row]: ...
     @overload
     def contains(
+        self: ColumnExpression[Row, Multirange[Bound]],
+        multirange: Multirange[Bound],
+        /,
+    ) -> Filter[Row]: ...
+    @overload
+    def contains(
         self: ColumnExpression[Row, JsonValue], value: Mapping[str, Any], /
     ) -> Filter[Row]: ...
     def contains(self, value: object, /) -> Filter[Row]:
@@ -596,7 +603,9 @@ class ColumnExpression(Expression[Row, Value], Ordering[Row], ABC, Generic[Row, 
         An array column contains every element of `values`, sent as the array
         literal `{a,b}`; an empty `values` matches every row whose column is
         not `NULL`. A range column contains every value of `range`, sent as
-        `[2,25)`, or the one value given, sent as `2`. A JSON column contains
+        `[2,25)`, or the one value given, sent as `2`. A multirange column
+        contains every value of `multirange`, sent as `{[2,25)}`, since
+        Postgres reads the operand as a multirange. A JSON column contains
         the object `value`, sent as `{"a":1}`; a JSON array or scalar operand
         has no typed form, use `raw("cs.[1,2]")`.
         """
@@ -614,14 +623,21 @@ class ColumnExpression(Expression[Row, Value], Ordering[Row], ABC, Generic[Row, 
     ) -> Filter[Row]: ...
     @overload
     def contained_by(
+        self: ColumnExpression[Row, Multirange[Bound]],
+        multirange: Multirange[Bound],
+        /,
+    ) -> Filter[Row]: ...
+    @overload
+    def contained_by(
         self: ColumnExpression[Row, JsonValue], value: Mapping[str, Any], /
     ) -> Filter[Row]: ...
     def contained_by(self, value: object, /) -> Filter[Row]:
         """Only rows whose value is contained by the operand, which the column
         type decides the shape of, as for `contains()`.
 
-        An array column has no element outside `values`, a range column lies
-        within `range`, and a JSON column is contained by the object `value`.
+        An array column has no element outside `values`, a range or a
+        multirange column lies within the operand of its own type, and a JSON
+        column is contained by the object `value`.
         """
         return self._compare(
             FilterOperator.CONTAINED_BY, _containment_operand(value, "contained_by")
@@ -635,41 +651,87 @@ class ColumnExpression(Expression[Row, Value], Ordering[Row], ABC, Generic[Row, 
     def overlaps(
         self: ColumnExpression[Row, Range[Bound]], range: Range[Bound], /
     ) -> Filter[Row]: ...
+    @overload
+    def overlaps(
+        self: ColumnExpression[Row, Multirange[Bound]],
+        multirange: Multirange[Bound],
+        /,
+    ) -> Filter[Row]: ...
     def overlaps(self, value: object, /) -> Filter[Row]:
         """Only rows whose value shares at least one element with `values`,
-        on an array column, or at least one value with `range`, on a range
-        column."""
+        on an array column, or at least one value with the operand of its own
+        type, on a range or a multirange column."""
         return self._compare(
             FilterOperator.OVERLAPS, _containment_operand(value, "overlaps")
         )
 
+    @overload
     def range_lt(
-        self: ColumnExpression[Row, Range[Bound]], range: Range[Bound]
-    ) -> Filter[Row]:
+        self: ColumnExpression[Row, Range[Bound]], range: Range[Bound], /
+    ) -> Filter[Row]: ...
+    @overload
+    def range_lt(
+        self: ColumnExpression[Row, Multirange[Bound]],
+        multirange: Multirange[Bound],
+        /,
+    ) -> Filter[Row]: ...
+    def range_lt(self, range: object, /) -> Filter[Row]:
         """Only rows whose range is strictly to the left of `range`."""
         return self._compare(FilterOperator.RANGE_LT, range)
 
+    @overload
     def range_gt(
-        self: ColumnExpression[Row, Range[Bound]], range: Range[Bound]
-    ) -> Filter[Row]:
+        self: ColumnExpression[Row, Range[Bound]], range: Range[Bound], /
+    ) -> Filter[Row]: ...
+    @overload
+    def range_gt(
+        self: ColumnExpression[Row, Multirange[Bound]],
+        multirange: Multirange[Bound],
+        /,
+    ) -> Filter[Row]: ...
+    def range_gt(self, range: object, /) -> Filter[Row]:
         """Only rows whose range is strictly to the right of `range`."""
         return self._compare(FilterOperator.RANGE_GT, range)
 
+    @overload
     def range_gte(
-        self: ColumnExpression[Row, Range[Bound]], range: Range[Bound]
-    ) -> Filter[Row]:
+        self: ColumnExpression[Row, Range[Bound]], range: Range[Bound], /
+    ) -> Filter[Row]: ...
+    @overload
+    def range_gte(
+        self: ColumnExpression[Row, Multirange[Bound]],
+        multirange: Multirange[Bound],
+        /,
+    ) -> Filter[Row]: ...
+    def range_gte(self, range: object, /) -> Filter[Row]:
         """Only rows whose range does not extend to the left of `range`."""
         return self._compare(FilterOperator.RANGE_GTE, range)
 
+    @overload
     def range_lte(
-        self: ColumnExpression[Row, Range[Bound]], range: Range[Bound]
-    ) -> Filter[Row]:
+        self: ColumnExpression[Row, Range[Bound]], range: Range[Bound], /
+    ) -> Filter[Row]: ...
+    @overload
+    def range_lte(
+        self: ColumnExpression[Row, Multirange[Bound]],
+        multirange: Multirange[Bound],
+        /,
+    ) -> Filter[Row]: ...
+    def range_lte(self, range: object, /) -> Filter[Row]:
         """Only rows whose range does not extend to the right of `range`."""
         return self._compare(FilterOperator.RANGE_LTE, range)
 
+    @overload
     def range_adjacent(
-        self: ColumnExpression[Row, Range[Bound]], range: Range[Bound]
-    ) -> Filter[Row]:
+        self: ColumnExpression[Row, Range[Bound]], range: Range[Bound], /
+    ) -> Filter[Row]: ...
+    @overload
+    def range_adjacent(
+        self: ColumnExpression[Row, Multirange[Bound]],
+        multirange: Multirange[Bound],
+        /,
+    ) -> Filter[Row]: ...
+    def range_adjacent(self, range: object, /) -> Filter[Row]:
         """Only rows whose range is adjacent to `range`: the two share no
         value and nothing lies between them."""
         return self._compare(FilterOperator.RANGE_ADJACENT, range)
@@ -933,7 +995,7 @@ def _containment_operand(value: object, method: str) -> object:
     kept as given."""
     if isinstance(value, Mapping):
         return dict(value)
-    if isinstance(value, Range) or not isinstance(value, Iterable):
+    if isinstance(value, (Range, Multirange)) or not isinstance(value, Iterable):
         return value
     return _members(value, method)
 

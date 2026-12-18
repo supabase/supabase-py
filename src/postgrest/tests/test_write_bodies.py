@@ -1,7 +1,7 @@
 """The bodies `insert()`, `upsert()` and `update()` send, for the rows the
 `Insert` and `Update` TypedDicts of `supabase gen types --lang python`
 describe: a `datetime` or a `UUID` as its string and `bytes` as the `\\x`
-hex text PostgreSQL reads for `bytea`."""
+hex text PostgreSQL reads for `bytea`, and a range as its literal."""
 
 import datetime
 import json
@@ -15,7 +15,7 @@ from httpx import Client, MockTransport, Request, Response
 from pydantic import BaseModel, Field, JsonValue
 from supabase_utils.http.adapters.httpx import HttpxSession
 
-from postgrest import SyncPostgrestClient
+from postgrest import Multirange, Range, SyncPostgrestClient
 
 
 class PublicEventsInsert(TypedDict):
@@ -183,6 +183,27 @@ def test_bytes_inside_a_model_or_a_dataclass_are_sent_as_hex() -> None:
     assert json.loads(request.content) == [
         {"name": "a", "payload": "\\x00ff"},
         {"name": "b", "payload": "\\x6162"},
+    ]
+
+
+class Booking(BaseModel):
+    during: Range[int]
+    free: Multirange[int] | None = None
+
+
+def test_ranges_are_sent_as_their_literal() -> None:
+    rows: list[Any] = [
+        {"during": Range(2, 25), "free": Multirange([Range(1, 3)])},
+        {"during": [Range.empty(), Range(None, 3)]},
+        Booking(during=Range(1, 2)),
+    ]
+
+    request = send(lambda client: client.from_("bookings").insert(rows).execute())
+
+    assert json.loads(request.content) == [
+        {"during": "[2,25)", "free": "{[1,3)}"},
+        {"during": ["empty", "(,3)"]},
+        {"during": "[1,2)", "free": None},
     ]
 
 

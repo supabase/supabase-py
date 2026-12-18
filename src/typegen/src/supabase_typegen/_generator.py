@@ -72,10 +72,12 @@ _TYPE_NAMES: Final = frozenset(
         "JsonValue",
         "Literal",
         "Mapping",
+        "Multirange",
         "Never",
         "NotRequired",
         "NullableColumn",
         "Numeric",
+        "Range",
         "Sequence",
         "StrEnum",
         "TYPE_CHECKING",
@@ -263,6 +265,24 @@ _NUMERIC: Final = _PythonType(
     decoder="Numeric",
 )
 
+_RANGE_BOUNDS: Final = {
+    "int4": "int",
+    "int8": "int",
+    "num": "decimal.Decimal",
+    "date": "datetime.date",
+    "ts": "datetime.datetime",
+    "tstz": "datetime.datetime",
+}
+"""The bound types of the built-in range types, by the range type name
+without its `range` or `multirange` suffix."""
+
+
+def _range(annotation: str) -> _PythonType:
+    """A range or a multirange, passed to a function as its literal, which a
+    read-only call sends as a query parameter."""
+    return _PythonType(annotation, lambda value: f"str({value})", decodes=True)
+
+
 _TEXT_TYPES: Final = (
     "aclitem",
     "bit",
@@ -339,18 +359,11 @@ _BUILTIN_TYPES: Final[dict[str, _PythonType]] = {
     "interval": _STR,
     "json": _JSON_VALUE,
     "jsonb": _JSON_VALUE,
-    "int4range": _STR,
-    "int4multirange": _STR,
-    "int8range": _STR,
-    "int8multirange": _STR,
-    "numrange": _STR,
-    "nummultirange": _STR,
-    "tsrange": _STR,
-    "tsmultirange": _STR,
-    "tstzrange": _STR,
-    "tstzmultirange": _STR,
-    "daterange": _STR,
-    "datemultirange": _STR,
+    **{
+        f"{name}{kind}": _range(f"{container}[{bound}]")
+        for name, bound in _RANGE_BOUNDS.items()
+        for kind, container in (("range", "Range"), ("multirange", "Multirange"))
+    },
     "record": _PythonType("dict[str, Any]", is_json=True, fits_query=False),
     **dict.fromkeys(_TEXT_TYPES, _STR),
 }
@@ -392,6 +405,8 @@ _IMPORTS: Final[dict[str, str]] = {
     "Bytea": "supabase",
     "Numeric": "supabase",
     "Vector": "supabase",
+    "Range": "supabase",
+    "Multirange": "supabase",
     "JSON": "supabase",
     "Column": "supabase",
     "ComputedField": "supabase",

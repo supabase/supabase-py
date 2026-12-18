@@ -21,8 +21,10 @@ from supabase import (
     Column,
     ComputedField,
     FunctionCall,
+    Multirange,
     NullableColumn,
     Numeric,
+    Range,
     Table,
     ToManyRelation,
     ToOneRelation,
@@ -467,7 +469,9 @@ class ClassRow(BaseModel):
     name: str
     owner: int | None = None
     payload: Bytea | None = None
-    period: str | None = None
+    period: Range[int] | None = None
+    price_band: Range[decimal.Decimal] | None = None
+    stays: Multirange[datetime.datetime] | None = None
     schema_: str = Field(alias="schema")
     """Says \"\"\"hi\"\"\" with a \\ backslash,
     a tab, a trailing quote "
@@ -514,7 +518,9 @@ class ClassInsert(TypedDict):
     name: str
     owner: NotRequired[int | None]
     payload: NotRequired[bytes | None]
-    period: NotRequired[str | None]
+    period: NotRequired[Range[int] | None]
+    price_band: NotRequired[Range[decimal.Decimal] | None]
+    stays: NotRequired[Multirange[datetime.datetime] | None]
     search: NotRequired[str | None]
     starts: NotRequired[datetime.time | Literal["now"] | None]
     statuses: NotRequired[list[Status] | None]
@@ -554,7 +560,9 @@ class ClassUpdate(TypedDict, total=False):
     name: str
     owner: int | None
     payload: bytes | None
-    period: str | None
+    period: Range[int] | None
+    price_band: Range[decimal.Decimal] | None
+    stays: Multirange[datetime.datetime] | None
     search: str | None
     starts: datetime.time | Literal["now"] | None
     statuses: list[Status] | None
@@ -924,7 +932,9 @@ class Class(Table[ClassRow, ClassInsert, ClassUpdate]):
     name = Column[ClassRow, str]("name")
     owner = NullableColumn[ClassRow, int]("owner")
     payload = NullableColumn[ClassRow, bytes]("payload")
-    period = NullableColumn[ClassRow, str]("period")
+    period = NullableColumn[ClassRow, Range[int]]("period")
+    price_band = NullableColumn[ClassRow, Range[decimal.Decimal]]("price_band")
+    stays = NullableColumn[ClassRow, Multirange[datetime.datetime]]("stays")
     schema_ = Column[ClassRow, str]("schema")
     """Says \"\"\"hi\"\"\" with a \\ backslash,
     a tab, a trailing quote "
@@ -1213,6 +1223,23 @@ class Functions_:
     the sole one and of type json or jsonb; call it through `client.rpc` with its name
     instead
     """
+
+    @staticmethod
+    def free_rooms(
+        *,
+        during: Range[datetime.date],
+        read_only: bool = False,
+    ) -> FunctionCall[Never, int | None]:
+        """Calls the `free_rooms` function. With `read_only`, it is called with a `GET`
+        request in a read-only transaction, and retried like a select.
+        """
+        return FunctionCall.value(
+            "free_rooms",
+            int,
+            arguments={"during": str(during)},
+            schema="public",
+            read_only=read_only,
+        )
 
     @staticmethod
     def match_documents(

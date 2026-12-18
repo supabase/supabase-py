@@ -1,5 +1,5 @@
 from collections.abc import Iterator
-from datetime import date
+from datetime import UTC, date, datetime
 from decimal import Decimal
 
 import pytest
@@ -9,11 +9,14 @@ from postgrest import (
     CountMethod,
     DerivedExpression,
     Filter,
+    Multirange,
     PostgrestAPIError,
+    Range,
     SyncPostgrestClient,
     Vector,
 )
 from tests.typed_schema import (
+    Bookings,
     Books,
     BooksRow,
     BookTitles,
@@ -529,6 +532,62 @@ def test_vector_values_round_trip(client: SyncPostgrestClient) -> None:
         assert isinstance(halves, Vector)
     finally:
         client.delete(Embeddings).where(Embeddings.id.in_(ids)).execute()
+
+
+def test_range_values_round_trip(client: SyncPostgrestClient) -> None:
+    during = Range(
+        datetime(2024, 1, 1, 9, tzinfo=UTC), datetime(2024, 1, 1, 17, tzinfo=UTC)
+    )
+    inserted = (
+        client.insert(Bookings)
+        .values(
+            {
+                "seats": Range(2, 25, "[]"),
+                "during": during,
+                "season": Range(date(2024, 6, 1), None),
+                "price_band": Range(Decimal("9.99"), Decimal("19.99"), "[]"),
+                "free_seats": Multirange([Range(5, 7), Range(1, 3)]),
+                "stays": Multirange([during]),
+            },
+            {"seats": Range.empty()},
+        )
+        .returning()
+        .execute()
+    )
+    ids = [row.id for row in inserted]
+    try:
+        first, second = inserted
+        assert first.seats == Range(2, 26)
+        assert first.during == during
+        assert first.season == Range(date(2024, 6, 1), None)
+        assert first.price_band == Range(Decimal("9.99"), Decimal("19.99"), "[]")
+        assert first.free_seats == Multirange([Range(1, 3), Range(5, 7)])
+        assert first.stays == Multirange([during])
+        assert second.seats == Range.empty()
+        assert second.during is None
+
+        noon = datetime(2024, 1, 1, 12, tzinfo=UTC)
+        matching = (
+            client.select(Bookings.id)
+            .where(
+                Bookings.id.in_(ids)
+                & Bookings.during.overlaps(Range(noon, None))
+                & Bookings.free_seats.contains(Multirange([Range(1, 2)]))
+                & Bookings.season.contains(Range(date(2024, 7, 1), date(2024, 8, 1)))
+            )
+            .scalars()
+            .execute()
+        )
+        empty = (
+            client.select(Bookings.id)
+            .where(Bookings.id.in_(ids) & (Bookings.seats == Range[int].empty()))
+            .scalars()
+            .execute()
+        )
+        assert matching == [first.id]
+        assert empty == [second.id]
+    finally:
+        client.delete(Bookings).where(Bookings.id.in_(ids)).execute()
 
 
 def test_update_all_in_a_dry_run(client: SyncPostgrestClient) -> None:

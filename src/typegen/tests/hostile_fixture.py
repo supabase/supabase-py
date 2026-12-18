@@ -34,6 +34,9 @@ BUILTINS = {
     "_date": 1182,
     "_numeric": 1231,
     "int4range": 3904,
+    "numrange": 3906,
+    "daterange": 3912,
+    "tstzmultirange": 4534,
 }
 
 
@@ -555,6 +558,12 @@ def hostile_metadata() -> JsonObject:
                 CLASS_TABLE, "public", "class", "period", "int4range", nullable=True
             ),
             column(
+                CLASS_TABLE, "public", "class", "price_band", "numrange", nullable=True
+            ),
+            column(
+                CLASS_TABLE, "public", "class", "stays", "tstzmultirange", nullable=True
+            ),
+            column(
                 CLASS_TABLE,
                 "public",
                 "class",
@@ -777,6 +786,13 @@ def hostile_metadata() -> JsonObject:
                 BUILTINS["int4"],
             ),
             function(
+                320,
+                "public",
+                "free_rooms",
+                [("in", "during", BUILTINS["daterange"])],
+                BUILTINS["int4"],
+            ),
+            function(
                 317,
                 "public",
                 "scores",
@@ -817,6 +833,9 @@ def hostile_metadata() -> JsonObject:
             builtin_type("jsonb"),
             builtin_type("_jsonb"),
             builtin_type("int4range"),
+            builtin_type("numrange"),
+            builtin_type("daterange"),
+            builtin_type("tstzmultirange"),
             user_type(VECTOR, "extensions", "vector"),
             user_type(OTHER_STATUS, "other", "status", enums=["on", "off"]),
             user_type(HIDDEN_LEVEL, "hidden", "level", enums=["low", "high"]),
@@ -862,6 +881,17 @@ def hostile_metadata() -> JsonObject:
             user_type(STATUS_ARRAY, "public", "_status"),
         ],
         "rpcFunctions": [
+            {
+                "schema": "public",
+                "name": "free_rooms",
+                "overloads": [
+                    overload(
+                        320,
+                        [argument("during", builtin_reference("daterange"))],
+                        builtin_reference("int4"),
+                    )
+                ],
+            },
             {
                 "schema": "public",
                 "name": "match_documents",

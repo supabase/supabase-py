@@ -8,7 +8,14 @@ from typing import Any
 import pytest
 from pydantic import JsonValue
 
-from postgrest import Column, Filter, FilterOperator, NullableColumn, Range
+from postgrest import (
+    Column,
+    Filter,
+    FilterOperator,
+    Multirange,
+    NullableColumn,
+    Range,
+)
 from postgrest.request_builder import BaseFilterRequestBuilder
 
 
@@ -31,6 +38,7 @@ class Posts:
     scheduled = Column[PostRow, Range[int]]("scheduled")
     during = Column[PostRow, Range[datetime]]("during")
     season = Column[PostRow, Range[date]]("season")
+    slots = Column[PostRow, Multirange[int]]("slots")
 
 
 def rendered(filter_: Filter[Any]) -> list[str]:
@@ -196,6 +204,25 @@ class TestRangeOperators:
             "scheduled=ov.(25,35)"
         ]
 
+    def test_a_multirange_column_takes_a_multirange(self) -> None:
+        slots = Multirange([Range(1, 3), Range(5, 7)])
+
+        assert rendered(Posts.slots.contains(slots)) == ["slots=cs.{[1,3),[5,7)}"]
+        assert rendered(Posts.slots.contained_by(slots)) == ["slots=cd.{[1,3),[5,7)}"]
+        assert rendered(Posts.slots.overlaps(slots)) == ["slots=ov.{[1,3),[5,7)}"]
+        assert rendered(Posts.slots.range_lt(slots)) == ["slots=sl.{[1,3),[5,7)}"]
+        assert rendered(Posts.slots.range_gt(slots)) == ["slots=sr.{[1,3),[5,7)}"]
+        assert rendered(Posts.slots.range_gte(slots)) == ["slots=nxl.{[1,3),[5,7)}"]
+        assert rendered(Posts.slots.range_lte(slots)) == ["slots=nxr.{[1,3),[5,7)}"]
+        assert rendered(Posts.slots.range_adjacent(slots)) == [
+            "slots=adj.{[1,3),[5,7)}"
+        ]
+
+    def test_the_empty_range_renders_as_empty(self) -> None:
+        assert rendered(Posts.scheduled.overlaps(Range.empty())) == [
+            "scheduled=ov.empty"
+        ]
+
     def test_bounds_render_as_filter_values(self) -> None:
         assert rendered(
             Posts.during.overlaps(
@@ -213,10 +240,10 @@ class TestRangeOperators:
 
     def test_an_unbounded_side_renders_empty(self) -> None:
         assert rendered(Posts.scheduled.range_lt(Range(None, 25))) == [
-            "scheduled=sl.[,25)"
+            "scheduled=sl.(,25)"
         ]
         assert rendered(Posts.scheduled.range_gt(Range(2, None, "(]"))) == [
-            "scheduled=sr.(2,]"
+            "scheduled=sr.(2,)"
         ]
 
     def test_a_range_operand_is_quoted_inside_a_group(self) -> None:

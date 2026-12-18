@@ -4,7 +4,7 @@ from typing import Never
 import pytest
 from pydantic import ValidationError
 
-from postgrest import AsyncPostgrestClient, FunctionCall
+from postgrest import AsyncPostgrestClient, FunctionCall, Range
 from tests.typed_schema import Books, BooksRow
 
 DUNE = BooksRow(
@@ -117,3 +117,15 @@ async def test_a_function_takes_a_vector_as_its_text(
     )
 
     assert await postgrest_client.rpc(call).execute() == 5.0
+
+
+@pytest.mark.parametrize("read_only", [False, True])
+async def test_a_function_takes_a_range_as_its_literal(
+    postgrest_client: AsyncPostgrestClient, read_only: bool
+) -> None:
+    season = Range(date(2024, 1, 1), date(2024, 1, 31))
+    call = FunctionCall.value(
+        "days_in", int, arguments={"season": str(season)}, read_only=read_only
+    )
+
+    assert await postgrest_client.rpc(call).execute() == 30

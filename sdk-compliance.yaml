@@ -1159,6 +1159,12 @@ features:
       - Ordering.nulls_first
       - Ordering.nulls_last
       - Range
+      - Range.empty
+      - Range.lower
+      - Range.upper
+      - Range.bounds
+      - Range.is_empty
+      - Multirange
       - Bytea
       - Numeric
       - Vector

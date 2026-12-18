@@ -17,7 +17,7 @@ from .filter import (
 from .function_call import FunctionCall
 from .numeric import Numeric
 from .partial_row import PartialRow
-from .range import Range, RangeBounds
+from .range import Multirange, Range, RangeBounds
 from .relation import (
     Embed,
     EmbeddedCount,
@@ -115,6 +115,7 @@ __all__ = [
     "HttpTableExecutor",
     "JsonPath",
     "MaybeSingleRequestBuilder",
+    "Multirange",
     "Mutation",
     "MutationRequestBuilder",
     "NullableColumn",
