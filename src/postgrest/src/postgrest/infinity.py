@@ -72,7 +72,8 @@ class AllowInfinity:
 
     `infinity` decodes to a value equal to the `max` of the field type and
     `-infinity` to one equal to its `min`, given the time zone `tzinfo` for a
-    `datetime`, as asyncpg reads them. Such a value is sent as the infinity
+    `datetime`, as asyncpg reads them, also when the value comes from another
+    such field. Such a value is sent as the infinity
     it was read from wherever it is written, filtered by or dumped to JSON,
     while a `date.max` that was not read from one is sent as the date it is.
 
@@ -87,8 +88,12 @@ class AllowInfinity:
     def __get_pydantic_core_schema__(
         self, source: type[Any], handler: GetCoreSchemaHandler
     ) -> core_schema.CoreSchema:
+        if not (isinstance(source, type) and issubclass(source, date)):
+            raise TypeError(
+                f"AllowInfinity applies to a date or a datetime, not {source!r}"
+            )
         infinities: dict[str, date]
-        if isinstance(source, type) and issubclass(source, datetime):
+        if issubclass(source, datetime):
             infinities = {
                 "infinity": _InfiniteDatetime.combine(date.max, time.max, self.tzinfo),
                 "-infinity": _InfiniteDatetime.combine(date.min, time.min, self.tzinfo),
@@ -102,10 +107,11 @@ class AllowInfinity:
         def validated(
             value: object, validator: core_schema.ValidatorFunctionWrapHandler
         ) -> object:
-            if _infinity(value) is not None:
-                return value
-            if isinstance(value, str) and value in infinities:
-                return infinities[value]
+            infinity = _infinity(value)
+            if infinity is None and isinstance(value, str):
+                infinity = value
+            if infinity in infinities:
+                return infinities[infinity]
             return validator(value)
 
         schema = handler(source)

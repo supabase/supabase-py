@@ -4,7 +4,7 @@ from datetime import UTC, date, datetime, timedelta
 from typing import Annotated
 
 import pytest
-from pydantic import BaseModel, ValidationError
+from pydantic import BaseModel, TypeAdapter, ValidationError
 
 from postgrest import AllowInfinity
 from postgrest.utils import _rows_payload, _serialize_filter_value
@@ -159,3 +159,23 @@ def test_a_value_computed_from_an_infinity_is_sent_as_a_date() -> None:
     assert _serialize_filter_value(earlier) == "9999-12-30"
     assert _serialize_filter_value(before) == "9999-12-31T23:59:59+00:00"
     assert _rows_payload({"on": earlier}, "insert") == {"on": "9999-12-30"}
+
+
+def test_a_value_read_from_an_infinity_takes_the_type_of_its_new_field() -> None:
+    read = EventsRow.model_validate({"on": "infinity", "at": "-infinity"})
+
+    row = EventsRow.model_validate({"at": read.on, "ends_at": read.at, "on": read.at})
+
+    assert type(row.at) is not date
+    assert isinstance(row.at, datetime)
+    assert row.at == datetime.max  # noqa: DTZ901
+    assert row.ends_at is not None
+    assert row.ends_at.tzinfo is UTC
+    assert row.ends_at == datetime.min.replace(tzinfo=UTC)
+    assert not isinstance(row.on, datetime)
+    assert row.on == date.min
+
+
+def test_rejects_a_type_that_is_no_date() -> None:
+    with pytest.raises(TypeError, match="date or a datetime"):
+        TypeAdapter(Annotated[int, AllowInfinity()])
