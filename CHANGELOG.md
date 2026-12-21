@@ -1,5 +1,36 @@
 # Changelog
 
+## [3.0.0-a7](https://github.com/supabase/supabase-py/compare/v3.0.0-a6...v3.0.0-a7) (2026-12-21)
+
+
+### Features
+
+* **postgrest:** decode pgvector columns into a Vector type ([#2282](https://github.com/supabase/supabase-py/issues/2282)) ([379a1a3](https://github.com/supabase/supabase-py/commit/379a1a3fbd9e25fa8b1ee1edd2856c152fa13b4d))
+* **typegen:** generate range and multirange columns as typed Range values ([#2283](https://github.com/supabase/supabase-py/issues/2283)) ([fa3ec88](https://github.com/supabase/supabase-py/commit/fa3ec88d466c5082670e16788a3367dd212b607b))
+
+
+### Bug Fixes
+
+* **postgrest:** join chained order() calls into one order parameter ([#2287](https://github.com/supabase/supabase-py/issues/2287)) ([b7584f6](https://github.com/supabase/supabase-py/commit/b7584f6795fd68f42121f58faf9ff02afe838e59))
+* **postgrest:** send a list operand as an array literal ([#2296](https://github.com/supabase/supabase-py/issues/2296)) ([09168cd](https://github.com/supabase/supabase-py/commit/09168cda0baa9b60795c041b3a7b854edd6309cf))
+* **realtime:** keep the streams going when a message fails to validate ([#2290](https://github.com/supabase/supabase-py/issues/2290)) ([6fc14d0](https://github.com/supabase/supabase-py/commit/6fc14d02a74a5bd4ac4524a4dcd5c262e09ec901))
+* **realtime:** remove a channel the server closes or that fails to join ([#2291](https://github.com/supabase/supabase-py/issues/2291)) ([649e575](https://github.com/supabase/supabase-py/commit/649e5759e5010e70e76841475f6b473050012646))
+* **storage:** send non-numeric cache_control of uploads as given ([#2297](https://github.com/supabase/supabase-py/issues/2297)) ([dce7c0b](https://github.com/supabase/supabase-py/commit/dce7c0bbe47845327ef13e7658ceca5f2f769d61))
+* **storage:** send the current headers from kept vectors and analytics clients ([#2298](https://github.com/supabase/supabase-py/issues/2298)) ([c1d3c84](https://github.com/supabase/supabase-py/commit/c1d3c84d5422060f0e669264e20356f46f5713cf))
+* **supabase:** send the current session token from kept schema clients and queries ([#2288](https://github.com/supabase/supabase-py/issues/2288)) ([a196386](https://github.com/supabase/supabase-py/commit/a19638649deba5c97ad56adef066bb0eecdb65d9))
+* **typegen:** read infinity in date and timestamp columns ([#2294](https://github.com/supabase/supabase-py/issues/2294)) ([8baab0b](https://github.com/supabase/supabase-py/commit/8baab0b10a6128bbba09e68ee1f3d53e323f8e46))
+* **typegen:** write the generated module as utf-8 ([#2293](https://github.com/supabase/supabase-py/issues/2293)) ([5736f00](https://github.com/supabase/supabase-py/commit/5736f00da0aa267879fbbf4fa3e110324d820b78))
+
+
+### Documentation
+
+* **examples:** add an attachment scan worker traced with opentelemetry to the taskboard ([#2274](https://github.com/supabase/supabase-py/issues/2274)) ([bd5f178](https://github.com/supabase/supabase-py/commit/bd5f178688952935cd703d24d41cae612c9c1818))
+* **examples:** show presence, auth admin and archiving in the taskboard ([#2280](https://github.com/supabase/supabase-py/issues/2280)) ([7e06d03](https://github.com/supabase/supabase-py/commit/7e06d0379d49f674a5ecb4bd876b3a998709163f))
+* fill migration guide gaps found migrating modularrsi ([#2285](https://github.com/supabase/supabase-py/issues/2285)) ([0e7d8bd](https://github.com/supabase/supabase-py/commit/0e7d8bd9dcf4d8043459dcd860d60a04f3ffebbd))
+* fill migration guide gaps found migrating savehub ([#2284](https://github.com/supabase/supabase-py/issues/2284)) ([24c3a5e](https://github.com/supabase/supabase-py/commit/24c3a5e353939ae19e519a1a55789ded4c7f4727))
+* **supabase:** document that the client constructors need an http_session ([#2281](https://github.com/supabase/supabase-py/issues/2281)) ([19a76a7](https://github.com/supabase/supabase-py/commit/19a76a7805da3fce59fe0f3cb78eb605e6c11cec))
+* **typegen:** explain the rollout order for a new enum value ([#2292](https://github.com/supabase/supabase-py/issues/2292)) ([d184894](https://github.com/supabase/supabase-py/commit/d1848941f87e30fcb5ca121235131cf92fc8a6b3))
+
 ## [3.0.0-a6](https://github.com/supabase/supabase-py/compare/v3.0.0-a5...v3.0.0-a6) (2026-12-17)
 
 
