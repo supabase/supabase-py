@@ -724,12 +724,14 @@ class RealtimeChannel(Generic[Change]):
             await self.socket.connect()
             await self.socket._refresh_token()
             return await self._join(attempt, clear_messages=True)
-        except BaseException:
+        except BaseException as error:
             current = self._subscribe_attempt
             ended = current is attempt or current is None
             if ended and self.state != ChannelStates.JOINED:
                 self._subscribe_attempt = None
                 self.state = ChannelStates.CLOSED
+                if isinstance(error, Exception) and self._end_error is None:
+                    self._fail(error)
             raise
         finally:
             self._pending_subscribes -= 1
@@ -1036,8 +1038,8 @@ class RealtimeChannel(Generic[Change]):
                 the `ChannelCloseMessage` is yielded.
             Exception: The error that ended the channel, such as an
                 `RealtimeAuthorizationError` when the client could not join it again after
-                a reconnect, or the error that dropped the connection of a channel
-                that was not joined.
+                a reconnect, the error that a failed `subscribe()` raised, or the
+                error that dropped the connection of a channel that was not joined.
         """
         listener = _MessageListener()
         messages = self._listen_messages(listener)

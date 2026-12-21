@@ -546,6 +546,20 @@ async def test_a_failed_join_removes_the_channel_and_closes_the_unused_client(
     assert not client._is_connected()
 
 
+async def test_a_rejected_join_ends_the_waiting_readers(server: FakeServer) -> None:
+    async with connect_once(server.url) as client:
+        await client.channel("other").subscribe()
+        server.join_reply = {"status": "error", "response": {"reason": "nope"}}
+        channel = client.channel("room")
+        read = asyncio.ensure_future(channel.broadcasts("cursor").__anext__())
+        await asyncio.sleep(0)
+        with pytest.raises(RealtimeChannelJoinError):
+            await channel.subscribe()
+
+        with pytest.raises(RealtimeChannelJoinError):
+            await asyncio.wait_for(read, timeout=1)
+
+
 async def test_a_rejected_join_without_a_reason_keeps_the_response(
     server: FakeServer,
 ) -> None:
