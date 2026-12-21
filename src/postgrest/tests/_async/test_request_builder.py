@@ -569,10 +569,7 @@ class TestOrder:
             .order("iso", desc=True)
         )
         assert builder.request.query.get("select") == "*"
-        assert builder.request.query.get_list("order") == [
-            "country_name.desc",
-            "iso.desc",
-        ]
+        assert builder.request.query.get_list("order") == ["country_name.desc,iso.desc"]
 
     def test_multiple_orders_on_referenced_table(
         self, request_builder: RequestBuilder[AsyncHttpIO]
@@ -584,8 +581,7 @@ class TestOrder:
         )
         assert builder.request.query.get("select") == "*"
         assert builder.request.query.get_list("cities.order") == [
-            "city_name.desc",
-            "id.desc",
+            "city_name.desc,id.desc"
         ]
 
 

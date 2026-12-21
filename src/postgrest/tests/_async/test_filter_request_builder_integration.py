@@ -697,6 +697,36 @@ async def test_order_on_referenced_table(
     ]
 
 
+async def test_chained_order(postgrest_client: AsyncPostgrestClient) -> None:
+    res = await (
+        postgrest_client.from_("cities")
+        .select("name")
+        .order("country_id", desc=True)
+        .order("name")
+        .limit(3)
+        .execute()
+    )
+
+    assert res.data == [{"name": "Atlanta"}, {"name": "Huston"}, {"name": "Miami"}]
+
+
+async def test_chained_order_on_referenced_table(
+    postgrest_client: AsyncPostgrestClient,
+) -> None:
+    res = await (
+        postgrest_client.from_("orchestral_sections")
+        .select("name, instruments(name)")
+        .eq("name", "strings")
+        .order("section_id", referenced_table="instruments")
+        .order("name", desc=True, referenced_table="instruments")
+        .execute()
+    )
+
+    assert res.data == [
+        {"name": "strings", "instruments": [{"name": "violin"}, {"name": "harp"}]}
+    ]
+
+
 async def test_get_retry_503(postgrest_client: AsyncPostgrestClient) -> None:
     from supabase_utils.http.headers import Headers
     from supabase_utils.http.request import Request, Response
