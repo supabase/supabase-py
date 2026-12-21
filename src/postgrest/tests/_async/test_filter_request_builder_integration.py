@@ -173,6 +173,17 @@ async def test_contains_dictionary(postgrest_client: AsyncPostgrestClient) -> No
     assert res.data == {"name": "Michael"}
 
 
+async def test_equals_an_array(postgrest_client: AsyncPostgrestClient) -> None:
+    res = await (
+        postgrest_client.from_("issues")
+        .select("title")
+        .eq("tags", ["is:closed", "severity:low", "priority:medium"])
+        .execute()
+    )
+
+    assert res.data == [{"title": "Add alias to filters"}]
+
+
 async def test_contains_any_item(postgrest_client: AsyncPostgrestClient) -> None:
     res = await (
         postgrest_client.from_("issues")

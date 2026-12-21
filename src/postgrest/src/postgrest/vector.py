@@ -18,7 +18,8 @@ class Vector(list[float]):
     list of numbers, which PostgREST takes for a write and as the operand of
     a filter. The generator types the `vector` and `halfvec` columns of row
     models as `Vector`. A plain `list[float]` is accepted wherever a value is
-    written or filtered by.
+    written, but a filter sends a list as an array literal, so filter by a
+    `Vector`.
     """
 
     __slots__ = ()

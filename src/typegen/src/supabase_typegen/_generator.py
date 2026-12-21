@@ -399,10 +399,15 @@ _BUILTIN_TYPES: Final[dict[str, _PythonType]] = {
 `oid` and `xid8` as strings, which an `int` field decodes."""
 
 _VECTOR: Final = _PythonType(
-    "Vector", lambda value: f"str({value})", "list[float]", decodes=True
+    "Vector",
+    lambda value: f"str({value})",
+    written="list[float]",
+    passed="list[float]",
+    decodes=True,
 )
 """A pgvector `vector` or `halfvec`, passed to a function as its text, which a
-read-only call sends as a query parameter."""
+read-only call sends as a query parameter. It is filtered by a `Vector`, since
+a filter sends a plain list as an array literal."""
 
 _EXTENSION_TYPES: Final[dict[str, _PythonType]] = {
     "citext": _STR,

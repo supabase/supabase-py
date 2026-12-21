@@ -28,8 +28,8 @@ from .utils import (
     _sanitize_array_param,
     _sanitize_column,
     _sanitize_in_member,
-    _serialize_filter_value,
     _serialize_json_filter_value,
+    _serialize_operand,
     sanitize_param,
 )
 
@@ -468,6 +468,10 @@ class ColumnExpression(Expression[Row, Value], Ordering[Row], ABC, Generic[Row, 
         """Only rows where this expression equals `value`.
 
         Use `is_null()` to match SQL `NULL`, which no `eq()` does.
+
+        A list, as on an array column, is sent as the array literal `{a,b}`,
+        and so by every operator. A whole JSON column compared with a JSON
+        array has no typed form, use `raw("eq.[1,2]")`.
         """
         return self._compare(FilterOperator.EQ, value)
 
@@ -1258,10 +1262,11 @@ def _key(node: _Comparison[Any]) -> str:
 def _operand(node: _Comparison[Any]) -> str:
     """The operand as sent at top level, where PostgREST reads everything
     after the operator as the value. The members of an `in` list are escaped,
-    since its parentheses and commas are syntax, and a collection given to an
-    array operator is sent as the array literal `{a,b}`, with its members
-    escaped as that literal requires. The operand of a JSON path read with
-    `->` is sent as JSON, apart from the `null` of `is_null()`."""
+    since its parentheses and commas are syntax, and a list or a tuple is sent
+    as the array literal `{a,b}`, with its members escaped as that literal
+    requires. The operand of a JSON path read with `->` is sent as JSON,
+    apart from the `null` of `is_null()` and the collection of an array
+    operator."""
     serialize = _serializer(node)
     if node.operator is FilterOperator.IN:
         members = ",".join(
@@ -1277,7 +1282,7 @@ def _serializer(node: _Comparison[Any]) -> Callable[[Any], str]:
     return (
         _serialize_json_filter_value
         if node.column._encodes_json and node.operator is not FilterOperator.IS
-        else _serialize_filter_value
+        else _serialize_operand
     )
 
 

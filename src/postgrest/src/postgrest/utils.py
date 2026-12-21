@@ -12,6 +12,7 @@ from pydantic_core import PydanticSerializationError, to_jsonable_python
 from supabase_utils.types import JSONParser
 
 from .infinity import _infinity
+from .vector import Vector
 
 if TYPE_CHECKING:
     from supabase_utils.types import JSON
@@ -294,6 +295,34 @@ def _sanitize_array_param(values: Iterable[Any]) -> str:
     quoting each element as needed so values containing the comma delimiter (or
     other special characters) survive as single elements."""
     return f"{{{','.join(_sanitize_array_element(value) for value in values)}}}"
+
+
+def _serialize_operand(value: Any) -> str:
+    """A filter operand on a column: a list or a tuple as the array literal
+    `{a,b}` that Postgres reads for an array column, anything else, a
+    `Vector` included, as `_serialize_filter_value` serializes it."""
+    if isinstance(value, (list, tuple)) and not isinstance(value, Vector):
+        return _sanitize_array_param(value)
+    return _serialize_filter_value(value)
+
+
+def _reads_json(column: str) -> bool:
+    """Whether the filter key `column` ends in a JSON path step read with
+    `->`, whose operand PostgREST compares as JSON."""
+    path_start = column.find("->")
+    if path_start == -1:
+        return False
+    *_, last = _JSON_PATH_STEP.finditer(column, path_start)
+    return last.group(1) == "->"
+
+
+def _serialize_criteria(column: str, value: Any) -> str:
+    """The operand of a string builder filter on `column`: a list or a tuple
+    as an array literal, apart from on a JSON path read with `->`, where it
+    stays JSON."""
+    if _reads_json(column):
+        return _serialize_filter_value(value)
+    return _serialize_operand(value)
 
 
 def _rpc_query_param(value: Any) -> Any:

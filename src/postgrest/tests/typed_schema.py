@@ -210,8 +210,8 @@ class EmbeddingsUpdate(TypedDict, total=False):
 class Embeddings(Table[EmbeddingsRow, EmbeddingsInsert, EmbeddingsUpdate]):
     __tablename__ = "embeddings"
     id = Column[EmbeddingsRow, int]("id")
-    embedding = Column[EmbeddingsRow, list[float]]("embedding")
-    half = NullableColumn[EmbeddingsRow, list[float]]("half")
+    embedding = Column[EmbeddingsRow, Vector]("embedding")
+    half = NullableColumn[EmbeddingsRow, Vector]("half")
     __primary_key__ = (id,)
 
 

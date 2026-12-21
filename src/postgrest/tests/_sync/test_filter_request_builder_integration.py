@@ -171,6 +171,17 @@ def test_contains_dictionary(postgrest_client: SyncPostgrestClient) -> None:
     assert res.data == {"name": "Michael"}
 
 
+def test_equals_an_array(postgrest_client: SyncPostgrestClient) -> None:
+    res = (
+        postgrest_client.from_("issues")
+        .select("title")
+        .eq("tags", ["is:closed", "severity:low", "priority:medium"])
+        .execute()
+    )
+
+    assert res.data == [{"title": "Add alias to filters"}]
+
+
 def test_contains_any_item(postgrest_client: SyncPostgrestClient) -> None:
     res = (
         postgrest_client.from_("issues")

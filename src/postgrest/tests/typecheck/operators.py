@@ -19,6 +19,7 @@ from postgrest import (
     Multirange,
     NullableColumn,
     Range,
+    Vector,
 )
 
 
@@ -39,6 +40,7 @@ class Books:
     on_sale = NullableColumn[BooksRow, Range[date]]("on_sale")
     available = Column[BooksRow, Range[datetime]]("available")
     shelves = NullableColumn[BooksRow, Multirange[int]]("shelves")
+    cover = NullableColumn[BooksRow, Vector]("cover")
 
 
 patterns: Filter[BooksRow] = (
@@ -97,6 +99,8 @@ ad_hoc: Filter[Any] = (
     & NullableColumn("pages").overlaps(Range(1, 2))
 )
 
+vector: Filter[BooksRow] = Books.cover.eq(Vector([0.5, 1.0]))
+not_a_vector: Filter[BooksRow] = Books.cover.eq([0.5, 1.0])  # error: list is not Vector
 not_text: Filter[BooksRow] = Books.id.like("%1%")  # error: int is not str
 not_text_either: Filter[BooksRow] = Books.tags.ilike("%a%")  # error: list is not str
 not_text_regex: Filter[BooksRow] = Books.id.match_regex("1")  # error: int is not str

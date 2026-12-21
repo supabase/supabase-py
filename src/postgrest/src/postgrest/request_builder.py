@@ -68,6 +68,7 @@ from .utils import (
     _sanitize_array_param,
     _sanitize_column,
     _sanitize_in_member,
+    _serialize_criteria,
     _serialize_filter_value,
     sanitize_param,
 )
@@ -682,7 +683,8 @@ class BaseFilterRequestBuilder:
                 and a key in double quotes, such as `data->>"0"`, is a text key
             operator: The operator to use while filtering. A `FilterOperator` member,
                 or a string for an operator it does not list, such as `match`
-            criteria: The value to filter by
+            criteria: The value to filter by. A list or a tuple is sent as the
+                array literal `{a,b}`, or as JSON on a JSON path read with `->`
 
         Returns:
             A copy of this query with the filter added.
@@ -690,7 +692,7 @@ class BaseFilterRequestBuilder:
         if self.negate_next:
             operator = f"not.{operator}"
         key = _sanitize_column(column)
-        val = f"{operator}.{_serialize_filter_value(criteria)}"
+        val = f"{operator}.{_serialize_criteria(column, criteria)}"
         request = replace(
             self.request,
             query=self.request.query.set(key, val),

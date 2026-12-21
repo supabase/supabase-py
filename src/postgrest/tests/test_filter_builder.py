@@ -7,7 +7,7 @@ from supabase_utils.http.headers import Headers
 from supabase_utils.http.query import URLQuery
 
 from postgrest.request_builder import BaseFilterRequestBuilder, PostgrestRequest
-from postgrest.utils import sanitize_param
+from postgrest.utils import _sanitize_column, sanitize_param
 
 
 @pytest.fixture
@@ -75,7 +75,8 @@ def test_equals(filter_request_builder: BaseFilterRequestBuilder) -> None:
         (True, "eq.true"),
         (False, "eq.false"),
         ({"key": "value"}, 'eq.{"key":"value"}'),
-        (["a", "b"], 'eq.["a","b"]'),
+        (["a", "b"], "eq.{a,b}"),
+        (("a", "b,c"), 'eq.{a,"b,c"}'),
         ("a", "eq.a"),
         (42, "eq.42"),
     ],
@@ -96,7 +97,7 @@ def test_eq_serializes_values(
         (True, "true"),
         (False, "false"),
         ({"key": "value"}, '{"key":"value"}'),
-        (["a", "b"], '["a","b"]'),
+        (["a", "b"], "{a,b}"),
         ("a", "a"),
         (42, "42"),
     ],
@@ -110,6 +111,23 @@ def test_comparison_filters_serialize_values(
     builder = getattr(filter_request_builder, method)("x", value)
 
     assert builder.request.query.get("x") == f"{method}.{expected}"
+
+
+@pytest.mark.parametrize(
+    ("column", "expected"),
+    [
+        ("data->tags", 'eq.["a","b"]'),
+        ('data->"x->>y"', 'eq.["a","b"]'),
+        ("data->>tags", "eq.{a,b}"),
+        ("data->items->>tags", "eq.{a,b}"),
+    ],
+)
+def test_a_list_on_a_json_path_read_with_an_arrow_stays_json(
+    filter_request_builder: BaseFilterRequestBuilder, column: str, expected: str
+) -> None:
+    builder = filter_request_builder.eq(column, ["a", "b"])
+
+    assert builder.request.query.get_list(_sanitize_column(column)) == [expected]
 
 
 def test_not_equal(filter_request_builder: BaseFilterRequestBuilder) -> None:
