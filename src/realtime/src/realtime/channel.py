@@ -475,6 +475,7 @@ class RealtimeChannel(Generic[Change]):
         self._rejoin_task: asyncio.Task[None] | None = None
         self._close_task: asyncio.Task[None] | None = None
         self._pending_subscribes = 0
+        self._end_error: Exception | None = None
         self._presence_enabled = False
         self._presence_on = False
         self._presence_listeners: dict[asyncio.Queue[QueuedPresenceEvent], bool] = {}
@@ -588,6 +589,7 @@ class RealtimeChannel(Generic[Change]):
         return dropping
 
     def _fail(self, error: Exception) -> None:
+        self._end_error = error
         self._enqueue(_ChannelFailed(error))
         self._emit_presence([_ChannelFailed(error)])
 
@@ -728,10 +730,11 @@ class RealtimeChannel(Generic[Change]):
             if ended and self.state != ChannelStates.JOINED:
                 self._subscribe_attempt = None
                 self.state = ChannelStates.CLOSED
-                self._remove_from_client()
             raise
         finally:
             self._pending_subscribes -= 1
+            if not self._pending_subscribes and self.state == ChannelStates.CLOSED:
+                self._remove_from_client()
 
     async def _join(self, attempt: object, *, clear_messages: bool) -> ReplyMessage:
         while (reply := await self._join_once(attempt, clear_messages)) is None:
@@ -814,6 +817,7 @@ class RealtimeChannel(Generic[Change]):
         self._fail_pending_pushes()
         self.join_ref = join_ref
         self._system_error = None
+        self._end_error = None
         self._closed = asyncio.get_running_loop().create_future()
         self.presence._on_join(join_ref)
         self._presence_on = self._presence_enabled
@@ -1353,6 +1357,8 @@ class RealtimeChannel(Generic[Change]):
         queue: asyncio.Queue[QueuedPresenceEvent] = asyncio.Queue(
             maxsize=self.socket.max_queued_messages
         )
+        if self.state == ChannelStates.CLOSED and self._end_error is not None:
+            queue.put_nowait(_ChannelFailed(self._end_error))
         self._presence_listeners[queue] = False
         events = self._listen_presence(queue)
         weakref.finalize(events, self._presence_listeners.pop, queue, None)
@@ -1377,6 +1383,7 @@ class RealtimeChannel(Generic[Change]):
 
     async def unsubscribe(self) -> None:
         self._subscribe_attempt = None
+        self._end_error = None
         self._rejoin_pending = False
         needs_leave = self.state in (ChannelStates.JOINED, ChannelStates.JOINING)
         self.state = ChannelStates.LEAVING

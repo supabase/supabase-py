@@ -284,6 +284,33 @@ async def test_a_phx_close_during_a_second_subscribe_keeps_the_channel(
     assert channel in channels
 
 
+async def test_a_phx_close_at_the_end_of_subscribe_removes_the_channel(
+    server: FakeServer, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    client = RealtimeClient(server.url, disconnect_on_empty_channels_after=0)
+    channel = client.channel("room")
+
+    async def close_channel(*_: object) -> None:
+        channel._receive(
+            Message(
+                topic=channel.topic,
+                event=ChannelEvents.CLOSE,
+                payload={},
+                ref=channel.join_ref,
+                join_ref=channel.join_ref,
+            )
+        )
+
+    monkeypatch.setattr(client, "_send_token_if_changed", close_channel)
+    await channel.subscribe()
+    assert channel._close_task is not None
+    await asyncio.wait_for(channel._close_task, timeout=1)
+
+    assert channel.state == ChannelStates.CLOSED
+    assert client.get_channels() == []
+    assert not client._is_connected()
+
+
 async def test_messages_yields_the_phx_close_then_raises(server: FakeServer) -> None:
     client = RealtimeClient(server.url)
     channel = client.channel("room")

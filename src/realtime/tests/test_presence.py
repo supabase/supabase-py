@@ -708,6 +708,22 @@ async def test_a_channel_the_server_closes_ends_its_presence_state() -> None:
     assert isinstance(getattr(failed, "error", None), RealtimeChannelClosedError)
 
 
+async def test_a_presence_listener_added_after_a_close_raises() -> None:
+    channel = joined_channel(enabled=True)
+    channel._receive(
+        Message(
+            topic=channel.topic,
+            event=ChannelEvents.CLOSE,
+            payload={},
+            ref="1",
+            join_ref="1",
+        )
+    )
+
+    with pytest.raises(RealtimeChannelClosedError):
+        await asyncio.wait_for(channel.presence_events().__anext__(), timeout=1)
+
+
 async def test_a_new_subscribe_drops_an_earlier_failure_but_keeps_presence_events(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
