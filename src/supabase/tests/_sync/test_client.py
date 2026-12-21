@@ -6,13 +6,14 @@ from httpx import Client as SyncHttpxClient
 from supabase_auth import SyncMemoryStorage, SyncSupabaseAuthClient
 from supabase_auth.types import AuthChangeEvent, AuthStateChange
 from supabase_utils.http.adapters.httpx import HttpxSession
-from supabase_utils.http.io import _SharedHttpSession
 
 from supabase import (
     AuthClientOptions,
     Client,
 )
+from supabase._authorization import _AuthorizingHttpSession
 
+from ..authorization import sent_authorization
 from .conftest import SyncClientCallable
 
 url = os.environ["SUPABASE_TEST_URL"]
@@ -42,7 +43,7 @@ def test_rpc_client(create_client: SyncClientCallable) -> None:
 def test_function_initialization(create_client: SyncClientCallable) -> None:
     with create_client(url, key) as client:
         session = client.functions.executor.session
-        assert isinstance(session, _SharedHttpSession)
+        assert isinstance(session, _AuthorizingHttpSession)
         assert session.session is client.http_session
 
 
@@ -54,13 +55,13 @@ def test_uses_key_as_authorization_header_by_default(
         assert client.headers.get("Authorization") == f"Bearer {key}"
 
         assert client.postgrest.default_headers.get("apiKey") == key
-        assert client.postgrest.default_headers.get("Authorization") == f"Bearer {key}"
+        assert sent_authorization(client.postgrest) == f"Bearer {key}"
 
         assert client.auth.default_headers.get("apiKey") == key
         assert client.auth.default_headers.get("Authorization") == f"Bearer {key}"
 
         assert client.storage.default_headers.get("apiKey") == key
-        assert client.storage.default_headers.get("Authorization") == f"Bearer {key}"
+        assert sent_authorization(client.storage) == f"Bearer {key}"
 
 
 def test_sub_clients_are_built_once(create_client: SyncClientCallable) -> None:
@@ -97,18 +98,13 @@ def test_updates_the_authorization_header_on_auth_events(
         assert client.headers.get("Authorization") == updated_authorization
 
         assert client.postgrest.default_headers.get("apiKey") == key
-        assert (
-            client.postgrest.default_headers.get("Authorization")
-            == updated_authorization
-        )
+        assert sent_authorization(client.postgrest) == updated_authorization
 
         assert client.auth.default_headers.get("apiKey") == key
         assert client.auth.default_headers.get("Authorization") == updated_authorization
 
         assert client.storage.default_headers.get("apiKey") == key
-        assert (
-            client.storage.default_headers.get("Authorization") == updated_authorization
-        )
+        assert sent_authorization(client.storage) == updated_authorization
 
 
 @pytest.mark.parametrize("event", SESSION_EVENTS)
@@ -131,9 +127,9 @@ def test_auth_events_with_a_session_use_its_access_token(
         assert client.functions is functions
         assert client.headers.get("apiKey") == key
         assert client.headers.get("Authorization") == authorization
-        assert client.postgrest.default_headers.get("Authorization") == authorization
-        assert client.storage.default_headers.get("Authorization") == authorization
-        assert client.functions.default_headers.get("Authorization") == authorization
+        assert sent_authorization(client.postgrest) == authorization
+        assert sent_authorization(client.storage) == authorization
+        assert sent_authorization(client.functions) == authorization
         assert client.auth.default_headers.get("Authorization") == authorization
 
 
@@ -153,9 +149,9 @@ def test_auth_events_without_a_session_use_the_key(
 
         authorization = f"Bearer {key}"
         assert client.headers.get("Authorization") == authorization
-        assert client.postgrest.default_headers.get("Authorization") == authorization
-        assert client.storage.default_headers.get("Authorization") == authorization
-        assert client.functions.default_headers.get("Authorization") == authorization
+        assert sent_authorization(client.postgrest) == authorization
+        assert sent_authorization(client.storage) == authorization
+        assert sent_authorization(client.functions) == authorization
         assert client.auth.default_headers.get("Authorization") == authorization
 
 
@@ -169,7 +165,7 @@ def test_create_uses_the_stored_session_token() -> None:
 
         authorization = "Bearer secretuserjwt"
         assert client.headers.get("Authorization") == authorization
-        assert client.postgrest.default_headers.get("Authorization") == authorization
+        assert sent_authorization(client.postgrest) == authorization
         assert client.auth.default_headers.get("Authorization") == authorization
 
 
@@ -183,13 +179,13 @@ def test_supports_setting_a_global_authorization_header(
         assert client.headers.get("Authorization") == authorization
 
         assert client.postgrest.default_headers.get("apiKey") == key
-        assert client.postgrest.default_headers.get("Authorization") == authorization
+        assert sent_authorization(client.postgrest) == authorization
 
         assert client.auth.default_headers.get("apiKey") == key
         assert client.auth.default_headers.get("Authorization") == authorization
 
         assert client.storage.default_headers.get("apiKey") == key
-        assert client.storage.default_headers.get("Authorization") == authorization
+        assert sent_authorization(client.storage) == authorization
 
 
 def test_mutable_headers_issue(create_client: SyncClientCallable) -> None:

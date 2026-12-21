@@ -38,7 +38,7 @@ from supabase_utils.http.request import validate_request_timeout
 from typing_extensions import deprecated
 from yarl import URL
 
-from ._access_token import _AccessTokenHttpSession, _AsyncAccessTokenHttpSession
+from ._authorization import _AsyncAuthorizingHttpSession, _AuthorizingHttpSession
 from ._keys import (
     _DEFAULT_HEADERS,
     _find_authorization,
@@ -724,14 +724,15 @@ class SupabaseClient[
             and (headers is None or _find_authorization(headers) is None)
         )
 
-    def _service_headers(self, headers: Mapping[str, str]) -> dict[str, str]:
-        if not self._uses_access_token:
-            return dict(headers)
+    def _service_headers(self) -> dict[str, str]:
         return {
             key: value
-            for key, value in headers.items()
+            for key, value in self._headers.items()
             if key.lower() != "authorization"
         }
+
+    def _authorization(self) -> str:
+        return self._headers["Authorization"]
 
     def _timeout_for(self, service_options: _ServiceClientOptions) -> float | None:
         if service_options.request_timeout is not None:
@@ -759,21 +760,13 @@ class SupabaseClient[
             "Authorization": authorization,
         }
 
-    def _functions_authorization(self, authorization: str) -> str | None:
+    def _functions_authorization(self) -> str | None:
+        authorization = self._headers["Authorization"]
         if _is_new_api_key(self.supabase_key) and (
             authorization == self._create_auth_header(self.supabase_key)
         ):
             return None
         return authorization
-
-    def _functions_headers(self) -> dict[str, str]:
-        headers = dict(self._headers)
-        authorization = self._functions_authorization(headers.pop("Authorization"))
-        return (
-            headers
-            if authorization is None
-            else {**headers, "Authorization": authorization}
-        )
 
     def _listen_to_auth_events(self, change: AuthStateChange) -> None:
         if self._uses_secret_key:
@@ -799,20 +792,6 @@ class SupabaseClient[
         self._access_token = access_token
         self.auth.default_headers = self.auth.default_headers.override(
             "Authorization", authorization
-        )
-        self.postgrest.default_headers = self.postgrest.default_headers.override(
-            "Authorization", authorization
-        )
-        self.storage.default_headers = self.storage.default_headers.override(
-            "Authorization", authorization
-        )
-        functions_authorization = self._functions_authorization(authorization)
-        self.functions.default_headers = (
-            self.functions.default_headers.remove("Authorization")
-            if functions_authorization is None
-            else self.functions.default_headers.override(
-                "Authorization", functions_authorization
-            )
         )
 
 
@@ -1057,20 +1036,23 @@ class AsyncClient(SupabaseClient[AsyncHttpIO, AsyncSupportedStorage]):
         client.executor.trace_propagator = self._trace_propagator
         return client
 
-    def _service_session(self, fallback: str | None) -> AsyncHttpSession:
-        if self._access_token_callback is None:
-            return _SharedAsyncHttpSession(self.http_session)
-        return _AsyncAccessTokenHttpSession(
-            self.http_session, self._access_token_callback, fallback
-        )
+    def _service_session(self, fallback: Callable[[], str | None]) -> AsyncHttpSession:
+        access_token = self._access_token_callback
+
+        async def authorization() -> str | None:
+            if access_token is not None and (token := await access_token()):
+                return self._create_auth_header(token)
+            return fallback()
+
+        return _AsyncAuthorizingHttpSession(self.http_session, authorization)
 
     @cached_property
     @override
     def postgrest(self) -> AsyncPostgrestClient:
         client = AsyncPostgrestClient(
             str(self.rest_url),
-            http_session=self._service_session(self._headers["Authorization"]),
-            headers=self._service_headers(self._headers),
+            http_session=self._service_session(self._authorization),
+            headers=self._service_headers(),
             schema=self._postgrest_options.schema,
             request_timeout=self._timeout_for(self._postgrest_options),
             retry=self._postgrest_options.retry,
@@ -1084,8 +1066,8 @@ class AsyncClient(SupabaseClient[AsyncHttpIO, AsyncSupportedStorage]):
     def storage(self) -> AsyncStorageClient:
         client = AsyncStorageClient(
             url=str(self.storage_url),
-            headers=self._service_headers(self._headers),
-            http_session=self._service_session(self._headers["Authorization"]),
+            headers=self._service_headers(),
+            http_session=self._service_session(self._authorization),
             request_timeout=self._timeout_for(self._storage_options),
             max_retries=self._storage_options.max_retries,
             originate_traces=self._originate_traces,
@@ -1098,10 +1080,8 @@ class AsyncClient(SupabaseClient[AsyncHttpIO, AsyncSupportedStorage]):
     def functions(self) -> AsyncFunctionsClient:
         client = AsyncFunctionsClient(
             url=str(self.functions_url),
-            headers=self._service_headers(self._functions_headers()),
-            http_session=self._service_session(
-                self._functions_authorization(self._headers["Authorization"])
-            ),
+            headers=self._service_headers(),
+            http_session=self._service_session(self._functions_authorization),
             request_timeout=self._timeout_for(self._functions_options),
             retry=self._retry_for(self._functions_options.retry),
             originate_traces=self._originate_traces,
@@ -1406,20 +1386,23 @@ class Client(SupabaseClient[SyncHttpIO, SyncSupportedStorage]):
         client.executor.trace_propagator = self._trace_propagator
         return client
 
-    def _service_session(self, fallback: str | None) -> HttpSession:
-        if self._access_token_callback is None:
-            return _SharedHttpSession(self.http_session)
-        return _AccessTokenHttpSession(
-            self.http_session, self._access_token_callback, fallback
-        )
+    def _service_session(self, fallback: Callable[[], str | None]) -> HttpSession:
+        access_token = self._access_token_callback
+
+        def authorization() -> str | None:
+            if access_token is not None and (token := access_token()):
+                return self._create_auth_header(token)
+            return fallback()
+
+        return _AuthorizingHttpSession(self.http_session, authorization)
 
     @cached_property
     @override
     def postgrest(self) -> SyncPostgrestClient:
         client = SyncPostgrestClient(
             str(self.rest_url),
-            http_session=self._service_session(self._headers["Authorization"]),
-            headers=self._service_headers(self._headers),
+            http_session=self._service_session(self._authorization),
+            headers=self._service_headers(),
             schema=self._postgrest_options.schema,
             request_timeout=self._timeout_for(self._postgrest_options),
             retry=self._postgrest_options.retry,
@@ -1433,8 +1416,8 @@ class Client(SupabaseClient[SyncHttpIO, SyncSupportedStorage]):
     def storage(self) -> SyncStorageClient:
         client = SyncStorageClient(
             url=str(self.storage_url),
-            headers=self._service_headers(self._headers),
-            http_session=self._service_session(self._headers["Authorization"]),
+            headers=self._service_headers(),
+            http_session=self._service_session(self._authorization),
             request_timeout=self._timeout_for(self._storage_options),
             max_retries=self._storage_options.max_retries,
             originate_traces=self._originate_traces,
@@ -1447,10 +1430,8 @@ class Client(SupabaseClient[SyncHttpIO, SyncSupportedStorage]):
     def functions(self) -> SyncFunctionsClient:
         client = SyncFunctionsClient(
             url=str(self.functions_url),
-            headers=self._service_headers(self._functions_headers()),
-            http_session=self._service_session(
-                self._functions_authorization(self._headers["Authorization"])
-            ),
+            headers=self._service_headers(),
+            http_session=self._service_session(self._functions_authorization),
             request_timeout=self._timeout_for(self._functions_options),
             retry=self._retry_for(self._functions_options.retry),
             originate_traces=self._originate_traces,
