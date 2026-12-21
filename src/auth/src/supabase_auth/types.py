@@ -744,7 +744,7 @@ class GenerateLinkProperties(BaseModel):
     """
     The URL appended to the action link.
     """
-    verification_type: GenerateLinkType
+    verification_type: GenerateLinkType | str
     """
     The verification type that the email link is associated to.
     """
@@ -849,11 +849,11 @@ class OAuthClient(BaseModel):
     """Human-readable name of the client application"""
     client_secret: str | None = None
     """Client secret for confidential clients (only returned on registration/regeneration)"""
-    client_type: OAuthClientType
+    client_type: OAuthClientType | str
     """Type of the client"""
-    token_endpoint_auth_method: OAuthClientTokenEndpointAuthMethod
+    token_endpoint_auth_method: OAuthClientTokenEndpointAuthMethod | str
     """Authentication method for the token endpoint"""
-    registration_type: OAuthClientRegistrationType
+    registration_type: OAuthClientRegistrationType | str
     """Registration type of the client"""
     client_uri: str | None = None
     """URL of the client application's homepage"""
@@ -861,9 +861,9 @@ class OAuthClient(BaseModel):
     """URL of the client application's logo"""
     redirect_uris: list[str]
     """Array of redirect URIs used by the client"""
-    grant_types: list[OAuthClientGrantType]
+    grant_types: list[OAuthClientGrantType | str]
     """OAuth grant types the client is authorized to use"""
-    response_types: list[OAuthClientResponseType]
+    response_types: list[OAuthClientResponseType | str]
     """OAuth response types the client can use"""
     scope: str | None = None
     """Space-separated list of scope values"""

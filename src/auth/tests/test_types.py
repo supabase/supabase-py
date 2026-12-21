@@ -4,6 +4,7 @@ from supabase_auth.types import (
     AuthMFAChallengeResponse,
     AuthMFAEnrollResponse,
     Factor,
+    GenerateLinkProperties,
     JWTPayload,
     OAuthClient,
     User,
@@ -46,6 +47,42 @@ def test_oauth_client_parses_timestamps_as_datetimes() -> None:
 
     assert client.created_at == datetime(2025, 1, 1, tzinfo=UTC)
     assert client.updated_at == datetime(2025, 1, 2, tzinfo=UTC)
+
+
+def test_oauth_client_keeps_unknown_enum_values() -> None:
+    client = OAuthClient.model_validate(
+        {
+            "client_id": FACTOR_ID,
+            "client_type": "attested",
+            "token_endpoint_auth_method": "private_key_jwt",
+            "registration_type": "federated",
+            "redirect_uris": ["https://example.com/callback"],
+            "grant_types": ["authorization_code", "client_credentials"],
+            "response_types": ["code", "token"],
+            "created_at": "2025-01-01T00:00:00Z",
+            "updated_at": "2025-01-02T00:00:00Z",
+        }
+    )
+
+    assert client.client_type == "attested"
+    assert client.token_endpoint_auth_method == "private_key_jwt"
+    assert client.registration_type == "federated"
+    assert client.grant_types == ["authorization_code", "client_credentials"]
+    assert client.response_types == ["code", "token"]
+
+
+def test_generate_link_properties_keep_an_unknown_verification_type() -> None:
+    properties = GenerateLinkProperties.model_validate(
+        {
+            "action_link": "https://example.com/auth/v1/verify",
+            "email_otp": "123456",
+            "hashed_token": "hash",
+            "redirect_to": "https://example.com",
+            "verification_type": "email_change",
+        }
+    )
+
+    assert properties.verification_type == "email_change"
 
 
 def test_factor_keeps_an_unknown_status() -> None:
