@@ -552,6 +552,10 @@ until v4, with a `DeprecationWarning`. The renamed enums are not kept.
 | `ResponseShape`, `ResponseShape.PLAN`          | `ResultShape`, `ResultShape.EXPLAIN`                                               |
 
 - `range()` and `or_()` take `referenced_table` as a keyword argument.
+- `range_lt()`, `range_gt()`, `range_gte()`, `range_lte()` and
+  `range_adjacent()` take a `Range`, a `Multirange` or a range literal instead
+  of a tuple of bounds, which was always sent with both bounds excluded:
+  `sr("during", (1, 5))` is `range_gt("during", Range(1, 5, "()"))`.
 - `text_search()` is available on every builder with filters, including those of
   `update()`, `delete()` and `rpc()`. It takes `type`, a `TextSearchType`
   member, and `config` as keyword arguments instead of an `options` dictionary.

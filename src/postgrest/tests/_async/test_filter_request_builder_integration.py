@@ -5,7 +5,7 @@ from uuid import UUID, uuid4
 import pytest
 from pydantic import Field
 
-from postgrest import AsyncPostgrestClient, CountMethod
+from postgrest import AsyncPostgrestClient, CountMethod, Range
 from postgrest.exceptions import PostgrestAPIError
 
 
@@ -210,7 +210,12 @@ async def test_range_greater_than(postgrest_client: AsyncPostgrestClient) -> Non
     res = await (
         postgrest_client.from_("reservations")
         .select("id, room_name")
-        .range_gt("during", "2000-01-02 08:00", "2000-01-02 09:00")
+        .range_gt(
+            "during",
+            Range(
+                datetime(2000, 1, 2, 8, tzinfo=UTC), datetime(2000, 1, 2, 9, tzinfo=UTC)
+            ),
+        )
         .execute()
     )
 
@@ -223,7 +228,13 @@ async def test_range_greater_than_or_equal_to(
     res = await (
         postgrest_client.from_("reservations")
         .select("id, room_name")
-        .range_gte("during", "2000-01-02 08:30", "2000-01-02 09:30")
+        .range_gte(
+            "during",
+            Range(
+                datetime(2000, 1, 2, 8, 30, tzinfo=UTC),
+                datetime(2000, 1, 2, 9, 30, tzinfo=UTC),
+            ),
+        )
         .execute()
     )
 
@@ -234,7 +245,13 @@ async def test_range_less_than(postgrest_client: AsyncPostgrestClient) -> None:
     res = await (
         postgrest_client.from_("reservations")
         .select("id, room_name")
-        .range_lt("during", "2000-01-01 15:00", "2000-01-02 16:00")
+        .range_lt(
+            "during",
+            Range(
+                datetime(2000, 1, 1, 15, tzinfo=UTC),
+                datetime(2000, 1, 2, 16, tzinfo=UTC),
+            ),
+        )
         .execute()
     )
 
@@ -247,7 +264,13 @@ async def test_range_less_than_or_equal_to(
     res = await (
         postgrest_client.from_("reservations")
         .select("id, room_name")
-        .range_lte("during", "2000-01-01 14:00", "2000-01-01 16:00")
+        .range_lte(
+            "during",
+            Range(
+                datetime(2000, 1, 1, 14, tzinfo=UTC),
+                datetime(2000, 1, 1, 16, tzinfo=UTC),
+            ),
+        )
         .execute()
     )
 
@@ -258,7 +281,46 @@ async def test_range_adjacent(postgrest_client: AsyncPostgrestClient) -> None:
     res = await (
         postgrest_client.from_("reservations")
         .select("id, room_name")
-        .range_adjacent("during", "2000-01-01 12:00", "2000-01-01 13:00")
+        .range_adjacent(
+            "during",
+            Range(
+                datetime(2000, 1, 1, 12, tzinfo=UTC),
+                datetime(2000, 1, 1, 13, tzinfo=UTC),
+            ),
+        )
+        .execute()
+    )
+
+    assert res.data == [{"id": 1, "room_name": "Emerald"}]
+
+
+async def test_range_adjacent_with_an_included_upper_bound(
+    postgrest_client: AsyncPostgrestClient,
+) -> None:
+    res = await (
+        postgrest_client.from_("reservations")
+        .select("id, room_name")
+        .range_adjacent(
+            "during",
+            Range(
+                datetime(2000, 1, 1, 12, tzinfo=UTC),
+                datetime(2000, 1, 1, 13, tzinfo=UTC),
+                "[]",
+            ),
+        )
+        .execute()
+    )
+
+    assert res.data == []
+
+
+async def test_range_adjacent_with_a_range_literal(
+    postgrest_client: AsyncPostgrestClient,
+) -> None:
+    res = await (
+        postgrest_client.from_("reservations")
+        .select("id, room_name")
+        .range_adjacent("during", "[2000-01-01 15:00,)")
         .execute()
     )
 

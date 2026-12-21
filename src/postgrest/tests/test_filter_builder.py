@@ -6,6 +6,7 @@ import pytest
 from supabase_utils.http.headers import Headers
 from supabase_utils.http.query import URLQuery
 
+from postgrest import Multirange, Range
 from postgrest.request_builder import BaseFilterRequestBuilder, PostgrestRequest
 from postgrest.utils import sanitize_param
 
@@ -240,48 +241,50 @@ def test_contains_quotes_braces_quotes_whitespace_empty_and_null(
     assert builder.request.query.get("x") == 'cs.{"a}b","x\\"y","a b","","NULL"}'
 
 
-def test_range_greater_than(filter_request_builder: BaseFilterRequestBuilder) -> None:
-    builder = filter_request_builder.range_gt(
-        "x", "2000-01-02 08:30", "2000-01-02 09:30"
-    )
-
-    assert builder.request.query.get("x") == "sr.(2000-01-02 08:30,2000-01-02 09:30)"
-
-
-def test_range_greater_than_or_equal_to(
-    filter_request_builder: BaseFilterRequestBuilder,
+@pytest.mark.parametrize(
+    ("method", "operator"),
+    [
+        ("range_gt", "sr"),
+        ("range_gte", "nxl"),
+        ("range_lt", "sl"),
+        ("range_lte", "nxr"),
+        ("range_adjacent", "adj"),
+    ],
+)
+def test_range_operators_send_the_range(
+    filter_request_builder: BaseFilterRequestBuilder, method: str, operator: str
 ) -> None:
-    builder = filter_request_builder.range_gte(
-        "x", "2000-01-02 08:30", "2000-01-02 09:30"
-    )
+    builder = getattr(filter_request_builder, method)("x", Range(1, 5))
 
-    assert builder.request.query.get("x") == "nxl.(2000-01-02 08:30,2000-01-02 09:30)"
+    assert builder.request.query.get("x") == f"{operator}.[1,5)"
 
 
-def test_range_less_than(filter_request_builder: BaseFilterRequestBuilder) -> None:
-    builder = filter_request_builder.range_lt(
-        "x", "2000-01-02 08:30", "2000-01-02 09:30"
-    )
-
-    assert builder.request.query.get("x") == "sl.(2000-01-02 08:30,2000-01-02 09:30)"
-
-
-def test_range_less_than_or_equal_to(
+@pytest.mark.parametrize(
+    ("range", "expected"),
+    [
+        (Range(1, 5, "[]"), "sr.[1,5]"),
+        (Range(None, 5), "sr.(,5)"),
+        (Range("a,b", "c"), 'sr.["a,b",c)'),
+        (
+            Range(
+                datetime(2000, 1, 2, 8, 30, tzinfo=UTC),
+                datetime(2000, 1, 2, 9, 30, tzinfo=UTC),
+            ),
+            "sr.[2000-01-02T08:30:00+00:00,2000-01-02T09:30:00+00:00)",
+        ),
+        (Range.empty(), "sr.empty"),
+        (Multirange([Range(1, 3), Range(5, 7)]), "sr.{[1,3),[5,7)}"),
+        ("[1,5)", "sr.[1,5)"),
+    ],
+)
+def test_range_greater_than_sends_the_bounds_of_the_range(
     filter_request_builder: BaseFilterRequestBuilder,
+    range: Range[Any] | Multirange[Any] | str,
+    expected: str,
 ) -> None:
-    builder = filter_request_builder.range_lte(
-        "x", "2000-01-02 08:30", "2000-01-02 09:30"
-    )
+    builder = filter_request_builder.range_gt("x", range)
 
-    assert builder.request.query.get("x") == "nxr.(2000-01-02 08:30,2000-01-02 09:30)"
-
-
-def test_range_adjacent(filter_request_builder: BaseFilterRequestBuilder) -> None:
-    builder = filter_request_builder.range_adjacent(
-        "x", "2000-01-02 08:30", "2000-01-02 09:30"
-    )
-
-    assert builder.request.query.get("x") == "adj.(2000-01-02 08:30,2000-01-02 09:30)"
+    assert builder.request.query.get("x") == expected
 
 
 def test_overlaps(filter_request_builder: BaseFilterRequestBuilder) -> None:

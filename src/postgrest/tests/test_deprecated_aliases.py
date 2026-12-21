@@ -11,7 +11,7 @@ from supabase_utils.http.adapters.httpx import HttpxSession
 from supabase_utils.http.headers import Headers
 from yarl import URL
 
-from postgrest import SyncPostgrestClient
+from postgrest import Range, SyncPostgrestClient
 from postgrest.request_builder import PostgrestRequest
 from postgrest.types import TextSearchType
 
@@ -109,37 +109,42 @@ ALIASES: list[tuple[str, Build, Build]] = [
     (
         "range_lt",
         lambda books: books.sl("period", (1, 2)),
-        lambda books: books.range_lt("period", "1", "2"),
+        lambda books: books.range_lt("period", Range(1, 2, "()")),
     ),
     (
         "range_gt",
         lambda books: books.sr("period", (1, 2)),
-        lambda books: books.range_gt("period", "1", "2"),
+        lambda books: books.range_gt("period", Range(1, 2, "()")),
     ),
     (
         "range_gte",
         lambda books: books.nxl("period", (1, 2)),
-        lambda books: books.range_gte("period", "1", "2"),
+        lambda books: books.range_gte("period", Range(1, 2, "()")),
     ),
     (
         "range_lte",
         lambda books: books.nxr("period", (1, 2)),
-        lambda books: books.range_lte("period", "1", "2"),
+        lambda books: books.range_lte("period", Range(1, 2, "()")),
     ),
     (
         "range_adjacent",
         lambda books: books.adj("period", (1, 2)),
-        lambda books: books.range_adjacent("period", "1", "2"),
+        lambda books: books.range_adjacent("period", Range(1, 2, "()")),
     ),
     (
         "range_lt",
         lambda books: books.sl("period", "1", "2"),
-        lambda books: books.range_lt("period", "1", "2"),
+        lambda books: books.range_lt("period", Range(1, 2, "()")),
     ),
     (
         "range_adjacent",
         lambda books: books.adj("period", "1", "2"),
-        lambda books: books.range_adjacent("period", "1", "2"),
+        lambda books: books.range_adjacent("period", Range(1, 2, "()")),
+    ),
+    (
+        "range_gt",
+        lambda books: books.sr("period", "[1,5)"),
+        lambda books: books.range_gt("period", Range(1, 5)),
     ),
 ]
 

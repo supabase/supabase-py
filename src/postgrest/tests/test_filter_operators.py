@@ -453,37 +453,17 @@ class TestEqualsTheStringBuilder:
     @pytest.mark.parametrize(
         "method", ["range_lt", "range_gt", "range_gte", "range_lte", "range_adjacent"]
     )
-    @pytest.mark.parametrize(
-        ("lower", "upper"), [("1", "2"), ("2024-01-01", "2024-02-01"), ("", "2")]
-    )
+    @pytest.mark.parametrize("range_", RANGES)
     def test_range(
-        self, builder: BaseFilterRequestBuilder, method: str, lower: str, upper: str
+        self, builder: BaseFilterRequestBuilder, method: str, range_: Range[Any]
     ) -> None:
-        expected = getattr(builder, method)("x", lower, upper).request.query.get_list(
-            "x"
-        )
-        negated = getattr(builder.not_, method)(
-            "x", lower, upper
-        ).request.query.get_list("x")
-        range_ = Range(lower or None, upper, "()")
+        expected = getattr(builder, method)("x", range_).request.query.get_list("x")
+        negated = getattr(builder.not_, method)("x", range_).request.query.get_list("x")
 
         filter_: Filter[Any] = getattr(Column("x"), method)(range_)
 
         assert typed_values(filter_, "x") == expected
         assert typed_values(~filter_, "x") == negated
-
-    @pytest.mark.parametrize(
-        "method", ["range_lt", "range_gt", "range_gte", "range_lte", "range_adjacent"]
-    )
-    @pytest.mark.parametrize("range_", RANGES)
-    def test_range_with_other_bounds(
-        self, builder: BaseFilterRequestBuilder, method: str, range_: Range[Any]
-    ) -> None:
-        expected = builder.filter(
-            "x", FilterOperator[method.upper()], str(range_)
-        ).request.query.get_list("x")
-
-        assert typed_values(getattr(Column("x"), method)(range_), "x") == expected
 
     def test_a_range_in_a_group(self, builder: BaseFilterRequestBuilder) -> None:
         expected = builder.or_('x.ov."[25,35)",id.eq.3').request.query.get_list("or")

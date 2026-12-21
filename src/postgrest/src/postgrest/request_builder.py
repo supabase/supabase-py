@@ -6,6 +6,7 @@ from abc import ABC, abstractmethod
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, replace
 from typing import (
+    TYPE_CHECKING,
     Any,
     Literal,
     NamedTuple,
@@ -71,6 +72,9 @@ from .utils import (
     _serialize_filter_value,
     sanitize_param,
 )
+
+if TYPE_CHECKING:
+    from .range import Multirange, Range
 
 
 class QueryArgs(NamedTuple):
@@ -655,10 +659,13 @@ def _content_range_rows(response: Response) -> int | None:
 def _range_operand(
     range: tuple[FilterValue, FilterValue] | str, max: str | None
 ) -> str:
-    """The bounds of a deprecated range filter, given as the tuple of v2 or as
-    the `min` and `max` of the 3.0 alphas."""
-    lower, upper = (range, max) if isinstance(range, str) else range
-    return f"({lower},{upper})"
+    """The operand of a deprecated range filter: the tuple of v2 and the `min`
+    and `max` of the 3.0 alphas with both bounds excluded, as they were sent,
+    and a range literal as it is."""
+    if isinstance(range, tuple):
+        lower, upper = range
+        return f"({lower},{upper})"
+    return range if max is None else f"({range},{max})"
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -985,20 +992,81 @@ class BaseFilterRequestBuilder:
             )
         return self.filter(column, FilterOperator.OVERLAPS, json.dumps(value))
 
-    def range_gt(self: Self, column: str, min: str, max: str) -> Self:
-        return self.filter(column, FilterOperator.RANGE_GT, f"({min},{max})")
+    def range_gt(
+        self: Self, column: str, range: Range[Any] | Multirange[Any] | str
+    ) -> Self:
+        """Only rows whose range is strictly to the right of `range`.
 
-    def range_gte(self: Self, column: str, min: str, max: str) -> Self:
-        return self.filter(column, FilterOperator.RANGE_GTE, f"({min},{max})")
+        Args:
+            column: The name of the range or multirange column to filter on
+            range: The range to compare with, such as `Range(1, 5)`, or its
+                literal, such as `[1,5)`
 
-    def range_lt(self: Self, column: str, min: str, max: str) -> Self:
-        return self.filter(column, FilterOperator.RANGE_LT, f"({min},{max})")
+        Returns:
+            A copy of this query with the filter added.
+        """
+        return self.filter(column, FilterOperator.RANGE_GT, range)
 
-    def range_lte(self: Self, column: str, min: str, max: str) -> Self:
-        return self.filter(column, FilterOperator.RANGE_LTE, f"({min},{max})")
+    def range_gte(
+        self: Self, column: str, range: Range[Any] | Multirange[Any] | str
+    ) -> Self:
+        """Only rows whose range does not extend to the left of `range`.
 
-    def range_adjacent(self: Self, column: str, min: str, max: str) -> Self:
-        return self.filter(column, FilterOperator.RANGE_ADJACENT, f"({min},{max})")
+        Args:
+            column: The name of the range or multirange column to filter on
+            range: The range to compare with, such as `Range(1, 5)`, or its
+                literal, such as `[1,5)`
+
+        Returns:
+            A copy of this query with the filter added.
+        """
+        return self.filter(column, FilterOperator.RANGE_GTE, range)
+
+    def range_lt(
+        self: Self, column: str, range: Range[Any] | Multirange[Any] | str
+    ) -> Self:
+        """Only rows whose range is strictly to the left of `range`.
+
+        Args:
+            column: The name of the range or multirange column to filter on
+            range: The range to compare with, such as `Range(1, 5)`, or its
+                literal, such as `[1,5)`
+
+        Returns:
+            A copy of this query with the filter added.
+        """
+        return self.filter(column, FilterOperator.RANGE_LT, range)
+
+    def range_lte(
+        self: Self, column: str, range: Range[Any] | Multirange[Any] | str
+    ) -> Self:
+        """Only rows whose range does not extend to the right of `range`.
+
+        Args:
+            column: The name of the range or multirange column to filter on
+            range: The range to compare with, such as `Range(1, 5)`, or its
+                literal, such as `[1,5)`
+
+        Returns:
+            A copy of this query with the filter added.
+        """
+        return self.filter(column, FilterOperator.RANGE_LTE, range)
+
+    def range_adjacent(
+        self: Self, column: str, range: Range[Any] | Multirange[Any] | str
+    ) -> Self:
+        """Only rows whose range is adjacent to `range`: the two share no
+        value and nothing lies between them.
+
+        Args:
+            column: The name of the range or multirange column to filter on
+            range: The range to compare with, such as `Range(1, 5)`, or its
+                literal, such as `[1,5)`
+
+        Returns:
+            A copy of this query with the filter added.
+        """
+        return self.filter(column, FilterOperator.RANGE_ADJACENT, range)
 
     @deprecated("Use text_search() instead")
     def fts(self: Self, column: str, query: str) -> Self:
