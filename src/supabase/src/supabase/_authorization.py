@@ -18,8 +18,7 @@ if TYPE_CHECKING:
     )
 
 
-def _authorize(request: Request, token: str | None, fallback: str | None) -> Request:
-    authorization = f"Bearer {token}" if token else fallback
+def _authorize(request: Request, authorization: str | None) -> Request:
     if authorization is None:
         return request
     return replace(
@@ -27,27 +26,22 @@ def _authorize(request: Request, token: str | None, fallback: str | None) -> Req
     )
 
 
-class _AccessTokenHttpSession:
-    """Sends each request with the token of `access_token` as its
-    `Authorization` header, unless the request sets one itself. When
-    `access_token` returns None or an empty string, `fallback` is sent
-    instead. The session it
-    wraps is closed by another client."""
+class _AuthorizingHttpSession:
+    """Sends each request with the `Authorization` header that
+    `authorization` returns when the request is sent, unless the request sets
+    one itself. When `authorization` returns None, the request is sent
+    without one. The session it wraps is closed by another client."""
 
     def __init__(
-        self,
-        session: HttpSession,
-        access_token: Callable[[], str | None],
-        fallback: str | None,
+        self, session: HttpSession, authorization: Callable[[], str | None]
     ) -> None:
         self.session = session
-        self.access_token = access_token
-        self.fallback = fallback
+        self.authorization = authorization
 
     def _authorize(self, request: Request) -> Request:
         if "Authorization" in request.headers:
             return request
-        return _authorize(request, self.access_token(), self.fallback)
+        return _authorize(request, self.authorization())
 
     def send(self, request: Request) -> Response:
         return self.session.send(self._authorize(request))
@@ -67,23 +61,21 @@ class _AccessTokenHttpSession:
         pass
 
 
-class _AsyncAccessTokenHttpSession:
-    """The async `_AccessTokenHttpSession`, whose `access_token` is awaited."""
+class _AsyncAuthorizingHttpSession:
+    """The async `_AuthorizingHttpSession`, whose `authorization` is awaited."""
 
     def __init__(
         self,
         session: AsyncHttpSession,
-        access_token: Callable[[], Awaitable[str | None]],
-        fallback: str | None,
+        authorization: Callable[[], Awaitable[str | None]],
     ) -> None:
         self.session = session
-        self.access_token = access_token
-        self.fallback = fallback
+        self.authorization = authorization
 
     async def _authorize(self, request: Request) -> Request:
         if "Authorization" in request.headers:
             return request
-        return _authorize(request, await self.access_token(), self.fallback)
+        return _authorize(request, await self.authorization())
 
     async def send(self, request: Request) -> Response:
         return await self.session.send(await self._authorize(request))

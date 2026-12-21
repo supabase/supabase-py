@@ -8,13 +8,14 @@ from httpx import AsyncClient as AsyncHttpxClient
 from supabase_auth import AsyncMemoryStorage, AsyncSupabaseAuthClient
 from supabase_auth.types import AuthChangeEvent, AuthStateChange
 from supabase_utils.http.adapters.httpx import AsyncHttpxSession
-from supabase_utils.http.io import _SharedAsyncHttpSession
 
 from supabase import (
     AsyncClient,
     AuthClientOptions,
 )
+from supabase._authorization import _AsyncAuthorizingHttpSession
 
+from ..authorization import async_sent_authorization
 from .conftest import AsyncClientCallable
 
 url = os.environ["SUPABASE_TEST_URL"]
@@ -53,7 +54,7 @@ async def test_function_initialization(
 ) -> None:
     async with await create_async_client(url, key) as client:
         session = client.functions.executor.session
-        assert isinstance(session, _SharedAsyncHttpSession)
+        assert isinstance(session, _AsyncAuthorizingHttpSession)
         assert session.session is client.http_session
 
 
@@ -65,13 +66,13 @@ async def test_uses_key_as_authorization_header_by_default(
         assert client.headers.get("Authorization") == f"Bearer {key}"
 
         assert client.postgrest.default_headers.get("apiKey") == key
-        assert client.postgrest.default_headers.get("Authorization") == f"Bearer {key}"
+        assert await async_sent_authorization(client.postgrest) == f"Bearer {key}"
 
         assert client.auth.default_headers.get("apiKey") == key
         assert client.auth.default_headers.get("Authorization") == f"Bearer {key}"
 
         assert client.storage.default_headers.get("apiKey") == key
-        assert client.storage.default_headers.get("Authorization") == f"Bearer {key}"
+        assert await async_sent_authorization(client.storage) == f"Bearer {key}"
 
 
 async def test_schema_update(create_async_client: AsyncClientCallable) -> None:
@@ -110,9 +111,9 @@ async def test_auth_events_with_a_session_use_its_access_token(
         assert client.functions is functions
         assert client.headers.get("apiKey") == key
         assert client.headers.get("Authorization") == authorization
-        assert client.postgrest.default_headers.get("Authorization") == authorization
-        assert client.storage.default_headers.get("Authorization") == authorization
-        assert client.functions.default_headers.get("Authorization") == authorization
+        assert await async_sent_authorization(client.postgrest) == authorization
+        assert await async_sent_authorization(client.storage) == authorization
+        assert await async_sent_authorization(client.functions) == authorization
         assert client.auth.default_headers.get("Authorization") == authorization
         assert await realtime_access_token(client) == "secretuserjwt"
 
@@ -133,9 +134,9 @@ async def test_auth_events_without_a_session_use_the_key(
 
         authorization = f"Bearer {key}"
         assert client.headers.get("Authorization") == authorization
-        assert client.postgrest.default_headers.get("Authorization") == authorization
-        assert client.storage.default_headers.get("Authorization") == authorization
-        assert client.functions.default_headers.get("Authorization") == authorization
+        assert await async_sent_authorization(client.postgrest) == authorization
+        assert await async_sent_authorization(client.storage) == authorization
+        assert await async_sent_authorization(client.functions) == authorization
         assert client.auth.default_headers.get("Authorization") == authorization
         assert await realtime_access_token(client) == key
 
@@ -278,7 +279,7 @@ async def test_create_uses_the_stored_session_token() -> None:
 
         authorization = "Bearer secretuserjwt"
         assert client.headers.get("Authorization") == authorization
-        assert client.postgrest.default_headers.get("Authorization") == authorization
+        assert await async_sent_authorization(client.postgrest) == authorization
         assert client.auth.default_headers.get("Authorization") == authorization
         assert await realtime_access_token(client) == "secretuserjwt"
 
@@ -295,13 +296,13 @@ async def test_supports_setting_a_global_authorization_header(
         assert client.headers.get("Authorization") == authorization
 
         assert client.postgrest.default_headers.get("apiKey") == key
-        assert client.postgrest.default_headers.get("Authorization") == authorization
+        assert await async_sent_authorization(client.postgrest) == authorization
 
         assert client.auth.default_headers.get("apiKey") == key
         assert client.auth.default_headers.get("Authorization") == authorization
 
         assert client.storage.default_headers.get("apiKey") == key
-        assert client.storage.default_headers.get("Authorization") == authorization
+        assert await async_sent_authorization(client.storage) == authorization
 
         assert await realtime_access_token(client) == "secretuserjwt"
 

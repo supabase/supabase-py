@@ -22,6 +22,8 @@ from supabase import (
     SupabaseClientError,
 )
 
+from .authorization import async_sent_authorization, sent_authorization
+
 URL = "https://example.supabase.co"
 KEY = "sb_publishable_abc123"
 TOKEN = "header.payload.signature"
@@ -48,7 +50,7 @@ def test_sync_with_token_sends_the_token_to_every_service() -> None:
         assert request.headers.get("apikey") == KEY
         assert request.headers.get("authorization") == f"Bearer {TOKEN}"
     assert scoped.headers["Authorization"] == f"Bearer {TOKEN}"
-    assert scoped.storage.default_headers.get("Authorization") == f"Bearer {TOKEN}"
+    assert sent_authorization(scoped.storage) == f"Bearer {TOKEN}"
 
 
 async def test_async_with_token_sends_the_token_to_every_service() -> None:
@@ -64,7 +66,7 @@ async def test_async_with_token_sends_the_token_to_every_service() -> None:
         assert request.headers.get("apikey") == KEY
         assert request.headers.get("authorization") == f"Bearer {TOKEN}"
     assert scoped.headers["Authorization"] == f"Bearer {TOKEN}"
-    assert scoped.storage.default_headers.get("Authorization") == f"Bearer {TOKEN}"
+    assert await async_sent_authorization(scoped.storage) == f"Bearer {TOKEN}"
     token_callback = scoped.realtime.get_access_token
     assert token_callback is not None
     assert await token_callback() == TOKEN
@@ -81,7 +83,7 @@ def test_sync_with_token_keeps_the_client_unchanged() -> None:
         scoped = client.with_token(TOKEN)
 
     assert client.headers["Authorization"] == "Bearer userjwt"
-    assert client.postgrest.default_headers.get("Authorization") == "Bearer userjwt"
+    assert sent_authorization(client.postgrest) == "Bearer userjwt"
     assert scoped.headers["Authorization"] == f"Bearer {TOKEN}"
 
 
@@ -96,7 +98,7 @@ async def test_async_with_token_keeps_the_client_unchanged() -> None:
         scoped = client.with_token(TOKEN)
 
     assert client.headers["Authorization"] == "Bearer userjwt"
-    assert client.postgrest.default_headers.get("Authorization") == "Bearer userjwt"
+    assert await async_sent_authorization(client.postgrest) == "Bearer userjwt"
     assert scoped.headers["Authorization"] == f"Bearer {TOKEN}"
 
 
@@ -109,7 +111,7 @@ def test_sync_with_token_keeps_the_token_when_the_client_signs_out() -> None:
         )
 
     assert scoped.headers["Authorization"] == f"Bearer {TOKEN}"
-    assert scoped.postgrest.default_headers.get("Authorization") == f"Bearer {TOKEN}"
+    assert sent_authorization(scoped.postgrest) == f"Bearer {TOKEN}"
 
 
 async def test_async_with_token_keeps_the_token_when_the_client_signs_out() -> None:
@@ -121,7 +123,7 @@ async def test_async_with_token_keeps_the_token_when_the_client_signs_out() -> N
         )
 
     assert scoped.headers["Authorization"] == f"Bearer {TOKEN}"
-    assert scoped.postgrest.default_headers.get("Authorization") == f"Bearer {TOKEN}"
+    assert await async_sent_authorization(scoped.postgrest) == f"Bearer {TOKEN}"
     token_callback = scoped.realtime.get_access_token
     assert token_callback is not None
     assert await token_callback() == TOKEN

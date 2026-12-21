@@ -38,6 +38,8 @@ from supabase import (
 )
 from supabase import RetryPolicy as ExportedRetryPolicy
 
+from .authorization import async_sent_authorization, sent_authorization
+
 URL = "https://example.supabase.co"
 KEY = "publishable-key"
 
@@ -181,7 +183,7 @@ def test_sync_client_keeps_a_lowercase_authorization_header() -> None:
 
     assert "authorization" not in client.headers
     assert client.headers["Authorization"] == "Bearer userjwt"
-    assert client.postgrest.default_headers.get("Authorization") == "Bearer userjwt"
+    assert sent_authorization(client.postgrest) == "Bearer userjwt"
 
 
 async def test_async_client_keeps_a_lowercase_authorization_header() -> None:
@@ -195,7 +197,7 @@ async def test_async_client_keeps_a_lowercase_authorization_header() -> None:
 
     assert "authorization" not in client.headers
     assert client.headers["Authorization"] == "Bearer userjwt"
-    assert client.postgrest.default_headers.get("Authorization") == "Bearer userjwt"
+    assert await async_sent_authorization(client.postgrest) == "Bearer userjwt"
 
 
 async def test_async_client_passes_realtime_options_to_connections() -> None:
@@ -293,7 +295,7 @@ def test_sync_create_does_not_replace_a_lowercase_authorization_header() -> None
             headers={"authorization": "Bearer userjwt"},
         )
 
-    assert client.postgrest.default_headers.get("Authorization") == "Bearer userjwt"
+    assert sent_authorization(client.postgrest) == "Bearer userjwt"
 
 
 async def test_async_create_does_not_replace_a_lowercase_authorization_header() -> None:
@@ -309,7 +311,7 @@ async def test_async_create_does_not_replace_a_lowercase_authorization_header() 
                 headers={"authorization": "Bearer userjwt"},
             )
 
-    assert client.postgrest.default_headers.get("Authorization") == "Bearer userjwt"
+    assert await async_sent_authorization(client.postgrest) == "Bearer userjwt"
 
 
 def recording_transport(requests: list[httpx.Request]) -> httpx.MockTransport:
@@ -329,8 +331,8 @@ def test_sync_functions_omit_a_new_format_key_as_bearer(key: str) -> None:
 
     assert requests[0].headers.get("apikey") == key
     assert "authorization" not in requests[0].headers
-    assert client.postgrest.default_headers.get("Authorization") == f"Bearer {key}"
-    assert client.storage.default_headers.get("Authorization") == f"Bearer {key}"
+    assert sent_authorization(client.postgrest) == f"Bearer {key}"
+    assert sent_authorization(client.storage) == f"Bearer {key}"
 
 
 @pytest.mark.parametrize("key", NEW_KEYS)
@@ -342,8 +344,8 @@ async def test_async_functions_omit_a_new_format_key_as_bearer(key: str) -> None
 
     assert requests[0].headers.get("apikey") == key
     assert "authorization" not in requests[0].headers
-    assert client.postgrest.default_headers.get("Authorization") == f"Bearer {key}"
-    assert client.storage.default_headers.get("Authorization") == f"Bearer {key}"
+    assert await async_sent_authorization(client.postgrest) == f"Bearer {key}"
+    assert await async_sent_authorization(client.storage) == f"Bearer {key}"
 
 
 def test_sync_functions_send_a_legacy_key_as_bearer() -> None:
@@ -389,7 +391,7 @@ def test_sync_functions_send_the_session_token_with_a_new_format_key(
     assert signed_in.headers.get("authorization") == "Bearer userjwt"
     assert signed_out.headers.get("apikey") == key
     assert "authorization" not in signed_out.headers
-    assert client.postgrest.default_headers.get("Authorization") == f"Bearer {key}"
+    assert sent_authorization(client.postgrest) == f"Bearer {key}"
 
 
 @pytest.mark.parametrize("key", SESSION_KEYS)
@@ -415,7 +417,7 @@ async def test_async_functions_send_the_session_token_with_a_new_format_key(
     assert signed_in.headers.get("authorization") == "Bearer userjwt"
     assert signed_out.headers.get("apikey") == key
     assert "authorization" not in signed_out.headers
-    assert client.postgrest.default_headers.get("Authorization") == f"Bearer {key}"
+    assert await async_sent_authorization(client.postgrest) == f"Bearer {key}"
 
 
 @pytest.mark.parametrize("key", NEW_KEYS)
@@ -837,6 +839,69 @@ def test_client_headers_are_read_only() -> None:
         client.headers["x-app"] = "1"  # pyrefly: ignore[unsupported-operation]
 
 
+SESSION_CHANGES = [
+    AuthStateChange(AuthChangeEvent.SIGNED_IN, MagicMock(access_token="first")),
+    AuthStateChange(AuthChangeEvent.TOKEN_REFRESHED, MagicMock(access_token="second")),
+    AuthStateChange(AuthChangeEvent.SIGNED_OUT),
+]
+SESSION_AUTHORIZATIONS = [
+    *["Bearer first"] * 2,
+    *["Bearer second"] * 2,
+    *[f"Bearer {KEY}"] * 2,
+]
+
+
+def rows_transport(requests: list[httpx.Request]) -> httpx.MockTransport:
+    def handler(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        return httpx.Response(200, json=[])
+
+    return httpx.MockTransport(handler)
+
+
+def test_sync_kept_schema_clients_and_queries_follow_the_session() -> None:
+    requests: list[httpx.Request] = []
+    with SyncHttpxClient(transport=rows_transport(requests)) as http_client:
+        client = Client(URL, KEY, HttpxSession(client=http_client))
+        private = client.schema("private")
+        todos = client.table("todos").select("*")
+        for change in SESSION_CHANGES:
+            client.auth._session_manager.notify_all_subscribers(change)
+            private.table("todos").select("*").execute()
+            todos.execute()
+
+    assert [
+        request.headers.get("authorization") for request in requests
+    ] == SESSION_AUTHORIZATIONS
+
+
+async def test_async_kept_schema_clients_and_queries_follow_the_session() -> None:
+    requests: list[httpx.Request] = []
+    async with AsyncHttpxClient(transport=rows_transport(requests)) as http_client:
+        client = AsyncClient(URL, KEY, AsyncHttpxSession(client=http_client))
+        private = client.schema("private")
+        todos = client.table("todos").select("*")
+        for change in SESSION_CHANGES:
+            client.auth._session_manager.notify_all_subscribers(change)
+            await private.table("todos").select("*").execute()
+            await todos.execute()
+
+    assert [
+        request.headers.get("authorization") for request in requests
+    ] == SESSION_AUTHORIZATIONS
+
+
+def test_sync_explicit_postgrest_authorization_wins_over_the_session() -> None:
+    requests: list[httpx.Request] = []
+    with SyncHttpxClient(transport=rows_transport(requests)) as http_client:
+        client = Client(URL, KEY, HttpxSession(client=http_client))
+        client.postgrest.set_auth("explicit")
+        sign_in(client)
+        client.table("todos").select("*").execute()
+
+    assert requests[0].headers.get("authorization") == "Bearer explicit"
+
+
 def test_client_headers_follow_the_session() -> None:
     with SyncHttpxClient() as http_client:
         client = Client(URL, KEY, HttpxSession(client=http_client))
@@ -857,12 +922,21 @@ def sign_in(client: Client | AsyncClient) -> None:
     )
 
 
-def authorization_headers(client: Client | AsyncClient) -> list[str | None]:
+def authorization_headers(client: Client) -> list[str | None]:
     return [
         client.headers["Authorization"],
         client.auth.default_headers.get("Authorization"),
-        client.postgrest.default_headers.get("Authorization"),
-        client.storage.default_headers.get("Authorization"),
+        sent_authorization(client.postgrest),
+        sent_authorization(client.storage),
+    ]
+
+
+async def async_authorization_headers(client: AsyncClient) -> list[str | None]:
+    return [
+        client.headers["Authorization"],
+        client.auth.default_headers.get("Authorization"),
+        await async_sent_authorization(client.postgrest),
+        await async_sent_authorization(client.storage),
     ]
 
 
@@ -929,7 +1003,7 @@ async def test_async_client_keeps_a_secret_key_after_a_sign_in(
         ):
             realtime_token = await client._realtime_access_token()
 
-    assert authorization_headers(client) == [f"Bearer {key}"] * 4
+    assert await async_authorization_headers(client) == [f"Bearer {key}"] * 4
     assert requests[0].headers.get("authorization") == functions_authorization
     assert realtime_token == key
 
@@ -959,7 +1033,7 @@ async def test_async_create_keeps_a_secret_key_with_a_stored_session(key: str) -
                 URL, key, AsyncHttpxSession(client=http_client)
             )
 
-    assert authorization_headers(client) == [f"Bearer {key}"] * 4
+    assert await async_authorization_headers(client) == [f"Bearer {key}"] * 4
 
 
 @pytest.mark.parametrize("request_timeout", [0, -1, float("nan"), float("inf")])
@@ -1083,7 +1157,7 @@ async def test_async_create_starts_without_a_session_when_its_refresh_is_rejecte
         )
         await client.aclose()
 
-    assert authorization_headers(client) == [f"Bearer {KEY}"] * 4
+    assert await async_authorization_headers(client) == [f"Bearer {KEY}"] * 4
     assert storage.storage == {}
 
 
@@ -1208,7 +1282,7 @@ async def test_create_async_client_uses_the_stored_session(
     async with await factory(
         URL, KEY, auth=AuthClientOptions(session_storage=storage)
     ) as client:
-        assert authorization_headers(client) == ["Bearer storedjwt"] * 4
+        assert await async_authorization_headers(client) == ["Bearer storedjwt"] * 4
         assert client.auth._session_manager.refresh_token_timer is not None
 
 
