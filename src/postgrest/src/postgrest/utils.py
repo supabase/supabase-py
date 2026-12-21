@@ -278,6 +278,8 @@ def _sanitize_array_element(element: Any) -> str:
     """
     if element is None:
         return "NULL"
+    if isinstance(element, tuple):
+        element = list(element)
     element_str = _serialize_filter_value(element)
     needs_quoting = (
         element_str == ""
