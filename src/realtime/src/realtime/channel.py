@@ -473,6 +473,9 @@ class RealtimeChannel(Generic[Change]):
         self._rejoin_authorization_failed = False
         self._rejoin_attempt = 0
         self._rejoin_task: asyncio.Task[None] | None = None
+        self._close_task: asyncio.Task[None] | None = None
+        self._pending_subscribes = 0
+        self._end_error: Exception | None = None
         self._presence_enabled = False
         self._presence_on = False
         self._presence_listeners: dict[asyncio.Queue[QueuedPresenceEvent], bool] = {}
@@ -501,9 +504,9 @@ class RealtimeChannel(Generic[Change]):
                 logger.debug("Ignoring %s of an earlier join", describe(message))
                 return
             if message.event == ChannelEvents.CLOSE:
-                self._fail_pending_pushes()
-                self._on_close()
-            elif self.state != ChannelStates.ERRORED:
+                self._on_close(message)
+                return
+            if self.state != ChannelStates.ERRORED:
                 self._fail_pending_pushes()
                 self._on_error()
         if message.event in (ChannelEvents.PRESENCE_STATE, ChannelEvents.PRESENCE_DIFF):
@@ -586,6 +589,7 @@ class RealtimeChannel(Generic[Change]):
         return dropping
 
     def _fail(self, error: Exception) -> None:
+        self._end_error = error
         self._enqueue(_ChannelFailed(error))
         self._emit_presence([_ChannelFailed(error)])
 
@@ -628,12 +632,31 @@ class RealtimeChannel(Generic[Change]):
             self._rejoin_pending = True
             self._rejoin_task = asyncio.create_task(self._rejoin(wait_first=True))
 
-    def _on_close(self) -> None:
+    def _on_close(self, message: Message) -> None:
+        self._fail_pending_pushes()
         if self.state == ChannelStates.LEAVING:
+            self._enqueue(message)
             return
         logger.info("channel %s was closed by the server", self.topic)
         self.state = ChannelStates.CLOSED
         self._rejoin_pending = False
+        self._enqueue(message)
+        if not self._pending_subscribes:
+            self._remove_from_client()
+        self._emit_presence(self.presence._on_unsubscribe())
+        self._fail(RealtimeChannelClosedError(self.topic, self._system_error))
+
+    def _remove_from_client(self) -> None:
+        if self.socket.channels.get(self.topic) is not self:
+            return
+        self.socket._remove_channel(self)
+        self._close_task = asyncio.create_task(self._close_client_if_unused())
+
+    async def _close_client_if_unused(self) -> None:
+        try:
+            await self.socket._close_if_unused()
+        except Exception as error:
+            logger.warning("could not close the unused connection: %r", error)
 
     async def __aenter__(self) -> Self:
         await self.subscribe()
@@ -661,6 +684,10 @@ class RealtimeChannel(Generic[Change]):
         A join in flight that gets such an error is retried the same way, and
         this call keeps waiting for the later join.
 
+        When the join fails, or the server closes the channel later, the
+        channel is removed from the client, and the client disconnects once
+        no channel is left.
+
         Returns:
             The server's reply to the join.
 
@@ -683,17 +710,33 @@ class RealtimeChannel(Generic[Change]):
                 first), or if `unsubscribe()` or `RealtimeClient.aclose()` is called
                 before the join completes.
         """
+        self._raise_if_topic_is_taken()
         attempt = object()
         self._subscribe_attempt = attempt
         self._rejoin_pending = False
         self._rejoin_attempt = 0
-        self._raise_if_topic_is_taken()
+        self.socket.channels[self.topic] = self
         self._presence_enabled = self.options.presence_enabled or bool(
             self._presence_listeners
         )
-        await self.socket.connect()
-        await self.socket._refresh_token()
-        return await self._join(attempt, clear_messages=True)
+        self._pending_subscribes += 1
+        try:
+            await self.socket.connect()
+            await self.socket._refresh_token()
+            return await self._join(attempt, clear_messages=True)
+        except BaseException as error:
+            current = self._subscribe_attempt
+            ended = current is attempt or current is None
+            if ended and self.state != ChannelStates.JOINED:
+                self._subscribe_attempt = None
+                self.state = ChannelStates.CLOSED
+                if isinstance(error, Exception) and self._end_error is None:
+                    self._fail(error)
+            raise
+        finally:
+            self._pending_subscribes -= 1
+            if not self._pending_subscribes and self.state == ChannelStates.CLOSED:
+                self._remove_from_client()
 
     async def _join(self, attempt: object, *, clear_messages: bool) -> ReplyMessage:
         while (reply := await self._join_once(attempt, clear_messages)) is None:
@@ -776,6 +819,7 @@ class RealtimeChannel(Generic[Change]):
         self._fail_pending_pushes()
         self.join_ref = join_ref
         self._system_error = None
+        self._end_error = None
         self._closed = asyncio.get_running_loop().create_future()
         self.presence._on_join(join_ref)
         self._presence_on = self._presence_enabled
@@ -887,6 +931,7 @@ class RealtimeChannel(Generic[Change]):
         self._subscribe_attempt = None
         self.state = ChannelStates.CLOSED
         self._fail_pending_pushes()
+        self._remove_from_client()
         self._emit_presence(self.presence._on_unsubscribe())
         self._fail(error)
 
@@ -989,10 +1034,12 @@ class RealtimeChannel(Generic[Change]):
             RealtimeNotConnectedError: If the client is not connected, is closed
                 while waiting for a message, or the channel was unsubscribed and
                 its queued messages were read.
+            RealtimeChannelClosedError: If the server closed the channel, after
+                the `ChannelCloseMessage` is yielded.
             Exception: The error that ended the channel, such as an
                 `RealtimeAuthorizationError` when the client could not join it again after
-                a reconnect, or the error that dropped the connection of a channel
-                that was not joined, like a channel the server closed.
+                a reconnect, the error that a failed `subscribe()` raised, or the
+                error that dropped the connection of a channel that was not joined.
         """
         listener = _MessageListener()
         messages = self._listen_messages(listener)
@@ -1007,10 +1054,7 @@ class RealtimeChannel(Generic[Change]):
         try:
             while True:
                 if queue.empty():
-                    if self.socket.channels.get(self.topic) is not self:
-                        raise RealtimeNotConnectedError(
-                            "RealtimeChannel.messages", "the channel was unsubscribed"
-                        )
+                    self._raise_if_removed("RealtimeChannel.messages")
                     message = await self.socket._next_message(queue)
                 else:
                     message = queue.get_nowait()
@@ -1216,15 +1260,19 @@ class RealtimeChannel(Generic[Change]):
         self._stream_listeners[queue] = _StreamListener(accepts)
         return queue
 
+    def _raise_if_removed(self, func_name: str) -> None:
+        if self.socket.channels.get(self.topic) is self:
+            return
+        if self.state == ChannelStates.CLOSED and self._end_error is not None:
+            raise self._end_error
+        raise RealtimeNotConnectedError(func_name, "the channel was unsubscribed")
+
     async def _next_stream_message(
         self, queue: asyncio.Queue[QueuedMessage], func_name: str
     ) -> Message:
         while True:
             if queue.empty():
-                if self.socket.channels.get(self.topic) is not self:
-                    raise RealtimeNotConnectedError(
-                        func_name, "the channel was unsubscribed"
-                    )
+                self._raise_if_removed(func_name)
                 message = await self.socket._next_message(queue, func_name)
             else:
                 message = queue.get_nowait()
@@ -1280,8 +1328,9 @@ class RealtimeChannel(Generic[Change]):
         `subscribe()`: a channel with a presence listener at subscribe turns
         presence on. For each change of the presence state, it yields a
         `PresenceJoin` per key with joined presences, then a `PresenceLeave`
-        per key with left presences, then a `PresenceSync`. Unsubscribing
-        yields a `PresenceLeave` for every key, then a `PresenceSync`. At most
+        per key with left presences, then a `PresenceSync`. Unsubscribing, or
+        a close by the server, yields a `PresenceLeave` for every key, then a
+        `PresenceSync`. At most
         ``max_queued_messages`` of the client are kept until they are read.
         The listener is removed when the iterator is closed or garbage
         collected.
@@ -1294,6 +1343,8 @@ class RealtimeChannel(Generic[Change]):
                 presence off, since the listener would never receive an event.
                 Add the listener before `subscribe()`, or turn presence on with
                 `RealtimeChannelOptions.presence(enabled=True)`.
+            Exception: The error that ended the channel, as `messages()`
+                raises it, while reading.
         """
         joining_or_joined = self.state in (
             ChannelStates.JOINING,
@@ -1309,6 +1360,8 @@ class RealtimeChannel(Generic[Change]):
         queue: asyncio.Queue[QueuedPresenceEvent] = asyncio.Queue(
             maxsize=self.socket.max_queued_messages
         )
+        if self.state == ChannelStates.CLOSED and self._end_error is not None:
+            queue.put_nowait(_ChannelFailed(self._end_error))
         self._presence_listeners[queue] = False
         events = self._listen_presence(queue)
         weakref.finalize(events, self._presence_listeners.pop, queue, None)
@@ -1333,6 +1386,7 @@ class RealtimeChannel(Generic[Change]):
 
     async def unsubscribe(self) -> None:
         self._subscribe_attempt = None
+        self._end_error = None
         self._rejoin_pending = False
         needs_leave = self.state in (ChannelStates.JOINED, ChannelStates.JOINING)
         self.state = ChannelStates.LEAVING
@@ -1345,16 +1399,17 @@ class RealtimeChannel(Generic[Change]):
                     "RealtimeChannel.unsubscribe", ChannelEvents.LEAVE, payload={}
                 )
         finally:
-            self.state = ChannelStates.CLOSED
-            self._enqueue(
-                Message(
-                    topic=self.topic,
-                    event=ChannelEvents.CLOSE,
-                    payload={},
-                    ref=self.join_ref,
-                    join_ref=self.join_ref,
+            if self._subscribe_attempt is None:
+                self.state = ChannelStates.CLOSED
+                self._enqueue(
+                    Message(
+                        topic=self.topic,
+                        event=ChannelEvents.CLOSE,
+                        payload={},
+                        ref=self.join_ref,
+                        join_ref=self.join_ref,
+                    )
                 )
-            )
             await self.socket._close_if_unused()
 
     async def track(self, user_status: Mapping[str, JSON]) -> None:

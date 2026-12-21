@@ -10,6 +10,7 @@ from realtime import (
     ChannelStateChange,
     ChannelStates,
     RealtimeChannel,
+    RealtimeChannelClosedError,
     RealtimeClient,
     RealtimeError,
     RealtimeNotConnectedError,
@@ -191,6 +192,195 @@ async def test_phx_close_moves_the_channel_to_closed(server: FakeServer) -> None
 
     assert isinstance(message, ChannelCloseMessage)
     assert state == ChannelStates.CLOSED
+
+
+async def test_phx_close_removes_the_channel_and_closes_the_unused_client(
+    server: FakeServer,
+) -> None:
+    client = RealtimeClient(server.url, disconnect_on_empty_channels_after=0)
+    channel = client.channel("room")
+    broadcasts = channel.broadcasts("cursor")
+    await channel.subscribe()
+
+    await server.send(
+        channel.topic,
+        ChannelEvents.SYSTEM,
+        None,
+        {"status": "error", "message": "rate limited"},
+    )
+    await server.send(channel.topic, ChannelEvents.CLOSE, channel.join_ref)
+    with pytest.raises(RealtimeChannelClosedError) as error:
+        await asyncio.wait_for(broadcasts.__anext__(), timeout=1)
+    assert channel._close_task is not None
+    await asyncio.wait_for(channel._close_task, timeout=1)
+
+    assert error.value.reason == "rate limited"
+    assert client.get_channels() == []
+    assert not client._is_connected()
+
+
+async def test_a_channel_the_server_closed_can_subscribe_again(
+    server: FakeServer,
+) -> None:
+    async def get_token() -> str:
+        await asyncio.sleep(0.01)
+        return "token"
+
+    client = RealtimeClient(server.url, get_token, disconnect_on_empty_channels_after=0)
+    channel = client.channel("room")
+    await channel.subscribe()
+
+    channel._receive(
+        Message(
+            topic=channel.topic,
+            event=ChannelEvents.CLOSE,
+            payload={},
+            ref=channel.join_ref,
+            join_ref=channel.join_ref,
+        )
+    )
+    await channel.subscribe()
+    await asyncio.sleep(0.05)
+    joined = channel.joined
+    connected = client._is_connected()
+    await client.aclose()
+
+    assert joined
+    assert connected
+
+
+async def test_a_phx_close_during_a_second_subscribe_keeps_the_channel(
+    server: FakeServer,
+) -> None:
+    refreshed = asyncio.Event()
+
+    async def get_token() -> str:
+        refreshed.set()
+        await asyncio.sleep(0.01)
+        return "token"
+
+    client = RealtimeClient(server.url, get_token, disconnect_on_empty_channels_after=0)
+    channel = client.channel("room")
+    await channel.subscribe()
+
+    refreshed.clear()
+    subscribe = asyncio.create_task(channel.subscribe())
+    await refreshed.wait()
+    channel._receive(
+        Message(
+            topic=channel.topic,
+            event=ChannelEvents.CLOSE,
+            payload={},
+            ref=channel.join_ref,
+            join_ref=channel.join_ref,
+        )
+    )
+    await asyncio.wait_for(subscribe, timeout=1)
+    joined = channel.joined
+    channels = client.get_channels()
+    await client.aclose()
+
+    assert joined
+    assert channel in channels
+
+
+async def test_a_phx_close_at_the_end_of_subscribe_removes_the_channel(
+    server: FakeServer, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    client = RealtimeClient(server.url, disconnect_on_empty_channels_after=0)
+    channel = client.channel("room")
+
+    async def close_channel(*_: object) -> None:
+        channel._receive(
+            Message(
+                topic=channel.topic,
+                event=ChannelEvents.CLOSE,
+                payload={},
+                ref=channel.join_ref,
+                join_ref=channel.join_ref,
+            )
+        )
+
+    monkeypatch.setattr(client, "_send_token_if_changed", close_channel)
+    await channel.subscribe()
+    assert channel._close_task is not None
+    await asyncio.wait_for(channel._close_task, timeout=1)
+
+    assert channel.state == ChannelStates.CLOSED
+    assert client.get_channels() == []
+    assert not client._is_connected()
+
+
+async def test_a_reader_added_after_a_phx_close_raises_the_close(
+    server: FakeServer,
+) -> None:
+    client = RealtimeClient(server.url)
+    channel = client.channel("room")
+    await channel.subscribe()
+    first = channel.messages()
+    await server.send(channel.topic, ChannelEvents.CLOSE, channel.join_ref)
+    await asyncio.wait_for(first.__anext__(), timeout=1)
+
+    with pytest.raises(RealtimeChannelClosedError):
+        await asyncio.wait_for(channel.messages().__anext__(), timeout=1)
+    with pytest.raises(RealtimeChannelClosedError):
+        await asyncio.wait_for(channel.broadcasts("cursor").__anext__(), timeout=1)
+    await client.aclose()
+
+
+async def test_a_late_unsubscribe_does_not_end_a_newer_join(
+    server: FakeServer,
+) -> None:
+    client = RealtimeClient(server.url)
+    channel = client.channel("room")
+    await channel.subscribe()
+
+    unsubscribe = asyncio.create_task(channel.unsubscribe())
+    await asyncio.sleep(0)
+    await channel.subscribe()
+    await unsubscribe
+    joined = channel.joined
+    channels = client.get_channels()
+    await client.aclose()
+
+    assert joined
+    assert channel in channels
+
+
+async def test_a_subscribe_to_a_taken_topic_does_not_stop_an_unsubscribe(
+    server: FakeServer,
+) -> None:
+    client = RealtimeClient(server.url)
+    channel = client.channel("room")
+    await channel.subscribe()
+    await client.channel("other").subscribe()
+
+    unsubscribe = asyncio.create_task(channel.unsubscribe())
+    await asyncio.sleep(0)
+    replacement = client.channel("room")
+    with pytest.raises(ValueError, match="already registered"):
+        await channel.subscribe()
+    await unsubscribe
+    state = channel.state
+    await client.aclose()
+
+    assert replacement is not channel
+    assert state == ChannelStates.CLOSED
+
+
+async def test_messages_yields_the_phx_close_then_raises(server: FakeServer) -> None:
+    client = RealtimeClient(server.url)
+    channel = client.channel("room")
+    await channel.subscribe()
+    messages = channel.messages()
+
+    await server.send(channel.topic, ChannelEvents.CLOSE, channel.join_ref)
+    closed = await asyncio.wait_for(messages.__anext__(), timeout=1)
+    with pytest.raises(RealtimeChannelClosedError):
+        await asyncio.wait_for(messages.__anext__(), timeout=1)
+    await client.aclose()
+
+    assert isinstance(closed, ChannelCloseMessage)
 
 
 @pytest.mark.parametrize("event", [ChannelEvents.ERROR, ChannelEvents.CLOSE])
