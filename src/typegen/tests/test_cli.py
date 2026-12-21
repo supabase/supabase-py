@@ -4,6 +4,7 @@ the module to standard output, and exits with 64 or 65 when it cannot."""
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -33,6 +34,22 @@ def test_writes_the_module_to_standard_output() -> None:
     assert result.returncode == 0, result.stderr
     assert result.stdout == generate(parse_generator_metadata(FIXTURE))
     assert result.stderr == ""
+
+
+def test_writes_the_module_in_utf_8_whatever_the_platform_encoding() -> None:
+    document = json.dumps(hostile_metadata())
+
+    result = subprocess.run(
+        [sys.executable, "-m", "supabase_typegen"],
+        input=document.encode(),
+        capture_output=True,
+        env={**os.environ, "PYTHONIOENCODING": "cp1252"},
+        check=False,
+    )
+
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.decode() == generate(parse_generator_metadata(document))
+    assert "É".encode() in result.stdout
 
 
 @pytest.mark.parametrize(
