@@ -103,8 +103,8 @@ async def test_orphan_reply_is_not_forwarded_to_the_channel(server: FakeServer) 
         queued: list[Message] = []
         while not channel._unread_messages.empty():
             message = channel._unread_messages.get_nowait()
-            assert isinstance(message, Message)
-            queued.append(message)
+            if isinstance(message, Message):
+                queued.append(message)
         assert all(message.event != ChannelEvents.REPLY for message in queued)
         assert any(message.event == ChannelEvents.CLOSE for message in queued)
         assert not connection_failure(client).done()

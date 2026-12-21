@@ -266,30 +266,6 @@ async def test_the_token_is_fetched_once_for_all_rejoins(server: FakeServer) -> 
     assert calls - calls_before < 2 + len(channels)
 
 
-async def test_a_reader_of_a_closed_channel_sees_the_dropped_connection(
-    server: FakeServer,
-) -> None:
-    client = RealtimeClient(server.url)
-    channel = client.channel("room")
-    await channel.subscribe()
-    close = Message(
-        event=ChannelEvents.CLOSE,
-        topic=channel.topic,
-        payload={},
-        ref=channel.join_ref,
-        join_ref=channel.join_ref,
-    )
-    await server.connections[-1].send(encode(close))
-    await next_message(channel)
-
-    await server.drop_connections()
-    with pytest.raises(ConnectionClosed):
-        await next_message(channel)
-    await client.aclose()
-
-    assert len(server.connections) == 1
-
-
 async def test_a_transient_join_error_is_retried(server: FakeServer) -> None:
     client = RealtimeClient(server.url)
     channel = client.channel("room")

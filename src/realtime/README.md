@@ -85,6 +85,10 @@ then every 10 seconds.
 (`ERRORED`) and when the channel is joined again (`JOINED`). If the rejoin is
 rejected for good, `channel.messages()` raises the error.
 
+When the server closes a channel, the client removes it, and every iterator of
+the channel raises `RealtimeChannelClosedError`. `channel.messages()` yields the
+`ChannelCloseMessage` first.
+
 The server drops presence on every rejoin. The client does not track again on
 its own, because the server closes a channel that sends too many presence
 messages. Call `track()` again on `JOINED`:

@@ -12,6 +12,7 @@ from pydantic import TypeAdapter
 from realtime import (
     ChannelStates,
     RealtimeChannel,
+    RealtimeChannelClosedError,
     RealtimeChannelNotJoinedError,
     RealtimeChannelOptions,
     RealtimeClient,
@@ -668,7 +669,7 @@ def test_an_abandoned_presence_listener_is_removed() -> None:
     assert channel._presence_listeners == {}
 
 
-def test_a_channel_that_gives_up_rejoining_ends_its_presence_state() -> None:
+async def test_a_channel_that_gives_up_rejoining_ends_its_presence_state() -> None:
     channel = joined_channel(enabled=True)
     _listener = channel.presence_events()
     receive_state(channel, {"k": {"metas": [meta("A")]}})
@@ -682,6 +683,29 @@ def test_a_channel_that_gives_up_rejoining_ends_its_presence_state() -> None:
     assert leave == PresenceLeave("k", [], [Presence(presence_ref="A")])
     assert sync == PresenceSync()
     assert getattr(failed, "error", None) is error
+
+
+async def test_a_channel_the_server_closes_ends_its_presence_state() -> None:
+    channel = joined_channel(enabled=True)
+    _listener = channel.presence_events()
+    receive_state(channel, {"k": {"metas": [meta("A")]}})
+    queued_events(channel)
+
+    channel._receive(
+        Message(
+            topic=channel.topic,
+            event=ChannelEvents.CLOSE,
+            payload={},
+            ref="1",
+            join_ref="1",
+        )
+    )
+
+    assert channel.presence_state() == {}
+    leave, sync, failed = queued_events(channel)
+    assert leave == PresenceLeave("k", [], [Presence(presence_ref="A")])
+    assert sync == PresenceSync()
+    assert isinstance(getattr(failed, "error", None), RealtimeChannelClosedError)
 
 
 async def test_a_new_subscribe_drops_an_earlier_failure_but_keeps_presence_events(

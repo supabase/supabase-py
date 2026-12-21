@@ -10,6 +10,7 @@ from realtime import (
     ChannelStateChange,
     ChannelStates,
     RealtimeChannel,
+    RealtimeChannelClosedError,
     RealtimeClient,
     RealtimeError,
     RealtimeNotConnectedError,
@@ -191,6 +192,46 @@ async def test_phx_close_moves_the_channel_to_closed(server: FakeServer) -> None
 
     assert isinstance(message, ChannelCloseMessage)
     assert state == ChannelStates.CLOSED
+
+
+async def test_phx_close_removes_the_channel_and_closes_the_unused_client(
+    server: FakeServer,
+) -> None:
+    client = RealtimeClient(server.url, disconnect_on_empty_channels_after=0)
+    channel = client.channel("room")
+    broadcasts = channel.broadcasts("cursor")
+    await channel.subscribe()
+
+    await server.send(
+        channel.topic,
+        ChannelEvents.SYSTEM,
+        None,
+        {"status": "error", "message": "rate limited"},
+    )
+    await server.send(channel.topic, ChannelEvents.CLOSE, channel.join_ref)
+    with pytest.raises(RealtimeChannelClosedError) as error:
+        await asyncio.wait_for(broadcasts.__anext__(), timeout=1)
+    assert channel._close_task is not None
+    await asyncio.wait_for(channel._close_task, timeout=1)
+
+    assert error.value.reason == "rate limited"
+    assert client.get_channels() == []
+    assert not client._is_connected()
+
+
+async def test_messages_yields_the_phx_close_then_raises(server: FakeServer) -> None:
+    client = RealtimeClient(server.url)
+    channel = client.channel("room")
+    await channel.subscribe()
+    messages = channel.messages()
+
+    await server.send(channel.topic, ChannelEvents.CLOSE, channel.join_ref)
+    closed = await asyncio.wait_for(messages.__anext__(), timeout=1)
+    with pytest.raises(RealtimeChannelClosedError):
+        await asyncio.wait_for(messages.__anext__(), timeout=1)
+    await client.aclose()
+
+    assert isinstance(closed, ChannelCloseMessage)
 
 
 @pytest.mark.parametrize("event", [ChannelEvents.ERROR, ChannelEvents.CLOSE])

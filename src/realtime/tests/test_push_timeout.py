@@ -523,6 +523,26 @@ async def test_a_rejected_join_raises_a_classified_error(
     assert channel.state == ChannelStates.CLOSED
 
 
+@pytest.mark.parametrize("rejected", [True, False])
+async def test_a_failed_join_removes_the_channel_and_closes_the_unused_client(
+    server: FakeServer, rejected: bool
+) -> None:
+    if rejected:
+        server.join_reply = {"status": "error", "response": {"reason": "nope"}}
+    else:
+        server.silent_events = {ChannelEvents.JOIN}
+    client = RealtimeClient(
+        server.url, timeout=0.05, disconnect_on_empty_channels_after=0
+    )
+
+    with pytest.raises((RealtimeChannelJoinError, RealtimeTimeoutError)):
+        async with client.channel("room"):
+            pass
+
+    assert client.get_channels() == []
+    assert not client._is_connected()
+
+
 async def test_a_rejected_join_without_a_reason_keeps_the_response(
     server: FakeServer,
 ) -> None:
