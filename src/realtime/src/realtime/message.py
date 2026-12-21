@@ -289,6 +289,19 @@ ServerMessage = Annotated[
     Field(discriminator="event"),
 ]
 ServerMessageAdapter: TypeAdapter[ServerMessage] = TypeAdapter(ServerMessage)
+SERVER_MESSAGE_EVENTS = frozenset(
+    event.value
+    for event in (
+        ChannelEvents.SYSTEM,
+        ChannelEvents.BROADCAST,
+        ChannelEvents.PRESENCE_STATE,
+        ChannelEvents.PRESENCE_DIFF,
+        ChannelEvents.POSTGRES_CHANGES,
+        ChannelEvents.ERROR,
+        ChannelEvents.CLOSE,
+    )
+)
+"""The events of the `ServerMessage` types."""
 
 ClientMessage = (
     JoinMessage
