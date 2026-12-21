@@ -1,0 +1,21 @@
+# See https://github.com/bluefireteam/no-ai-attribution-action
+name: No AI Attribution
+
+on:
+  pull_request:
+    types:
+      - opened
+      - edited
+      - reopened
+      - synchronize
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  main:
+    name: Check for AI attribution
+    runs-on: ubuntu-latest
+    steps:
+      - uses: bluefireteam/no-ai-attribution-action@d78eff8bf370f93e5cf8bff8c83996dfada16317 # v1.1.0
