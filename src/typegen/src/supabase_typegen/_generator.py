@@ -59,6 +59,7 @@ _CATALOG: Final = "pg_catalog"
 _TYPE_NAMES: Final = frozenset(
     {
         "AllowInfNan",
+        "AllowInfinity",
         "Annotated",
         "Any",
         "BaseModel",
