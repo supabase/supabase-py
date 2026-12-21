@@ -516,7 +516,7 @@ class TestValueRendering:
 
     def test_an_ad_hoc_column_accepts_any_operand(self) -> None:
         assert rendered(Column("deleted_at").eq(None)) == ["deleted_at=eq.null"]
-        assert rendered(Column("tags").eq(["a", "b"])) == ['tags=eq.["a","b"]']
+        assert rendered(Column("tags").eq(["a", "b"])) == ["tags=eq.{a,b}"]
 
 
 class TestComparison:

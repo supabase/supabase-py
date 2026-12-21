@@ -52,7 +52,7 @@ def test_a_model_decodes_and_dumps_a_list_of_floats() -> None:
 
 
 def test_filters_send_the_text_form() -> None:
-    embedding = NullableColumn[DocumentsRow, list[float]]("embedding")
+    embedding = NullableColumn[DocumentsRow, Vector]("embedding")
 
     assert embedding.eq(Vector([1.0, 0.5]))._query_parameters() == [
         ("embedding", "eq.[1.0,0.5]")

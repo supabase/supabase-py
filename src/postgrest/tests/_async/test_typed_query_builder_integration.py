@@ -114,6 +114,14 @@ async def test_array_and_json_filters(client: AsyncPostgrestClient) -> None:
 
     rows = (
         await client.select(Books)
+        .where(Books.tags == ["science fiction"])
+        .order(Books.id)
+        .execute()
+    )
+    assert [row.id for row in rows] == [1]
+
+    rows = (
+        await client.select(Books)
         .where(Books.metadata.contains({"awards": ["Nebula"]}))
         .order(Books.id)
         .execute()
@@ -545,7 +553,10 @@ async def test_vector_values_round_trip(client: AsyncPostgrestClient) -> None:
 
         matching = (
             await client.select(Embeddings.id)
-            .where(Embeddings.id.in_(ids) & (Embeddings.embedding == [0.0, 1.0, 0.0]))
+            .where(
+                Embeddings.id.in_(ids)
+                & (Embeddings.embedding == Vector([0.0, 1.0, 0.0]))
+            )
             .scalars()
             .execute()
         )

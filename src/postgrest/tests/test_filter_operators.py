@@ -175,10 +175,26 @@ class TestArrayOperators:
             'or=(tags.not.ov."{\\"a,b\\"}",id.eq.1)'
         ]
 
-    def test_an_array_column_compares_with_json_as_the_string_builder_does(
-        self,
-    ) -> None:
-        assert rendered(Posts.tags.eq(["a", "b"])) == ['tags=eq.["a","b"]']
+    def test_a_list_operand_is_sent_as_an_array_literal(self) -> None:
+        assert rendered(Posts.tags.eq(["is:open", "a,b"])) == [
+            'tags=eq.{is:open,"a,b"}'
+        ]
+        assert rendered(Posts.tags != []) == ["tags=neq.{}"]
+        assert rendered(Posts.tags.gt(["a"])) == ["tags=gt.{a}"]
+        assert rendered(Column("tags").eq(("a",))) == ["tags=eq.{a}"]
+        assert rendered(Posts.tags.in_([["a"], ["b", "c"]])) == [
+            'tags=in.({a},"{b,c}")'
+        ]
+
+    def test_a_list_operand_is_quoted_inside_a_group(self) -> None:
+        assert rendered(Posts.tags.eq(["a", "b"]) | Posts.id.eq(1)) == [
+            'or=(tags.eq."{a,b}",id.eq.1)'
+        ]
+
+    def test_a_list_operand_on_a_json_path_stays_json(self) -> None:
+        assert rendered(Posts.metadata.json_object("tags").eq(["a", "b"])) == [
+            'metadata->"tags"=eq.["a","b"]'
+        ]
 
 
 class TestRangeOperators:

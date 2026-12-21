@@ -112,6 +112,14 @@ def test_array_and_json_filters(client: SyncPostgrestClient) -> None:
 
     rows = (
         client.select(Books)
+        .where(Books.tags == ["science fiction"])
+        .order(Books.id)
+        .execute()
+    )
+    assert [row.id for row in rows] == [1]
+
+    rows = (
+        client.select(Books)
         .where(Books.metadata.contains({"awards": ["Nebula"]}))
         .order(Books.id)
         .execute()
@@ -516,7 +524,10 @@ def test_vector_values_round_trip(client: SyncPostgrestClient) -> None:
 
         matching = (
             client.select(Embeddings.id)
-            .where(Embeddings.id.in_(ids) & (Embeddings.embedding == [0.0, 1.0, 0.0]))
+            .where(
+                Embeddings.id.in_(ids)
+                & (Embeddings.embedding == Vector([0.0, 1.0, 0.0]))
+            )
             .scalars()
             .execute()
         )
