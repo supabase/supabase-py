@@ -237,7 +237,9 @@ class TestComparisonOperators:
         ]
 
     def test_a_datetime_read_from_an_infinity_renders_as_it(self) -> None:
-        ends = TypeAdapter(Annotated[datetime, AllowInfinity(tzinfo=UTC)])
+        ends: TypeAdapter[datetime] = TypeAdapter(
+            Annotated[datetime, AllowInfinity(tzinfo=UTC)]
+        )
 
         assert rendered(Todos.due.lt(ends.validate_python("infinity"))) == [
             "due=lt.infinity"

@@ -16,6 +16,7 @@ from typing import TYPE_CHECKING, Annotated, Literal, Never, NotRequired, TypedD
 from pydantic import AllowInfNan, BaseModel, ConfigDict, Field
 
 from supabase import (
+    AllowInfinity,
     Column,
     ComputedField,
     FunctionCall,
@@ -137,7 +138,7 @@ class ProfilesRow(BaseModel):
 
     avatar_path: str | None = None
     """Path of the avatar in the avatars bucket."""
-    created_at: datetime.datetime
+    created_at: Annotated[datetime.datetime, AllowInfinity(tzinfo=datetime.UTC)]
     display_name: str | None = None
     id: uuid.UUID
     username: str
@@ -149,7 +150,7 @@ class ProfilesInsert(TypedDict):
     """
 
     avatar_path: NotRequired[str | None]
-    created_at: NotRequired[datetime.datetime | Literal["now"]]
+    created_at: NotRequired[datetime.datetime | Literal["now", "infinity", "-infinity"]]
     display_name: NotRequired[str | None]
     id: uuid.UUID
     username: str
@@ -161,7 +162,7 @@ class ProfilesUpdate(TypedDict, total=False):
     """
 
     avatar_path: str | None
-    created_at: datetime.datetime | Literal["now"]
+    created_at: datetime.datetime | Literal["now", "infinity", "-infinity"]
     display_name: str | None
     id: uuid.UUID
     username: str
@@ -173,7 +174,7 @@ class ProjectMembersRow(BaseModel):
     Who may see and change a project.
     """
 
-    joined_at: datetime.datetime
+    joined_at: Annotated[datetime.datetime, AllowInfinity(tzinfo=datetime.UTC)]
     project_id: int
     role: MemberRole
     user_id: uuid.UUID
@@ -184,7 +185,7 @@ class ProjectMembersInsert(TypedDict):
     default, and `None` inserts `NULL`.
     """
 
-    joined_at: NotRequired[datetime.datetime | Literal["now"]]
+    joined_at: NotRequired[datetime.datetime | Literal["now", "infinity", "-infinity"]]
     project_id: int
     role: NotRequired[MemberRole]
     user_id: uuid.UUID
@@ -195,7 +196,7 @@ class ProjectMembersUpdate(TypedDict, total=False):
     and `None` writes `NULL`.
     """
 
-    joined_at: datetime.datetime | Literal["now"]
+    joined_at: datetime.datetime | Literal["now", "infinity", "-infinity"]
     project_id: int
     role: MemberRole
     user_id: uuid.UUID
@@ -207,16 +208,18 @@ class ProjectsRow(BaseModel):
     A board of tasks shared by its members.
     """
 
-    archived_at: datetime.datetime | None = None
+    archived_at: (
+        Annotated[datetime.datetime, AllowInfinity(tzinfo=datetime.UTC)] | None
+    ) = None
     color: ProjectsColor
-    created_at: datetime.datetime
+    created_at: Annotated[datetime.datetime, AllowInfinity(tzinfo=datetime.UTC)]
     description: str | None = None
     id: int
     name: str
     owner_id: uuid.UUID
     settings: ProjectsSettings
     slug: str
-    updated_at: datetime.datetime
+    updated_at: Annotated[datetime.datetime, AllowInfinity(tzinfo=datetime.UTC)]
 
 
 class ProjectsInsert(TypedDict):
@@ -224,15 +227,17 @@ class ProjectsInsert(TypedDict):
     `None` inserts `NULL`.
     """
 
-    archived_at: NotRequired[datetime.datetime | Literal["now"] | None]
+    archived_at: NotRequired[
+        datetime.datetime | Literal["now", "infinity", "-infinity"] | None
+    ]
     color: NotRequired[ProjectsColor]
-    created_at: NotRequired[datetime.datetime | Literal["now"]]
+    created_at: NotRequired[datetime.datetime | Literal["now", "infinity", "-infinity"]]
     description: NotRequired[str | None]
     name: str
     owner_id: NotRequired[uuid.UUID]
     settings: NotRequired[ProjectsSettingsDict | ProjectsSettings]
     slug: str
-    updated_at: NotRequired[datetime.datetime | Literal["now"]]
+    updated_at: NotRequired[datetime.datetime | Literal["now", "infinity", "-infinity"]]
 
 
 class ProjectsUpdate(TypedDict, total=False):
@@ -240,22 +245,22 @@ class ProjectsUpdate(TypedDict, total=False):
     `None` writes `NULL`.
     """
 
-    archived_at: datetime.datetime | Literal["now"] | None
+    archived_at: datetime.datetime | Literal["now", "infinity", "-infinity"] | None
     color: ProjectsColor
-    created_at: datetime.datetime | Literal["now"]
+    created_at: datetime.datetime | Literal["now", "infinity", "-infinity"]
     description: str | None
     name: str
     owner_id: uuid.UUID
     settings: ProjectsSettingsDict | ProjectsSettings
     slug: str
-    updated_at: datetime.datetime | Literal["now"]
+    updated_at: datetime.datetime | Literal["now", "infinity", "-infinity"]
 
 
 class TaskAttachmentsRow(BaseModel):
     """A row of the `task_attachments` table, as `select()` reads it."""
 
     content_type: str
-    created_at: datetime.datetime
+    created_at: Annotated[datetime.datetime, AllowInfinity(tzinfo=datetime.UTC)]
     file_name: str
     id: uuid.UUID
     object_path: str
@@ -273,7 +278,7 @@ class TaskAttachmentsInsert(TypedDict):
     """
 
     content_type: str
-    created_at: NotRequired[datetime.datetime | Literal["now"]]
+    created_at: NotRequired[datetime.datetime | Literal["now", "infinity", "-infinity"]]
     file_name: str
     id: NotRequired[uuid.UUID]
     object_path: str
@@ -288,7 +293,7 @@ class TaskAttachmentsUpdate(TypedDict, total=False):
     """
 
     content_type: str
-    created_at: datetime.datetime | Literal["now"]
+    created_at: datetime.datetime | Literal["now", "infinity", "-infinity"]
     file_name: str
     id: uuid.UUID
     object_path: str
@@ -302,7 +307,7 @@ class TaskCommentsRow(BaseModel):
 
     author_id: uuid.UUID
     body: str
-    created_at: datetime.datetime
+    created_at: Annotated[datetime.datetime, AllowInfinity(tzinfo=datetime.UTC)]
     id: int
     task_id: int
 
@@ -314,7 +319,7 @@ class TaskCommentsInsert(TypedDict):
 
     author_id: NotRequired[uuid.UUID]
     body: str
-    created_at: NotRequired[datetime.datetime | Literal["now"]]
+    created_at: NotRequired[datetime.datetime | Literal["now", "infinity", "-infinity"]]
     task_id: int
 
 
@@ -325,7 +330,7 @@ class TaskCommentsUpdate(TypedDict, total=False):
 
     author_id: uuid.UUID
     body: str
-    created_at: datetime.datetime | Literal["now"]
+    created_at: datetime.datetime | Literal["now", "infinity", "-infinity"]
     task_id: int
 
 
@@ -338,12 +343,14 @@ class TasksRow(BaseModel):
     assignee_id: uuid.UUID | None = None
     blocked_reason: str | None = None
     """Why the task cannot move on."""
-    completed_at: datetime.datetime | None = None
+    completed_at: (
+        Annotated[datetime.datetime, AllowInfinity(tzinfo=datetime.UTC)] | None
+    ) = None
     """Set when the task moves to done, cleared when it leaves done."""
-    created_at: datetime.datetime
+    created_at: Annotated[datetime.datetime, AllowInfinity(tzinfo=datetime.UTC)]
     created_by: uuid.UUID
     description: str | None = None
-    due_on: datetime.date | None = None
+    due_on: Annotated[datetime.date, AllowInfinity()] | None = None
     estimate_hours: Annotated[decimal.Decimal, AllowInfNan()] | None = None
     id: int
     labels: list[str]
@@ -353,7 +360,7 @@ class TasksRow(BaseModel):
     search: str | None = None
     status: TaskStatus
     title: str
-    updated_at: datetime.datetime
+    updated_at: Annotated[datetime.datetime, AllowInfinity(tzinfo=datetime.UTC)]
 
 
 class TasksInsert(TypedDict):
@@ -363,18 +370,20 @@ class TasksInsert(TypedDict):
 
     assignee_id: NotRequired[uuid.UUID | None]
     blocked_reason: NotRequired[str | None]
-    completed_at: NotRequired[datetime.datetime | Literal["now"] | None]
-    created_at: NotRequired[datetime.datetime | Literal["now"]]
+    completed_at: NotRequired[
+        datetime.datetime | Literal["now", "infinity", "-infinity"] | None
+    ]
+    created_at: NotRequired[datetime.datetime | Literal["now", "infinity", "-infinity"]]
     created_by: NotRequired[uuid.UUID]
     description: NotRequired[str | None]
-    due_on: NotRequired[datetime.date | Literal["now"] | None]
+    due_on: NotRequired[datetime.date | Literal["now", "infinity", "-infinity"] | None]
     estimate_hours: NotRequired[Annotated[decimal.Decimal, AllowInfNan()] | None]
     labels: NotRequired[list[str]]
     priority: NotRequired[int]
     project_id: int
     status: NotRequired[TaskStatus]
     title: str
-    updated_at: NotRequired[datetime.datetime | Literal["now"]]
+    updated_at: NotRequired[datetime.datetime | Literal["now", "infinity", "-infinity"]]
 
 
 class TasksUpdate(TypedDict, total=False):
@@ -384,18 +393,18 @@ class TasksUpdate(TypedDict, total=False):
 
     assignee_id: uuid.UUID | None
     blocked_reason: str | None
-    completed_at: datetime.datetime | Literal["now"] | None
-    created_at: datetime.datetime | Literal["now"]
+    completed_at: datetime.datetime | Literal["now", "infinity", "-infinity"] | None
+    created_at: datetime.datetime | Literal["now", "infinity", "-infinity"]
     created_by: uuid.UUID
     description: str | None
-    due_on: datetime.date | Literal["now"] | None
+    due_on: datetime.date | Literal["now", "infinity", "-infinity"] | None
     estimate_hours: Annotated[decimal.Decimal, AllowInfNan()] | None
     labels: list[str]
     priority: int
     project_id: int
     status: TaskStatus
     title: str
-    updated_at: datetime.datetime | Literal["now"]
+    updated_at: datetime.datetime | Literal["now", "infinity", "-infinity"]
 
 
 class TrackingTimeEntriesRow(BaseModel):
@@ -405,7 +414,7 @@ class TrackingTimeEntriesRow(BaseModel):
     """
 
     id: int
-    logged_on: datetime.date
+    logged_on: Annotated[datetime.date, AllowInfinity()]
     minutes: int
     note: str | None = None
     task_id: int
@@ -417,7 +426,7 @@ class TrackingTimeEntriesInsert(TypedDict):
     default, and `None` inserts `NULL`.
     """
 
-    logged_on: NotRequired[datetime.date | Literal["now"]]
+    logged_on: NotRequired[datetime.date | Literal["now", "infinity", "-infinity"]]
     minutes: int
     note: NotRequired[str | None]
     task_id: int
@@ -429,7 +438,7 @@ class TrackingTimeEntriesUpdate(TypedDict, total=False):
     value, and `None` writes `NULL`.
     """
 
-    logged_on: datetime.date | Literal["now"]
+    logged_on: datetime.date | Literal["now", "infinity", "-infinity"]
     minutes: int
     note: str | None
     task_id: int
@@ -449,12 +458,16 @@ class WorkerScansRow(BaseModel):
     """
     claim_trace_id: str | None = None
     """Trace id of the request that claimed the scan."""
-    claimed_at: datetime.datetime | None = None
-    created_at: datetime.datetime
+    claimed_at: (
+        Annotated[datetime.datetime, AllowInfinity(tzinfo=datetime.UTC)] | None
+    ) = None
+    created_at: Annotated[datetime.datetime, AllowInfinity(tzinfo=datetime.UTC)]
     error: str | None = None
     finish_trace_id: str | None = None
     """Trace id of the request that finished the scan."""
-    finished_at: datetime.datetime | None = None
+    finished_at: (
+        Annotated[datetime.datetime, AllowInfinity(tzinfo=datetime.UTC)] | None
+    ) = None
     id: int
     sha256: str | None = None
     """Checksum of the file, once the scan is done."""
@@ -469,11 +482,15 @@ class WorkerScansInsert(TypedDict):
     attachment_id: uuid.UUID
     attempts: NotRequired[int]
     claim_trace_id: NotRequired[str | None]
-    claimed_at: NotRequired[datetime.datetime | Literal["now"] | None]
-    created_at: NotRequired[datetime.datetime | Literal["now"]]
+    claimed_at: NotRequired[
+        datetime.datetime | Literal["now", "infinity", "-infinity"] | None
+    ]
+    created_at: NotRequired[datetime.datetime | Literal["now", "infinity", "-infinity"]]
     error: NotRequired[str | None]
     finish_trace_id: NotRequired[str | None]
-    finished_at: NotRequired[datetime.datetime | Literal["now"] | None]
+    finished_at: NotRequired[
+        datetime.datetime | Literal["now", "infinity", "-infinity"] | None
+    ]
     sha256: NotRequired[str | None]
     status: NotRequired[WorkerScanStatus]
 
@@ -486,11 +503,11 @@ class WorkerScansUpdate(TypedDict, total=False):
     attachment_id: uuid.UUID
     attempts: int
     claim_trace_id: str | None
-    claimed_at: datetime.datetime | Literal["now"] | None
-    created_at: datetime.datetime | Literal["now"]
+    claimed_at: datetime.datetime | Literal["now", "infinity", "-infinity"] | None
+    created_at: datetime.datetime | Literal["now", "infinity", "-infinity"]
     error: str | None
     finish_trace_id: str | None
-    finished_at: datetime.datetime | Literal["now"] | None
+    finished_at: datetime.datetime | Literal["now", "infinity", "-infinity"] | None
     sha256: str | None
     status: WorkerScanStatus
 
@@ -501,11 +518,15 @@ class ProjectOverviewRow(BaseModel):
     Progress of every project the user is a member of.
     """
 
-    archived_at: datetime.datetime | None = None
+    archived_at: (
+        Annotated[datetime.datetime, AllowInfinity(tzinfo=datetime.UTC)] | None
+    ) = None
     color: str
     done_count: int
     id: int
-    last_activity_at: datetime.datetime | None = None
+    last_activity_at: (
+        Annotated[datetime.datetime, AllowInfinity(tzinfo=datetime.UTC)] | None
+    ) = None
     name: str
     open_count: int
     overdue_count: int
