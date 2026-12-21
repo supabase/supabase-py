@@ -125,8 +125,8 @@ def _bool_header(value: bool) -> str:
     return "true" if value else "false"
 
 
-def _cache_control_header(value: str | None) -> str | None:
-    if value is not None and value.isdecimal():
+def _cache_control_header(value: str) -> str:
+    if value.isdecimal():
         return f"max-age={value}"
     return value
 
@@ -186,7 +186,7 @@ def _upload_headers(
     http_headers = (
         Headers.empty()
         .set("Content-Type", content_type)
-        .set("Cache-Control", f"max-age={cache_control}")
+        .set("Cache-Control", _cache_control_header(cache_control))
     )
     if metadata is not None:
         encoded = base64.b64encode(JSONParser.dump_json(metadata)).decode("ascii")
@@ -363,8 +363,9 @@ class StorageFileApiClient[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
                 iterator over the bytes. A file or an iterator is streamed instead
                 of read into memory first.
             content_type: The `Content-Type` the file is stored with.
-            cache_control: The number of seconds the file is cached in the browser and
-                the Supabase CDN, sent as `Cache-Control: max-age=<seconds>`.
+            cache_control: The `Cache-Control` the file is stored with. A number of
+                seconds is sent as `max-age=<seconds>`; any other value, like
+                `no-cache`, is sent as given.
             metadata: Custom metadata stored with the file, a JSON object.
             headers: Extra headers sent with the request.
             on_progress: Called with the bytes sent so far and the total, or None when the
@@ -623,7 +624,12 @@ class StorageFileApiClient[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
         file_metadata = {
             key: value
             for key, value in (
-                ("cacheControl", _cache_control_header(cache_control)),
+                (
+                    "cacheControl",
+                    None
+                    if cache_control is None
+                    else _cache_control_header(cache_control),
+                ),
                 ("mimetype", content_type),
                 ("contentEncoding", content_encoding),
             )
@@ -1203,8 +1209,9 @@ class StorageFileApiClient[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
                 of read into memory first. A request whose body is an iterator, or
                 a file that cannot seek, is never retried.
             content_type: The `Content-Type` the file is stored with.
-            cache_control: The number of seconds the file is cached in the browser and
-                the Supabase CDN, sent as `Cache-Control: max-age=<seconds>`.
+            cache_control: The `Cache-Control` the file is stored with. A number of
+                seconds is sent as `max-age=<seconds>`; any other value, like
+                `no-cache`, is sent as given.
             upsert: Whether to overwrite the file if it already exists.
             metadata: Custom metadata stored with the file, a JSON object.
             headers: Extra headers sent with the request.
