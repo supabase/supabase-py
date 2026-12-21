@@ -100,6 +100,11 @@ def recent_books(client: Client) -> None:
     matches = client.rpc(Functions.search_books(query="dune")).execute()
 ```
 
+Enums are closed, so a row with a value the module does not know fails to
+decode. Add a value to an enum or a check constraint in a migration of its own.
+Regenerate the module against the migrated local database, and deploy every app
+that uses it before you run the migration in production.
+
 ## Known limitations
 
 - An optional function argument passed as `None` is left out, so the function
