@@ -114,8 +114,11 @@ def test_serialize_filter_value_renders_dates_and_times_as_iso_8601(
     ("value", "expected"),
     [
         (datetime(2024, 7, 1, 12), "2024-07-01T12:00:00+00:00"),  # noqa: DTZ001
-        (datetime.min, "0001-01-01T00:00:00+00:00"),  # noqa: DTZ901
-        (datetime.max, "9999-12-31T23:59:59.999999+00:00"),  # noqa: DTZ901
+        (datetime(1, 1, 1, 0, 0, 1), "0001-01-01T00:00:01+00:00"),  # noqa: DTZ001
+        (
+            datetime(9999, 12, 31, 23, 59, 59),  # noqa: DTZ001
+            "9999-12-31T23:59:59+00:00",
+        ),
     ],
 )
 def test_serialize_filter_value_takes_a_naive_datetime_as_utc(

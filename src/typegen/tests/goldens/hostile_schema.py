@@ -17,6 +17,7 @@ from pydantic import AllowInfNan, BaseModel, ConfigDict, Field, JsonValue
 
 from supabase import (
     JSON,
+    AllowInfinity,
     Bytea,
     Column,
     ComputedField,
@@ -108,7 +109,7 @@ class Address(BaseModel):
     street: str | None = None
     class_: str | None = Field(default=None, alias="class")
     geo: Geo | None = None
-    moved_on: list[datetime.date] | None = None
+    moved_on: list[Annotated[datetime.date, AllowInfinity()]] | None = None
 
 
 class Geo(BaseModel):
@@ -452,13 +453,19 @@ class ClassRow(BaseModel):
     name_Name: str | None = Field(default=None, alias="Name")
     address: Address | None = None
     amounts: list[Annotated[decimal.Decimal, AllowInfNan()]] | None = None
-    created_at: datetime.datetime = Field(alias="createdAt")
-    datetime_: datetime.date | None = Field(default=None, alias="datetime")
+    created_at: Annotated[
+        datetime.datetime,
+        AllowInfinity(tzinfo=datetime.UTC),
+    ] = Field(alias="createdAt")
+    datetime_: Annotated[datetime.date, AllowInfinity()] | None = Field(
+        default=None,
+        alias="datetime",
+    )
     embedding: Vector | None = None
     ends: str | None = None
     half: Vector | None = None
     from_: int = Field(alias="from")
-    holidays: list[datetime.date] | None = None
+    holidays: list[Annotated[datetime.date, AllowInfinity()]] | None = None
     id: uuid.UUID
     ip: str | None = None
     sparse: str | None = None
@@ -500,14 +507,22 @@ class ClassInsert(TypedDict):
     name_Name: NotRequired[Annotated[str | None, Field(alias="Name")]]
     address: NotRequired[Address | None]
     amounts: NotRequired[list[Annotated[decimal.Decimal, AllowInfNan()]] | None]
-    created_at: Annotated[datetime.datetime | Literal["now"], Field(alias="createdAt")]
+    created_at: Annotated[
+        datetime.datetime | Literal["now", "infinity", "-infinity"],
+        Field(alias="createdAt"),
+    ]
     datetime_: NotRequired[
-        Annotated[datetime.date | Literal["now"] | None, Field(alias="datetime")]
+        Annotated[
+            datetime.date | Literal["now", "infinity", "-infinity"] | None,
+            Field(alias="datetime"),
+        ]
     ]
     embedding: NotRequired[list[float] | None]
     ends: NotRequired[str | None]
     half: NotRequired[list[float] | None]
-    holidays: NotRequired[list[datetime.date | Literal["now"]] | None]
+    holidays: NotRequired[
+        list[datetime.date | Literal["now", "infinity", "-infinity"]] | None
+    ]
     id: NotRequired[uuid.UUID]
     ip: NotRequired[str | None]
     sparse: NotRequired[str | None]
@@ -544,12 +559,18 @@ class ClassUpdate(TypedDict, total=False):
     name_Name: Annotated[str | None, Field(alias="Name")]
     address: Address | None
     amounts: list[Annotated[decimal.Decimal, AllowInfNan()]] | None
-    created_at: Annotated[datetime.datetime | Literal["now"], Field(alias="createdAt")]
-    datetime_: Annotated[datetime.date | Literal["now"] | None, Field(alias="datetime")]
+    created_at: Annotated[
+        datetime.datetime | Literal["now", "infinity", "-infinity"],
+        Field(alias="createdAt"),
+    ]
+    datetime_: Annotated[
+        datetime.date | Literal["now", "infinity", "-infinity"] | None,
+        Field(alias="datetime"),
+    ]
     embedding: list[float] | None
     ends: str | None
     half: list[float] | None
-    holidays: list[datetime.date | Literal["now"]] | None
+    holidays: list[datetime.date | Literal["now", "infinity", "-infinity"]] | None
     id: uuid.UUID
     ip: str | None
     sparse: str | None

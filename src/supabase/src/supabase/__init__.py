@@ -1,5 +1,5 @@
-from postgrest import APIResponse as PostgrestAPIResponse
 from postgrest import (
+    AllowInfinity,
     AsyncPostgrestClient,
     AsyncTableExecutor,
     Bytea,
@@ -34,6 +34,7 @@ from postgrest import (
     TypedUpdateBuilder,
     Vector,
 )
+from postgrest import APIResponse as PostgrestAPIResponse
 from postgrest import RPCResponse as PostgrestRPCResponse
 from realtime import (
     BroadcastEvent,
@@ -119,6 +120,7 @@ from .version import __version__
 
 __all__ = [
     "JSON",
+    "AllowInfinity",
     "AsyncClient",
     "AsyncFunctionResponseStream",
     "AsyncFunctionsClient",

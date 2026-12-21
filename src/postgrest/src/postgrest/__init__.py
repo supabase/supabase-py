@@ -15,6 +15,7 @@ from .filter import (
     Selectable,
 )
 from .function_call import FunctionCall
+from .infinity import AllowInfinity
 from .numeric import Numeric
 from .partial_row import PartialRow
 from .range import Multirange, Range, RangeBounds
@@ -88,6 +89,7 @@ from .version import __version__
 
 __all__ = [
     "APIResponse",
+    "AllowInfinity",
     "AsyncHttpTableExecutor",
     "AsyncPostgrestClient",
     "AsyncTableExecutor",

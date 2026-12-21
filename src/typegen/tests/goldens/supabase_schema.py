@@ -17,6 +17,7 @@ from pydantic import AllowInfNan, BaseModel, ConfigDict, Field, JsonValue
 
 from supabase import (
     JSON,
+    AllowInfinity,
     Bytea,
     Column,
     ComputedField,
@@ -223,7 +224,7 @@ class BooksRow(BaseModel):
     author_id: int
     cover_image: Bytea | None = None
     cover_uuid: uuid.UUID | None = None
-    created_at: datetime.datetime
+    created_at: Annotated[datetime.datetime, AllowInfinity(tzinfo=datetime.UTC)]
     """When the row was created"""
     id: int
     in_print: bool
@@ -231,11 +232,11 @@ class BooksRow(BaseModel):
     mood: Mood | None = None
     page_counts: list[int] | None = None
     price: Annotated[decimal.Decimal, AllowInfNan()] | None = None
-    published_on: datetime.date | None = None
+    published_on: Annotated[datetime.date, AllowInfinity()] | None = None
     rating: float | None = None
     tags: list[str] | None = None
     title: str
-    updated_at: datetime.datetime | None = None
+    updated_at: Annotated[datetime.datetime, AllowInfinity()] | None = None
 
 
 class BooksInsert(TypedDict):
@@ -246,18 +247,22 @@ class BooksInsert(TypedDict):
     author_id: int
     cover_image: NotRequired[bytes | None]
     cover_uuid: NotRequired[uuid.UUID | None]
-    created_at: NotRequired[datetime.datetime | Literal["now"]]
+    created_at: NotRequired[datetime.datetime | Literal["now", "infinity", "-infinity"]]
     id: NotRequired[int]
     in_print: NotRequired[bool]
     metadata: NotRequired[JSON | None]
     mood: NotRequired[Mood | None]
     page_counts: NotRequired[list[int] | None]
     price: NotRequired[Annotated[decimal.Decimal, AllowInfNan()] | None]
-    published_on: NotRequired[datetime.date | Literal["now"] | None]
+    published_on: NotRequired[
+        datetime.date | Literal["now", "infinity", "-infinity"] | None
+    ]
     rating: NotRequired[float | None]
     tags: NotRequired[list[str] | None]
     title: str
-    updated_at: NotRequired[datetime.datetime | Literal["now"] | None]
+    updated_at: NotRequired[
+        datetime.datetime | Literal["now", "infinity", "-infinity"] | None
+    ]
 
 
 class BooksUpdate(TypedDict, total=False):
@@ -268,18 +273,18 @@ class BooksUpdate(TypedDict, total=False):
     author_id: int
     cover_image: bytes | None
     cover_uuid: uuid.UUID | None
-    created_at: datetime.datetime | Literal["now"]
+    created_at: datetime.datetime | Literal["now", "infinity", "-infinity"]
     id: int
     in_print: bool
     metadata: JSON | None
     mood: Mood | None
     page_counts: list[int] | None
     price: Annotated[decimal.Decimal, AllowInfNan()] | None
-    published_on: datetime.date | Literal["now"] | None
+    published_on: datetime.date | Literal["now", "infinity", "-infinity"] | None
     rating: float | None
     tags: list[str] | None
     title: str
-    updated_at: datetime.datetime | Literal["now"] | None
+    updated_at: datetime.datetime | Literal["now", "infinity", "-infinity"] | None
 
 
 class ProfilesRow(BaseModel):
@@ -370,7 +375,7 @@ class LoansRow(BaseModel):
     """A row of the `loans` view, as `select()` reads it."""
 
     book_id: int
-    due_on: datetime.date
+    due_on: Annotated[datetime.date, AllowInfinity()]
     id: int
 
 
@@ -380,7 +385,7 @@ class LoansInsert(TypedDict):
     """
 
     book_id: NotRequired[int]
-    due_on: NotRequired[datetime.date | Literal["now"]]
+    due_on: NotRequired[datetime.date | Literal["now", "infinity", "-infinity"]]
     id: NotRequired[int]
 
 
@@ -390,7 +395,7 @@ class LoansUpdate(TypedDict, total=False):
     """
 
     book_id: int
-    due_on: datetime.date | Literal["now"]
+    due_on: datetime.date | Literal["now", "infinity", "-infinity"]
     id: int
 
 

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import pytest
 
+from supabase_typegen._generator import _IMPORTS, _TYPE_NAMES
 from supabase_typegen._names import (
     claim,
     constant_name,
@@ -72,3 +73,7 @@ def test_reserved_names_are_not_claimed() -> None:
         "table": "table_",
         "str": "str_",
     }
+
+
+def test_no_generated_class_takes_an_imported_name() -> None:
+    assert set(_IMPORTS) <= _TYPE_NAMES
