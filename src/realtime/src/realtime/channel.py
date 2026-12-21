@@ -31,6 +31,7 @@ from .exceptions import (
     _join_error,
 )
 from .message import (
+    SERVER_MESSAGE_EVENTS,
     BroadcastEvent,
     BroadcastEventMessage,
     BroadcastMessage,
@@ -411,9 +412,6 @@ QueuedPresenceEvent = PresenceEvent | _ChannelFailed
 @dataclass
 class _MessageListener:
     queue: asyncio.Queue[QueuedMessage] | None = None
-
-
-_CHANNEL_EVENTS = frozenset(event.value for event in ChannelEvents)
 
 
 def _validate[T](validate: Callable[[Message], T], message: Message) -> T | None:
@@ -1021,7 +1019,7 @@ class RealtimeChannel(Generic[Change]):
                     continue
                 if isinstance(message, _ChannelFailed):
                     raise message.error
-                if message.event not in _CHANNEL_EVENTS:
+                if message.event not in SERVER_MESSAGE_EVENTS:
                     yield message
                     continue
                 server_message = _validate(

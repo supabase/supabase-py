@@ -286,9 +286,12 @@ class TestBroadcasts:
 
 
 class TestMessagesThatDoNotValidate:
-    async def test_messages_yields_an_unknown_event_as_a_raw_message(self) -> None:
+    @pytest.mark.parametrize("event", ["new_event", ChannelEvents.PRESENCE])
+    async def test_messages_yields_an_unknown_event_as_a_raw_message(
+        self, event: str
+    ) -> None:
         transport = StreamConnection(
-            [("new_event", {"a": 1}), broadcast("cursor", {"x": 1, "y": 2})]
+            [(event, {"a": 1}), broadcast("cursor", {"x": 1, "y": 2})]
         )
 
         async with (
@@ -298,7 +301,7 @@ class TestMessagesThatDoNotValidate:
             unknown, known = await read(channel.messages(), 2)
 
         assert isinstance(unknown, Message)
-        assert unknown.event == "new_event"
+        assert unknown.event == event
         assert unknown.payload == {"a": 1}
         assert isinstance(known, BroadcastMessage)
 
