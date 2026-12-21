@@ -113,6 +113,22 @@ def test_comparison_filters_serialize_values(
     assert builder.request.query.get("x") == f"{method}.{expected}"
 
 
+def test_a_nested_list_is_sent_as_a_nested_array_literal(
+    filter_request_builder: BaseFilterRequestBuilder,
+) -> None:
+    builder = filter_request_builder.eq("matrix", [[1, 2], ("a b", "c")])
+
+    assert builder.request.query.get("matrix") == 'eq.{{1,2},{"a b",c}}'
+
+
+def test_a_tuple_on_a_json_path_read_with_an_arrow_is_json(
+    filter_request_builder: BaseFilterRequestBuilder,
+) -> None:
+    builder = filter_request_builder.eq("data->tags", ("a", "b"))
+
+    assert builder.request.query.get_list("data->tags") == ['eq.["a","b"]']
+
+
 @pytest.mark.parametrize(
     ("column", "expected"),
     [

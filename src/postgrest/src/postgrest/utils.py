@@ -278,6 +278,8 @@ def _sanitize_array_element(element: Any) -> str:
     """
     if element is None:
         return "NULL"
+    if isinstance(element, (list, tuple)) and not isinstance(element, Vector):
+        return _sanitize_array_param(element)
     element_str = _serialize_filter_value(element)
     needs_quoting = (
         element_str == ""
@@ -321,6 +323,8 @@ def _serialize_criteria(column: str, value: Any) -> str:
     as an array literal, apart from on a JSON path read with `->`, where it
     stays JSON."""
     if _reads_json(column):
+        if isinstance(value, tuple):
+            value = list(value)
         return _serialize_filter_value(value)
     return _serialize_operand(value)
 
