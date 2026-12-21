@@ -148,6 +148,10 @@ client = create_client(
 - `client.headers` is a read-only view of the headers sent with every request.
   Its `Authorization` header follows the session. The headers you pass are
   copied, so changing the original dictionary later has no effect.
+- The `default_headers` of `client.postgrest`, `client.storage` and
+  `client.functions` have no `Authorization` header. It is added to each request
+  when it is sent, so clients from `client.schema()` and kept queries send the
+  token of the current session.
 
 ### Options are frozen dataclasses
 
