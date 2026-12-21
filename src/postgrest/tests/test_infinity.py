@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import UTC, date, datetime, timedelta, timezone
+from datetime import UTC, date, datetime, timedelta
 from typing import Annotated
 
 import pytest
@@ -89,20 +89,73 @@ def test_dumps_finite_values_as_iso_8601() -> None:
     assert row.model_dump(mode="json")["on"] == "2024-03-15"
 
 
+def test_writes_and_filters_send_a_value_read_from_an_infinity_as_it() -> None:
+    row = EventsRow.model_validate(
+        {"on": "infinity", "at": "-infinity", "ends_at": "infinity"}
+    )
+
+    assert _rows_payload(row, "insert") == {
+        "on": "infinity",
+        "at": "-infinity",
+        "ends_at": "infinity",
+        "holidays": None,
+    }
+    assert _rows_payload({"ends_at": row.ends_at}, "insert") == {"ends_at": "infinity"}
+    assert _serialize_filter_value(row.on) == "infinity"
+    assert _serialize_filter_value(row.at) == "-infinity"
+    assert _serialize_filter_value(row.ends_at) == "infinity"
+
+
+def test_a_value_read_from_an_infinity_is_passed_as_it() -> None:
+    row = EventsRow.model_validate({"on": "infinity", "ends_at": "-infinity"})
+
+    assert row.on is not None
+    assert row.ends_at is not None
+    assert row.on.isoformat() == "infinity"
+    assert row.ends_at.isoformat() == "-infinity"
+
+
 @pytest.mark.parametrize(
-    ("value", "sent"),
+    ("value", "written", "filtered"),
     [
-        (date.max, "infinity"),
-        (date.min, "-infinity"),
-        (datetime.max, "infinity"),  # noqa: DTZ901
-        (datetime.min, "-infinity"),  # noqa: DTZ901
-        (datetime.max.replace(tzinfo=UTC), "infinity"),
-        (datetime.max.replace(tzinfo=timezone(timedelta(hours=-5))), "infinity"),
-        (datetime.min.replace(tzinfo=UTC), "-infinity"),
+        (date.max, "9999-12-31", "9999-12-31"),
+        (date.min, "0001-01-01", "0001-01-01"),
+        (
+            datetime.max.replace(tzinfo=UTC),
+            "9999-12-31T23:59:59.999999Z",
+            "9999-12-31T23:59:59.999999+00:00",
+        ),
+        (
+            datetime.min.replace(tzinfo=UTC),
+            "0001-01-01T00:00:00Z",
+            "0001-01-01T00:00:00+00:00",
+        ),
     ],
 )
-def test_writes_and_filters_send_the_max_and_min_as_the_infinities(
-    value: date, sent: str
+def test_a_max_or_min_not_read_from_an_infinity_is_sent_as_it_is(
+    value: date, written: str, filtered: str
 ) -> None:
-    assert _rows_payload({"ends_at": value}, "insert") == {"ends_at": sent}
-    assert _serialize_filter_value(value) == sent
+    assert _rows_payload({"ends_at": value}, "insert") == {"ends_at": written}
+    assert _serialize_filter_value(value) == filtered
+
+
+def test_a_max_not_read_from_an_infinity_dumps_as_a_date() -> None:
+    assert EventsRow(on=date.max).model_dump(mode="json")["on"] == "9999-12-31"
+
+
+def test_a_value_read_from_an_infinity_validates_again() -> None:
+    row = EventsRow.model_validate({"on": "infinity"})
+
+    assert EventsRow(on=row.on).model_dump(mode="json")["on"] == "infinity"
+
+
+def test_a_value_computed_from_an_infinity_is_sent_as_a_date() -> None:
+    row = EventsRow.model_validate({"on": "infinity", "ends_at": "infinity"})
+
+    assert row.on is not None
+    assert row.ends_at is not None
+    earlier = row.on - timedelta(days=1)
+    before = row.ends_at.replace(microsecond=0)
+    assert _serialize_filter_value(earlier) == "9999-12-30"
+    assert _serialize_filter_value(before) == "9999-12-31T23:59:59+00:00"
+    assert _rows_payload({"on": earlier}, "insert") == {"on": "9999-12-30"}

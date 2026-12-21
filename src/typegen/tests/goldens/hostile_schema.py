@@ -507,14 +507,22 @@ class ClassInsert(TypedDict):
     name_Name: NotRequired[Annotated[str | None, Field(alias="Name")]]
     address: NotRequired[Address | None]
     amounts: NotRequired[list[Annotated[decimal.Decimal, AllowInfNan()]] | None]
-    created_at: Annotated[datetime.datetime | Literal["now"], Field(alias="createdAt")]
+    created_at: Annotated[
+        datetime.datetime | Literal["now", "infinity", "-infinity"],
+        Field(alias="createdAt"),
+    ]
     datetime_: NotRequired[
-        Annotated[datetime.date | Literal["now"] | None, Field(alias="datetime")]
+        Annotated[
+            datetime.date | Literal["now", "infinity", "-infinity"] | None,
+            Field(alias="datetime"),
+        ]
     ]
     embedding: NotRequired[list[float] | None]
     ends: NotRequired[str | None]
     half: NotRequired[list[float] | None]
-    holidays: NotRequired[list[datetime.date | Literal["now"]] | None]
+    holidays: NotRequired[
+        list[datetime.date | Literal["now", "infinity", "-infinity"]] | None
+    ]
     id: NotRequired[uuid.UUID]
     ip: NotRequired[str | None]
     sparse: NotRequired[str | None]
@@ -551,12 +559,18 @@ class ClassUpdate(TypedDict, total=False):
     name_Name: Annotated[str | None, Field(alias="Name")]
     address: Address | None
     amounts: list[Annotated[decimal.Decimal, AllowInfNan()]] | None
-    created_at: Annotated[datetime.datetime | Literal["now"], Field(alias="createdAt")]
-    datetime_: Annotated[datetime.date | Literal["now"] | None, Field(alias="datetime")]
+    created_at: Annotated[
+        datetime.datetime | Literal["now", "infinity", "-infinity"],
+        Field(alias="createdAt"),
+    ]
+    datetime_: Annotated[
+        datetime.date | Literal["now", "infinity", "-infinity"] | None,
+        Field(alias="datetime"),
+    ]
     embedding: list[float] | None
     ends: str | None
     half: list[float] | None
-    holidays: list[datetime.date | Literal["now"]] | None
+    holidays: list[datetime.date | Literal["now", "infinity", "-infinity"]] | None
     id: uuid.UUID
     ip: str | None
     sparse: str | None

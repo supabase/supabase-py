@@ -1,14 +1,67 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import UTC, date, datetime
+from datetime import date, datetime, time
 from datetime import tzinfo as TimeZone
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, override
 
 from pydantic_core import core_schema
 
 if TYPE_CHECKING:
     from pydantic import GetCoreSchemaHandler
+
+
+class _InfiniteDate(date):
+    """`infinity` read as `date.max`, or `-infinity` as `date.min`, which
+    the client sends as the infinity it was read from, while a plain
+    `date.max` stays the date it is. A date computed from it, which `date`
+    keeps the class of, is sent as a date unless it is still the `max` or
+    `min`."""
+
+    __slots__ = ()
+
+    @override
+    def isoformat(self) -> str:
+        return _infinity(self) or super().isoformat()
+
+    @override
+    def __str__(self) -> str:
+        return self.isoformat()
+
+
+class _InfiniteDatetime(datetime):
+    """`infinity` read as `datetime.max`, or `-infinity` as `datetime.min`,
+    which the client sends as the infinity it was read from, while a plain
+    `datetime.max` stays the timestamp it is. A timestamp computed from it,
+    which `datetime` keeps the class of, is sent as a timestamp unless it is
+    still the `max` or `min`."""
+
+    __slots__ = ()
+
+    @override
+    def isoformat(self, sep: str = "T", timespec: str = "auto") -> str:
+        return _infinity(self) or super().isoformat(sep, timespec)
+
+    @override
+    def __str__(self) -> str:
+        return self.isoformat()
+
+
+def _infinity(value: object) -> str | None:
+    """`infinity` or `-infinity` for a value read from it that is still the
+    `max` or `min` of its type, and `None` for any other value."""
+    if isinstance(value, _InfiniteDatetime):
+        moment = (value.date(), value.time())
+        if moment == (date.max, time.max):
+            return "infinity"
+        if moment == (date.min, time.min):
+            return "-infinity"
+    elif isinstance(value, _InfiniteDate):
+        if value == date.max:
+            return "infinity"
+        if value == date.min:
+            return "-infinity"
+    return None
 
 
 @dataclass(frozen=True)
@@ -17,11 +70,11 @@ class AllowInfinity:
     `infinity` and `-infinity`, which PostgREST sends as strings and a plain
     field rejects, as in `Annotated[datetime, AllowInfinity()]`.
 
-    `infinity` decodes to the `max` of the field type and `-infinity` to its
-    `min`, given the time zone `tzinfo` for a `datetime`, as asyncpg reads
-    them. Dumped to JSON, `max` and `min` are `infinity` and `-infinity`
-    again, and the client sends them so wherever a value is written or
-    filtered by.
+    `infinity` decodes to a value equal to the `max` of the field type and
+    `-infinity` to one equal to its `min`, given the time zone `tzinfo` for a
+    `datetime`, as asyncpg reads them. Such a value is sent as the infinity
+    it was read from wherever it is written, filtered by or dumped to JSON,
+    while a `date.max` that was not read from one is sent as the date it is.
 
     The generator declares the `date`, `timestamp` and `timestamptz` columns
     of row models with it, a `timestamptz` with `tzinfo=datetime.UTC`.
@@ -34,22 +87,30 @@ class AllowInfinity:
     def __get_pydantic_core_schema__(
         self, source: type[Any], handler: GetCoreSchemaHandler
     ) -> core_schema.CoreSchema:
+        infinities: dict[str, date]
         if isinstance(source, type) and issubclass(source, datetime):
-            infinities: dict[str, date] = {
-                "infinity": datetime.max.replace(tzinfo=self.tzinfo),
-                "-infinity": datetime.min.replace(tzinfo=self.tzinfo),
+            infinities = {
+                "infinity": _InfiniteDatetime.combine(date.max, time.max, self.tzinfo),
+                "-infinity": _InfiniteDatetime.combine(date.min, time.min, self.tzinfo),
             }
         else:
-            infinities = {"infinity": date.max, "-infinity": date.min}
+            infinities = {
+                "infinity": _InfiniteDate.fromordinal(date.max.toordinal()),
+                "-infinity": _InfiniteDate.fromordinal(date.min.toordinal()),
+            }
 
-        def finite(value: object) -> object:
-            if isinstance(value, str):
-                return infinities.get(value, value)
-            return value
+        def validated(
+            value: object, validator: core_schema.ValidatorFunctionWrapHandler
+        ) -> object:
+            if _infinity(value) is not None:
+                return value
+            if isinstance(value, str) and value in infinities:
+                return infinities[value]
+            return validator(value)
 
         schema = handler(source)
-        return core_schema.no_info_before_validator_function(
-            finite,
+        return core_schema.no_info_wrap_validator_function(
+            validated,
             schema,
             serialization=core_schema.wrap_serializer_function_ser_schema(
                 _dumped, info_arg=True, schema=schema
@@ -67,21 +128,3 @@ def _dumped(
         if infinity is not None:
             return infinity
     return serializer(value)
-
-
-def _infinity(value: object) -> str | None:
-    """`infinity` for the `max` of a `date` or a `datetime`, in any time
-    zone, `-infinity` for its `min`, and `None` for any other value."""
-    if isinstance(value, datetime):
-        utc = value.replace(tzinfo=UTC)
-        if utc == datetime.max.replace(tzinfo=UTC):
-            return "infinity"
-        if utc == datetime.min.replace(tzinfo=UTC):
-            return "-infinity"
-        return None
-    if isinstance(value, date):
-        if value == date.max:
-            return "infinity"
-        if value == date.min:
-            return "-infinity"
-    return None

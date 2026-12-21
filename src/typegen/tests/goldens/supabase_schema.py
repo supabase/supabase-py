@@ -247,18 +247,22 @@ class BooksInsert(TypedDict):
     author_id: int
     cover_image: NotRequired[bytes | None]
     cover_uuid: NotRequired[uuid.UUID | None]
-    created_at: NotRequired[datetime.datetime | Literal["now"]]
+    created_at: NotRequired[datetime.datetime | Literal["now", "infinity", "-infinity"]]
     id: NotRequired[int]
     in_print: NotRequired[bool]
     metadata: NotRequired[JSON | None]
     mood: NotRequired[Mood | None]
     page_counts: NotRequired[list[int] | None]
     price: NotRequired[Annotated[decimal.Decimal, AllowInfNan()] | None]
-    published_on: NotRequired[datetime.date | Literal["now"] | None]
+    published_on: NotRequired[
+        datetime.date | Literal["now", "infinity", "-infinity"] | None
+    ]
     rating: NotRequired[float | None]
     tags: NotRequired[list[str] | None]
     title: str
-    updated_at: NotRequired[datetime.datetime | Literal["now"] | None]
+    updated_at: NotRequired[
+        datetime.datetime | Literal["now", "infinity", "-infinity"] | None
+    ]
 
 
 class BooksUpdate(TypedDict, total=False):
@@ -269,18 +273,18 @@ class BooksUpdate(TypedDict, total=False):
     author_id: int
     cover_image: bytes | None
     cover_uuid: uuid.UUID | None
-    created_at: datetime.datetime | Literal["now"]
+    created_at: datetime.datetime | Literal["now", "infinity", "-infinity"]
     id: int
     in_print: bool
     metadata: JSON | None
     mood: Mood | None
     page_counts: list[int] | None
     price: Annotated[decimal.Decimal, AllowInfNan()] | None
-    published_on: datetime.date | Literal["now"] | None
+    published_on: datetime.date | Literal["now", "infinity", "-infinity"] | None
     rating: float | None
     tags: list[str] | None
     title: str
-    updated_at: datetime.datetime | Literal["now"] | None
+    updated_at: datetime.datetime | Literal["now", "infinity", "-infinity"] | None
 
 
 class ProfilesRow(BaseModel):
@@ -381,7 +385,7 @@ class LoansInsert(TypedDict):
     """
 
     book_id: NotRequired[int]
-    due_on: NotRequired[datetime.date | Literal["now"]]
+    due_on: NotRequired[datetime.date | Literal["now", "infinity", "-infinity"]]
     id: NotRequired[int]
 
 
@@ -391,7 +395,7 @@ class LoansUpdate(TypedDict, total=False):
     """
 
     book_id: int
-    due_on: datetime.date | Literal["now"]
+    due_on: datetime.date | Literal["now", "infinity", "-infinity"]
     id: int
 
 

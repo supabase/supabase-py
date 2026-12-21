@@ -223,15 +223,31 @@ def test_select_decodes_the_infinities_as_the_max_and_min() -> None:
     assert row.holidays == [datetime.date.max]
 
 
-def test_writes_send_the_max_and_min_as_the_infinities() -> None:
+def test_writes_send_the_infinities_and_values_read_from_them() -> None:
+    read = ClassRow.model_validate(
+        {
+            "2fa": False,
+            "createdAt": "infinity",
+            "from": 7,
+            "id": "6f1b6c1e-1d2f-4e8b-9a43-6b3c2f0a7d11",
+            "name": "Ada",
+            "schema": "s",
+            "статус": "very-happy",
+        }
+    )
     changes: ClassUpdate = {
-        "created_at": datetime.datetime.max.replace(tzinfo=datetime.UTC),
-        "datetime_": datetime.date.min,
+        "created_at": read.created_at,
+        "datetime_": "-infinity",
+        "holidays": [datetime.date.max],
     }
 
     request = send(lambda client: client.update(Class).values(changes).all().execute())
 
-    assert body(request) == {"createdAt": "infinity", "datetime": "-infinity"}
+    assert body(request) == {
+        "createdAt": "infinity",
+        "datetime": "-infinity",
+        "holidays": ["9999-12-31"],
+    }
 
 
 def test_a_computed_field_decodes_through_its_type() -> None:

@@ -241,13 +241,14 @@ def _model_dump(value: str) -> str:
 
 
 def _server_time(annotation: str, field: str | None = None) -> _PythonType:
-    """A date, time or timestamp, read into a model as `field` when that
-    differs from `annotation`."""
+    """A date, time or timestamp, read into a model as `field`, which also
+    reads and writes the infinities, when that differs from `annotation`."""
+    written = '"now"' if field is None else '"now", "infinity", "-infinity"'
     return _PythonType(
         field or annotation,
         _isoformat,
         None if field is None else annotation,
-        f'{annotation} | Literal["now"]',
+        f"{annotation} | Literal[{written}]",
         decodes=True,
         decoder=None if field is None else annotation,
     )
@@ -264,10 +265,11 @@ _TIMESTAMPTZ: Final = _server_time(
     "datetime.datetime",
     "Annotated[datetime.datetime, AllowInfinity(tzinfo=datetime.UTC)]",
 )
-"""The `date`, `timestamp` and `timestamptz` fields of a model also take
-`infinity` and `-infinity`, as the `max` and `min` of their type, which
-`AllowInfinity` reads, while they are filtered by, written and decoded as a
-function result as their plain type."""
+"""The `date`, `timestamp` and `timestamptz` fields of a model also read
+`infinity` and `-infinity`, as values equal to the `max` and `min` of their
+type that `AllowInfinity` decodes and the client sends as the infinities
+again. They are filtered by and decoded as a function result as their plain
+type, and written as it or as the infinities."""
 _NUMERIC_FIELD: Final = "Annotated[decimal.Decimal, AllowInfNan()]"
 """A `Decimal` that also takes `NaN` and the infinities, which PostgREST sends
 as strings and a plain `Decimal` field rejects."""
