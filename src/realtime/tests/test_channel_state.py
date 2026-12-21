@@ -311,6 +311,42 @@ async def test_a_phx_close_at_the_end_of_subscribe_removes_the_channel(
     assert not client._is_connected()
 
 
+async def test_a_reader_added_after_a_phx_close_raises_the_close(
+    server: FakeServer,
+) -> None:
+    client = RealtimeClient(server.url)
+    channel = client.channel("room")
+    await channel.subscribe()
+    first = channel.messages()
+    await server.send(channel.topic, ChannelEvents.CLOSE, channel.join_ref)
+    await asyncio.wait_for(first.__anext__(), timeout=1)
+
+    with pytest.raises(RealtimeChannelClosedError):
+        await asyncio.wait_for(channel.messages().__anext__(), timeout=1)
+    with pytest.raises(RealtimeChannelClosedError):
+        await asyncio.wait_for(channel.broadcasts("cursor").__anext__(), timeout=1)
+    await client.aclose()
+
+
+async def test_a_late_unsubscribe_does_not_end_a_newer_join(
+    server: FakeServer,
+) -> None:
+    client = RealtimeClient(server.url)
+    channel = client.channel("room")
+    await channel.subscribe()
+
+    unsubscribe = asyncio.create_task(channel.unsubscribe())
+    await asyncio.sleep(0)
+    await channel.subscribe()
+    await unsubscribe
+    joined = channel.joined
+    channels = client.get_channels()
+    await client.aclose()
+
+    assert joined
+    assert channel in channels
+
+
 async def test_messages_yields_the_phx_close_then_raises(server: FakeServer) -> None:
     client = RealtimeClient(server.url)
     channel = client.channel("room")

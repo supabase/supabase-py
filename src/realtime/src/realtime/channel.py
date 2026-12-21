@@ -1052,10 +1052,7 @@ class RealtimeChannel(Generic[Change]):
         try:
             while True:
                 if queue.empty():
-                    if self.socket.channels.get(self.topic) is not self:
-                        raise RealtimeNotConnectedError(
-                            "RealtimeChannel.messages", "the channel was unsubscribed"
-                        )
+                    self._raise_if_removed("RealtimeChannel.messages")
                     message = await self.socket._next_message(queue)
                 else:
                     message = queue.get_nowait()
@@ -1261,15 +1258,19 @@ class RealtimeChannel(Generic[Change]):
         self._stream_listeners[queue] = _StreamListener(accepts)
         return queue
 
+    def _raise_if_removed(self, func_name: str) -> None:
+        if self.socket.channels.get(self.topic) is self:
+            return
+        if self.state == ChannelStates.CLOSED and self._end_error is not None:
+            raise self._end_error
+        raise RealtimeNotConnectedError(func_name, "the channel was unsubscribed")
+
     async def _next_stream_message(
         self, queue: asyncio.Queue[QueuedMessage], func_name: str
     ) -> Message:
         while True:
             if queue.empty():
-                if self.socket.channels.get(self.topic) is not self:
-                    raise RealtimeNotConnectedError(
-                        func_name, "the channel was unsubscribed"
-                    )
+                self._raise_if_removed(func_name)
                 message = await self.socket._next_message(queue, func_name)
             else:
                 message = queue.get_nowait()
@@ -1396,16 +1397,17 @@ class RealtimeChannel(Generic[Change]):
                     "RealtimeChannel.unsubscribe", ChannelEvents.LEAVE, payload={}
                 )
         finally:
-            self.state = ChannelStates.CLOSED
-            self._enqueue(
-                Message(
-                    topic=self.topic,
-                    event=ChannelEvents.CLOSE,
-                    payload={},
-                    ref=self.join_ref,
-                    join_ref=self.join_ref,
+            if self._subscribe_attempt is None:
+                self.state = ChannelStates.CLOSED
+                self._enqueue(
+                    Message(
+                        topic=self.topic,
+                        event=ChannelEvents.CLOSE,
+                        payload={},
+                        ref=self.join_ref,
+                        join_ref=self.join_ref,
+                    )
                 )
-            )
             await self.socket._close_if_unused()
 
     async def track(self, user_status: Mapping[str, JSON]) -> None:
