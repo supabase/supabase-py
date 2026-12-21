@@ -1143,6 +1143,9 @@ class BaseSelectRequestBuilder(BaseFilterRequestBuilder):
     ) -> Self:
         """Sort the returned rows in some specific order.
 
+        Chained calls add tie breakers: each column sorts the rows that the
+        earlier columns leave tied.
+
         Args:
             column: The column to order by
             desc: Whether the rows should be ordered in descending order or not.
@@ -1167,7 +1170,10 @@ class BaseSelectRequestBuilder(BaseFilterRequestBuilder):
             if nulls_first is not None
             else ""
         )
-        query = self.request.query.set(key, f"{order}{nulls}")
+        ordering = f"{order}{nulls}"
+        if previous := self.request.query.get(key):
+            ordering = f"{previous},{ordering}"
+        query = self.request.query.override(key, ordering)
         return replace(self, request=replace(self.request, query=query))
 
     def strip_nulls(self: Self) -> Self:
