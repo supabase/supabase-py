@@ -103,7 +103,7 @@ def recent_books(client: Client) -> None:
 Enums are closed, so a row with a value the module does not know fails to
 decode. Add a value to an enum or a check constraint in a migration of its own.
 Regenerate the module against the migrated local database, and deploy every app
-that reads the column before you run the migration in production.
+that uses it before you run the migration in production.
 
 ## Known limitations
 
