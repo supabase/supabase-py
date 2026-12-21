@@ -219,6 +219,36 @@ async def test_phx_close_removes_the_channel_and_closes_the_unused_client(
     assert not client._is_connected()
 
 
+async def test_a_channel_the_server_closed_can_subscribe_again(
+    server: FakeServer,
+) -> None:
+    async def get_token() -> str:
+        await asyncio.sleep(0.01)
+        return "token"
+
+    client = RealtimeClient(server.url, get_token, disconnect_on_empty_channels_after=0)
+    channel = client.channel("room")
+    await channel.subscribe()
+
+    channel._receive(
+        Message(
+            topic=channel.topic,
+            event=ChannelEvents.CLOSE,
+            payload={},
+            ref=channel.join_ref,
+            join_ref=channel.join_ref,
+        )
+    )
+    await channel.subscribe()
+    await asyncio.sleep(0.05)
+    joined = channel.joined
+    connected = client._is_connected()
+    await client.aclose()
+
+    assert joined
+    assert connected
+
+
 async def test_messages_yields_the_phx_close_then_raises(server: FakeServer) -> None:
     client = RealtimeClient(server.url)
     channel = client.channel("room")

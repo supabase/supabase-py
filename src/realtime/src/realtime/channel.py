@@ -711,6 +711,7 @@ class RealtimeChannel(Generic[Change]):
         self._rejoin_pending = False
         self._rejoin_attempt = 0
         self._raise_if_topic_is_taken()
+        self.socket.channels[self.topic] = self
         self._presence_enabled = self.options.presence_enabled or bool(
             self._presence_listeners
         )
@@ -724,9 +725,7 @@ class RealtimeChannel(Generic[Change]):
             if ended and self.state != ChannelStates.JOINED:
                 self._subscribe_attempt = None
                 self.state = ChannelStates.CLOSED
-                if self.socket.channels.get(self.topic) is self:
-                    self.socket._remove_channel(self)
-                    await self.socket._close_if_unused()
+                self._remove_from_client()
             raise
 
     async def _join(self, attempt: object, *, clear_messages: bool) -> ReplyMessage:
@@ -781,7 +780,6 @@ class RealtimeChannel(Generic[Change]):
     ) -> ReplyMessage | None:
         self._raise_if_join_was_stopped(attempt)
         self._raise_if_topic_is_taken()
-        self.socket.channels[self.topic] = self
         if clear_messages:
             for queue in (
                 self._unread_messages,

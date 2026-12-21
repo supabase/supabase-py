@@ -535,9 +535,12 @@ async def test_a_failed_join_removes_the_channel_and_closes_the_unused_client(
         server.url, timeout=0.05, disconnect_on_empty_channels_after=0
     )
 
+    channel = client.channel("room")
     with pytest.raises((RealtimeChannelJoinError, RealtimeTimeoutError)):
-        async with client.channel("room"):
+        async with channel:
             pass
+    assert channel._close_task is not None
+    await asyncio.wait_for(channel._close_task, timeout=1)
 
     assert client.get_channels() == []
     assert not client._is_connected()
