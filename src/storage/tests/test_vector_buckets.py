@@ -188,3 +188,39 @@ async def test_list_buckets_omits_the_unset_options(use_async: bool) -> None:
     )
 
     assert bodies == [{}]
+
+
+KEPT_SCOPES: dict[str, Callable[[Any], Any]] = {
+    "vectors": lambda client: client.vectors(),
+    "bucket": lambda client: client.vectors().from_("catalog"),
+    "index": lambda client: client.vectors().from_("catalog").index("products"),
+}
+
+KEPT_SCOPE_ACTIONS: dict[str, VectorAction] = {
+    "vectors": lambda scope: scope.delete_bucket("catalog"),
+    "bucket": lambda scope: scope.delete_index("products"),
+    "index": lambda scope: scope.delete(["a"]),
+}
+
+
+@use_async
+@pytest.mark.parametrize("name", KEPT_SCOPES.keys())
+async def test_a_kept_vectors_client_sends_the_headers_the_client_has_now(
+    use_async: bool, name: str
+) -> None:
+    requests: list[Request] = []
+
+    def handler(request: Request) -> Response:
+        requests.append(request)
+        return Response(200, json={})
+
+    def action(client: Any) -> Any:
+        scope = KEPT_SCOPES[name](client)
+        client.default_headers = client.default_headers.override(
+            "Authorization", "Bearer refreshed"
+        )
+        return KEPT_SCOPE_ACTIONS[name](scope)
+
+    await call_with_client(use_async, handler, action)
+
+    assert requests[0].headers["Authorization"] == "Bearer refreshed"

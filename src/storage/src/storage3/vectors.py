@@ -3,7 +3,6 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Protocol, overload
 
-from supabase_utils.http.headers import Headers
 from supabase_utils.http.io import (
     AsyncHttpIO,
     HttpMethod,
@@ -19,6 +18,7 @@ from .exceptions import (
     _validate_model,
     parse_api_error,
 )
+from .file_api import _HeadersSource
 from .types import (
     DistanceMetric,
     GetVectorBucketResponse,
@@ -44,6 +44,7 @@ if TYPE_CHECKING:
         Sequence,
     )
 
+    from supabase_utils.http.headers import Headers
     from supabase_utils.http.request import Response
     from supabase_utils.types import JSON
 
@@ -98,9 +99,15 @@ async def _async_pages[Page: _TokenPage](
 @dataclass
 class VectorBucketScope[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
     base_url: URL
-    default_headers: Headers
     bucket_name: str
     executor: HttpIO
+    client: _HeadersSource
+    """The storage client whose current headers every request sends."""
+
+    @property
+    def default_headers(self) -> Headers:
+        """The current headers of the storage client."""
+        return self.client.default_headers
 
     def _with_metadata(self, **data: JSON) -> JSON:
         return remove_none(vectorBucketName=self.bucket_name, **data)
@@ -253,7 +260,7 @@ class VectorBucketScope[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
             index_name=index_name,
             base_url=self.base_url,
             executor=self.executor,
-            default_headers=self.default_headers,
+            client=self.client,
         )
 
 
@@ -262,8 +269,14 @@ class VectorIndexScope[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
     executor: HttpIO
     bucket_name: str
     index_name: str
-    default_headers: Headers
     base_url: URL
+    client: _HeadersSource
+    """The storage client whose current headers every request sends."""
+
+    @property
+    def default_headers(self) -> Headers:
+        """The current headers of the storage client."""
+        return self.client.default_headers
 
     def _with_metadata(self, **data: JSON) -> JSON:
         return remove_none(
@@ -465,15 +478,21 @@ class VectorIndexScope[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
 @dataclass
 class StorageVectorsClient[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
     base_url: URL
-    default_headers: Headers
     executor: HttpIO
+    client: _HeadersSource
+    """The storage client whose current headers every request sends."""
+
+    @property
+    def default_headers(self) -> Headers:
+        """The current headers of the storage client."""
+        return self.client.default_headers
 
     def from_(self, bucket_name: str) -> VectorBucketScope[HttpIO]:
         return VectorBucketScope(
             bucket_name=bucket_name,
             base_url=self.base_url,
             executor=self.executor,
-            default_headers=self.default_headers,
+            client=self.client,
         )
 
     @handle_http_io

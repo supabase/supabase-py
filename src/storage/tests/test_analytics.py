@@ -205,3 +205,34 @@ async def test_analytics_delete_bucket_returns_the_message(use_async: bool) -> N
     )
 
     assert result == MessageResponse(message="Successfully deleted")
+
+
+@use_async
+async def test_a_kept_analytics_client_sends_the_headers_the_client_has_now(
+    use_async: bool,
+) -> None:
+    requests: list[Request] = []
+
+    def handler(request: Request) -> Response:
+        requests.append(request)
+        return Response(200, json=[])
+
+    def action(client: Any) -> Any:
+        analytics = client.analytics()
+        client.default_headers = client.default_headers.override(
+            "Authorization", "Bearer refreshed"
+        )
+        return analytics.list_buckets()
+
+    await call_with_client(use_async, handler, action)
+
+    assert requests[0].headers["Authorization"] == "Bearer refreshed"
+
+
+def test_a_kept_analytics_client_reads_the_api_key_the_client_has_now() -> None:
+    client = SyncStorageClient(STORAGE_URL, {}, http_session=HttpxSession(Client()))
+    analytics = client.analytics()
+
+    client.default_headers = client.default_headers.override("apiKey", "new-key")
+
+    assert analytics.default_headers.get("apiKey") == "new-key"

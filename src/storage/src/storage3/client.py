@@ -82,13 +82,13 @@ class StorageClient[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
     def vectors(self) -> StorageVectorsClient[HttpIO]:
         return StorageVectorsClient(
             base_url=self.base_url.joinpath("vector"),
-            default_headers=self.default_headers,
+            client=self,
             executor=self.executor,
         )
 
     def analytics(self) -> StorageAnalyticsClient[HttpIO]:
         return StorageAnalyticsClient(
-            default_headers=self.default_headers,
+            client=self,
             base_url=self.base_url.joinpath("iceberg"),
             executor=self.executor,
         )
