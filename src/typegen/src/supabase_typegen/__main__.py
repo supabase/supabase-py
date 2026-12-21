@@ -1,5 +1,5 @@
 """`python -m supabase_typegen`: reads a `GeneratorMetadata` document on
-standard input and writes the generated module to standard output.
+standard input and writes the generated module to standard output as UTF-8.
 
 Exits with 64 when standard input is a terminal and with 65 when the
 document is not one this version reads, or describes nothing to generate.
@@ -55,7 +55,7 @@ def main(arguments: list[str] | None = None) -> int:
             "The document describes no tables, views, enums or functions, so "
             "there is nothing to generate.",
         )
-    sys.stdout.write(generate(metadata))
+    sys.stdout.buffer.write(generate(metadata).encode())
     return 0
 
 
