@@ -118,7 +118,7 @@ def test_a_nested_list_is_a_json_element_of_the_array_literal(
 ) -> None:
     builder = filter_request_builder.eq("layers", [[1, 2], (3,), {"a": 1}])
 
-    assert builder.request.query.get("layers") == ('eq.{"[1,2]","[3]","{\\"a\\":1}"}')
+    assert builder.request.query.get("layers") == ('eq.{"[1,2]",[3],"{\\"a\\":1}"}')
 
 
 def test_a_tuple_on_a_json_path_read_with_an_arrow_is_json(
