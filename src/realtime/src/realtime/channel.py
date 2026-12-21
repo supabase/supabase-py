@@ -710,11 +710,11 @@ class RealtimeChannel(Generic[Change]):
                 first), or if `unsubscribe()` or `RealtimeClient.aclose()` is called
                 before the join completes.
         """
+        self._raise_if_topic_is_taken()
         attempt = object()
         self._subscribe_attempt = attempt
         self._rejoin_pending = False
         self._rejoin_attempt = 0
-        self._raise_if_topic_is_taken()
         self.socket.channels[self.topic] = self
         self._presence_enabled = self.options.presence_enabled or bool(
             self._presence_listeners

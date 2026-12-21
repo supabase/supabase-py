@@ -347,6 +347,27 @@ async def test_a_late_unsubscribe_does_not_end_a_newer_join(
     assert channel in channels
 
 
+async def test_a_subscribe_to_a_taken_topic_does_not_stop_an_unsubscribe(
+    server: FakeServer,
+) -> None:
+    client = RealtimeClient(server.url)
+    channel = client.channel("room")
+    await channel.subscribe()
+    await client.channel("other").subscribe()
+
+    unsubscribe = asyncio.create_task(channel.unsubscribe())
+    await asyncio.sleep(0)
+    replacement = client.channel("room")
+    with pytest.raises(ValueError, match="already registered"):
+        await channel.subscribe()
+    await unsubscribe
+    state = channel.state
+    await client.aclose()
+
+    assert replacement is not channel
+    assert state == ChannelStates.CLOSED
+
+
 async def test_messages_yields_the_phx_close_then_raises(server: FakeServer) -> None:
     client = RealtimeClient(server.url)
     channel = client.channel("room")
