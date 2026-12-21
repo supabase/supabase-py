@@ -249,6 +249,42 @@ async def test_a_channel_the_server_closed_can_subscribe_again(
     assert connected
 
 
+async def test_a_phx_close_during_a_second_subscribe_keeps_the_channel(
+    server: FakeServer,
+) -> None:
+    refreshed = asyncio.Event()
+
+    async def get_token() -> str:
+        refreshed.set()
+        await asyncio.sleep(0.01)
+        return "token"
+
+    client = RealtimeClient(server.url, get_token)
+    await client.channel("other").subscribe()
+    channel = client.channel("room")
+    await channel.subscribe()
+
+    refreshed.clear()
+    subscribe = asyncio.create_task(channel.subscribe())
+    await refreshed.wait()
+    channel._receive(
+        Message(
+            topic=channel.topic,
+            event=ChannelEvents.CLOSE,
+            payload={},
+            ref=channel.join_ref,
+            join_ref=channel.join_ref,
+        )
+    )
+    await asyncio.wait_for(subscribe, timeout=1)
+    joined = channel.joined
+    channels = client.get_channels()
+    await client.aclose()
+
+    assert joined
+    assert channel in channels
+
+
 async def test_messages_yields_the_phx_close_then_raises(server: FakeServer) -> None:
     client = RealtimeClient(server.url)
     channel = client.channel("room")

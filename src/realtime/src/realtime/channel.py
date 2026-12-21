@@ -780,6 +780,7 @@ class RealtimeChannel(Generic[Change]):
     ) -> ReplyMessage | None:
         self._raise_if_join_was_stopped(attempt)
         self._raise_if_topic_is_taken()
+        self.socket.channels[self.topic] = self
         if clear_messages:
             for queue in (
                 self._unread_messages,
