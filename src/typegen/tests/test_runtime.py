@@ -201,6 +201,39 @@ def test_select_decodes_columns_into_the_row_model() -> None:
     assert row.search == "'dune':1"
 
 
+def test_select_decodes_the_infinities_as_the_max_and_min() -> None:
+    record = {
+        "2fa": False,
+        "createdAt": "infinity",
+        "from": 7,
+        "id": "6f1b6c1e-1d2f-4e8b-9a43-6b3c2f0a7d11",
+        "name": "Ada",
+        "schema": "s",
+        "статус": "very-happy",
+        "datetime": "-infinity",
+        "holidays": ["infinity"],
+    }
+
+    _, rows = run(lambda client: client.select(Class).execute(), [record])
+
+    row = ClassRow.model_validate(record)
+    assert rows == [row]
+    assert row.created_at == datetime.datetime.max.replace(tzinfo=datetime.UTC)
+    assert row.datetime_ == datetime.date.min
+    assert row.holidays == [datetime.date.max]
+
+
+def test_writes_send_the_max_and_min_as_the_infinities() -> None:
+    changes: ClassUpdate = {
+        "created_at": datetime.datetime.max.replace(tzinfo=datetime.UTC),
+        "datetime_": datetime.date.min,
+    }
+
+    request = send(lambda client: client.update(Class).values(changes).all().execute())
+
+    assert body(request) == {"createdAt": "infinity", "datetime": "-infinity"}
+
+
 def test_a_computed_field_decodes_through_its_type() -> None:
     _, rows = run(
         lambda client: client.select(Class.scores).execute(),

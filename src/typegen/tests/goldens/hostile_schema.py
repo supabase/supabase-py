@@ -17,6 +17,7 @@ from pydantic import AllowInfNan, BaseModel, ConfigDict, Field, JsonValue
 
 from supabase import (
     JSON,
+    AllowInfinity,
     Bytea,
     Column,
     ComputedField,
@@ -108,7 +109,7 @@ class Address(BaseModel):
     street: str | None = None
     class_: str | None = Field(default=None, alias="class")
     geo: Geo | None = None
-    moved_on: list[datetime.date] | None = None
+    moved_on: list[Annotated[datetime.date, AllowInfinity()]] | None = None
 
 
 class Geo(BaseModel):
@@ -452,13 +453,19 @@ class ClassRow(BaseModel):
     name_Name: str | None = Field(default=None, alias="Name")
     address: Address | None = None
     amounts: list[Annotated[decimal.Decimal, AllowInfNan()]] | None = None
-    created_at: datetime.datetime = Field(alias="createdAt")
-    datetime_: datetime.date | None = Field(default=None, alias="datetime")
+    created_at: Annotated[
+        datetime.datetime,
+        AllowInfinity(tzinfo=datetime.UTC),
+    ] = Field(alias="createdAt")
+    datetime_: Annotated[datetime.date, AllowInfinity()] | None = Field(
+        default=None,
+        alias="datetime",
+    )
     embedding: Vector | None = None
     ends: str | None = None
     half: Vector | None = None
     from_: int = Field(alias="from")
-    holidays: list[datetime.date] | None = None
+    holidays: list[Annotated[datetime.date, AllowInfinity()]] | None = None
     id: uuid.UUID
     ip: str | None = None
     sparse: str | None = None

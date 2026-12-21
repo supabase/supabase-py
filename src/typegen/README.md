@@ -20,7 +20,9 @@ For each table, view and materialized view, for example `books`:
 Enums become `StrEnum`s and composite types become pydantic models. A `bytea`
 column reads as `supabase.Bytea`, and a pgvector `vector` or `halfvec` column as
 `supabase.Vector`, a `list[float]`. A `numeric` is a `decimal.Decimal`, which
-also reads and writes `NaN` and the infinities. A range column, such as
+also reads and writes `NaN` and the infinities. A `date` or `timestamp` column
+reads `infinity` and `-infinity` as the `max` and `min` of its type, which are
+written and filtered by as the infinities again. A range column, such as
 `tstzrange`, is a `supabase.Range` of its bound type,
 `Range[datetime.datetime]`, and a multirange column a `supabase.Multirange`. A
 `json` or `jsonb` value reads as pydantic's `JsonValue`, of `dict` and `list`,
@@ -115,6 +117,9 @@ that uses it before you run the migration in production.
   is not generated returns `object`.
 - Ranges and `interval` are `str`, and array elements are assumed not to be
   `NULL`.
+- A function argument or result of a `date` or `timestamp` type does not take
+  `infinity` or `-infinity`. No date or timestamp type reads a BC date, and a
+  `time` does not read `24:00:00`, since Python's types cannot hold them.
 - A `numeric` read with more than 15 significant digits keeps only the precision
   of a `float`, since the client parses the response JSON into a `float` first.
 - Only the oldest check constraint on a column alone is read, and only in the

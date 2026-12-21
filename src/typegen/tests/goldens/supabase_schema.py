@@ -17,6 +17,7 @@ from pydantic import AllowInfNan, BaseModel, ConfigDict, Field, JsonValue
 
 from supabase import (
     JSON,
+    AllowInfinity,
     Bytea,
     Column,
     ComputedField,
@@ -223,7 +224,7 @@ class BooksRow(BaseModel):
     author_id: int
     cover_image: Bytea | None = None
     cover_uuid: uuid.UUID | None = None
-    created_at: datetime.datetime
+    created_at: Annotated[datetime.datetime, AllowInfinity(tzinfo=datetime.UTC)]
     """When the row was created"""
     id: int
     in_print: bool
@@ -231,11 +232,11 @@ class BooksRow(BaseModel):
     mood: Mood | None = None
     page_counts: list[int] | None = None
     price: Annotated[decimal.Decimal, AllowInfNan()] | None = None
-    published_on: datetime.date | None = None
+    published_on: Annotated[datetime.date, AllowInfinity()] | None = None
     rating: float | None = None
     tags: list[str] | None = None
     title: str
-    updated_at: datetime.datetime | None = None
+    updated_at: Annotated[datetime.datetime, AllowInfinity()] | None = None
 
 
 class BooksInsert(TypedDict):
@@ -370,7 +371,7 @@ class LoansRow(BaseModel):
     """A row of the `loans` view, as `select()` reads it."""
 
     book_id: int
-    due_on: datetime.date
+    due_on: Annotated[datetime.date, AllowInfinity()]
     id: int
 
 

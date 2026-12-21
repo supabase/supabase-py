@@ -235,6 +235,14 @@ class TestComparisonOperators:
             'or=(due.lt."2024-01-15T12:00:00+00:00",id.eq.1)'
         ]
 
+    def test_the_max_and_min_of_a_datetime_render_as_the_infinities(self) -> None:
+        assert rendered(Todos.due.lt(datetime.max.replace(tzinfo=UTC))) == [
+            "due=lt.infinity"
+        ]
+        assert rendered(Todos.due.gt(datetime.min.replace(tzinfo=UTC))) == [
+            "due=gt.-infinity"
+        ]
+
     def test_is_null_on_a_nullable_column_and_a_computed_field(self) -> None:
         assert rendered(Todos.due.is_null()) == ["due=is.null"]
         assert rendered(~Todos.due.is_null()) == ["due=not.is.null"]

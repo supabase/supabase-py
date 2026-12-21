@@ -1167,6 +1167,7 @@ features:
       - Multirange
       - Bytea
       - Numeric
+      - AllowInfinity
       - Vector
       - TableRequest
       - TableResult

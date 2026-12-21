@@ -11,6 +11,8 @@ from pydantic import TypeAdapter
 from pydantic_core import PydanticSerializationError, to_jsonable_python
 from supabase_utils.types import JSONParser
 
+from .infinity import _infinity
+
 if TYPE_CHECKING:
     from supabase_utils.types import JSON
     from yarl import URL
@@ -52,9 +54,14 @@ def _serialize_filter_value(value: Any) -> str:
     A ``datetime`` becomes ISO 8601 with its UTC offset, so the server does
     not read it in the database time zone. A naive ``datetime`` is taken as
     UTC. ``bytes`` become the ``\\x`` hex text PostgreSQL reads for ``bytea``.
+    The ``max`` and ``min`` of a ``date`` or a ``datetime`` become
+    ``infinity`` and ``-infinity``.
     """
     if value is None:
         return "null"
+    infinity = _infinity(value)
+    if infinity is not None:
+        return infinity
     if isinstance(value, (bytes, bytearray, memoryview)):
         return "\\x" + bytes(value).hex()
     if isinstance(value, bool):
@@ -82,7 +89,11 @@ def _serialize_json_filter_value(value: Any) -> str:
 def _postgres_text(value: object) -> object:
     """`value`, dumped to plain Python, with every `bytes` in it as the `\\x`
     hex text PostgreSQL reads for `bytea`, which pydantic would otherwise
-    send decoded as UTF-8, and every range as its literal."""
+    send decoded as UTF-8, every range as its literal, and the `max` and
+    `min` of a `date` or a `datetime` as `infinity` and `-infinity`."""
+    infinity = _infinity(value)
+    if infinity is not None:
+        return infinity
     if isinstance(value, (bytes, bytearray, memoryview)):
         return "\\x" + bytes(value).hex()
     if isinstance(value, _Literal):

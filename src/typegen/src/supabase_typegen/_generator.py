@@ -240,18 +240,34 @@ def _model_dump(value: str) -> str:
     return f'{value}.model_dump(mode="json", by_alias=True)'
 
 
-def _server_time(annotation: str) -> _PythonType:
+def _server_time(annotation: str, field: str | None = None) -> _PythonType:
+    """A date, time or timestamp, read into a model as `field` when that
+    differs from `annotation`."""
     return _PythonType(
-        annotation,
+        field or annotation,
         _isoformat,
-        written=f'{annotation} | Literal["now"]',
+        None if field is None else annotation,
+        f'{annotation} | Literal["now"]',
         decodes=True,
+        decoder=None if field is None else annotation,
     )
 
 
-_DATE: Final = _server_time("datetime.date")
+_DATE: Final = _server_time(
+    "datetime.date", "Annotated[datetime.date, AllowInfinity()]"
+)
 _TIME: Final = _server_time("datetime.time")
-_DATETIME: Final = _server_time("datetime.datetime")
+_TIMESTAMP: Final = _server_time(
+    "datetime.datetime", "Annotated[datetime.datetime, AllowInfinity()]"
+)
+_TIMESTAMPTZ: Final = _server_time(
+    "datetime.datetime",
+    "Annotated[datetime.datetime, AllowInfinity(tzinfo=datetime.UTC)]",
+)
+"""The `date`, `timestamp` and `timestamptz` fields of a model also take
+`infinity` and `-infinity`, as the `max` and `min` of their type, which
+`AllowInfinity` reads, while they are filtered by, written and decoded as a
+function result as their plain type."""
 _NUMERIC_FIELD: Final = "Annotated[decimal.Decimal, AllowInfNan()]"
 """A `Decimal` that also takes `NaN` and the infinities, which PostgREST sends
 as strings and a plain `Decimal` field rejects."""
@@ -362,8 +378,8 @@ _BUILTIN_TYPES: Final[dict[str, _PythonType]] = {
     "date": _DATE,
     "time": _TIME,
     "timetz": _STR,
-    "timestamp": _DATETIME,
-    "timestamptz": _DATETIME,
+    "timestamp": _TIMESTAMP,
+    "timestamptz": _TIMESTAMPTZ,
     "uuid": _PythonType("uuid.UUID", lambda value: f"str({value})", decodes=True),
     "interval": _STR,
     "json": _JSON_VALUE,
@@ -406,6 +422,7 @@ _IMPORTS: Final[dict[str, str]] = {
     "Sequence": "collections.abc",
     "StrEnum": "enum",
     "AllowInfNan": "pydantic",
+    "AllowInfinity": "supabase",
     "BaseModel": "pydantic",
     "ConfigDict": "pydantic",
     "Field": "pydantic",
