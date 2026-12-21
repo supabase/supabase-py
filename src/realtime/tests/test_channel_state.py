@@ -259,8 +259,7 @@ async def test_a_phx_close_during_a_second_subscribe_keeps_the_channel(
         await asyncio.sleep(0.01)
         return "token"
 
-    client = RealtimeClient(server.url, get_token)
-    await client.channel("other").subscribe()
+    client = RealtimeClient(server.url, get_token, disconnect_on_empty_channels_after=0)
     channel = client.channel("room")
     await channel.subscribe()
 

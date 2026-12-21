@@ -474,6 +474,7 @@ class RealtimeChannel(Generic[Change]):
         self._rejoin_attempt = 0
         self._rejoin_task: asyncio.Task[None] | None = None
         self._close_task: asyncio.Task[None] | None = None
+        self._pending_subscribes = 0
         self._presence_enabled = False
         self._presence_on = False
         self._presence_listeners: dict[asyncio.Queue[QueuedPresenceEvent], bool] = {}
@@ -638,7 +639,8 @@ class RealtimeChannel(Generic[Change]):
         self.state = ChannelStates.CLOSED
         self._rejoin_pending = False
         self._enqueue(message)
-        self._remove_from_client()
+        if not self._pending_subscribes:
+            self._remove_from_client()
         self._emit_presence(self.presence._on_unsubscribe())
         self._fail(RealtimeChannelClosedError(self.topic, self._system_error))
 
@@ -715,6 +717,7 @@ class RealtimeChannel(Generic[Change]):
         self._presence_enabled = self.options.presence_enabled or bool(
             self._presence_listeners
         )
+        self._pending_subscribes += 1
         try:
             await self.socket.connect()
             await self.socket._refresh_token()
@@ -727,6 +730,8 @@ class RealtimeChannel(Generic[Change]):
                 self.state = ChannelStates.CLOSED
                 self._remove_from_client()
             raise
+        finally:
+            self._pending_subscribes -= 1
 
     async def _join(self, attempt: object, *, clear_messages: bool) -> ReplyMessage:
         while (reply := await self._join_once(attempt, clear_messages)) is None:
