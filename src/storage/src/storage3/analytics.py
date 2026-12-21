@@ -3,7 +3,6 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from supabase_utils.http.headers import Headers
 from supabase_utils.http.io import (
     AsyncHttpIO,
     HttpMethod,
@@ -18,7 +17,7 @@ from supabase_utils.http.request import (
 from yarl import URL
 
 from .exceptions import _validate_adapter, _validate_model
-from .file_api import _bucket_id_segment
+from .file_api import _bucket_id_segment, _HeadersSource
 from .types import (
     AnalyticsBucket,
     AnalyticsBucketsParser,
@@ -29,13 +28,20 @@ from .types import (
 
 if TYPE_CHECKING:
     from pyiceberg.catalog.rest import RestCatalog
+    from supabase_utils.http.headers import Headers
 
 
 @dataclass
 class StorageAnalyticsClient[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
-    default_headers: Headers
     base_url: URL
     executor: HttpIO
+    client: _HeadersSource
+    """The storage client whose current headers every request sends."""
+
+    @property
+    def default_headers(self) -> Headers:
+        """The current headers of the storage client."""
+        return self.client.default_headers
 
     @handle_http_io
     def create_bucket(self, bucket_name: str) -> HttpMethod[AnalyticsBucket]:

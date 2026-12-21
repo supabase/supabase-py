@@ -1926,8 +1926,11 @@ features:
       - VectorBucketScope.index
     supporting_symbols:
       - StorageVectorsClient
+      - StorageVectorsClient.default_headers
       - VectorBucketScope
+      - VectorBucketScope.default_headers
       - VectorIndexScope
+      - VectorIndexScope.default_headers
   storage.vector_buckets.create_index:
     status: implemented
     symbols:
@@ -1999,6 +2002,7 @@ features:
     supporting_symbols:
       - StorageClient.analytics
       - StorageAnalyticsClient
+      - StorageAnalyticsClient.default_headers
       - AnalyticsBucket
   storage.analytics.list_analytics_buckets:
     status: implemented
