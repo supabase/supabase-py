@@ -662,10 +662,10 @@ def _range_operand(
     """The operand of a deprecated range filter: the tuple of v2 and the `min`
     and `max` of the 3.0 alphas with both bounds excluded, as they were sent,
     and a range literal as it is."""
-    if isinstance(range, tuple):
-        lower, upper = range
-        return f"({lower},{upper})"
-    return range if max is None else f"({range},{max})"
+    if isinstance(range, str):
+        return range if max is None else f"({range},{max})"
+    lower, upper = range
+    return f"({lower},{upper})"
 
 
 @dataclass(frozen=True, kw_only=True)

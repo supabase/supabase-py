@@ -143,6 +143,11 @@ ALIASES: list[tuple[str, Build, Build]] = [
     ),
     (
         "range_gt",
+        lambda books: books.sr("period", [1, 5]),
+        lambda books: books.range_gt("period", Range(1, 5, "()")),
+    ),
+    (
+        "range_gt",
         lambda books: books.sr("period", "[1,5)"),
         lambda books: books.range_gt("period", Range(1, 5)),
     ),
