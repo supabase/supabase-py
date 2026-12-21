@@ -90,6 +90,36 @@ async def test_signed_upload_sends_default_cache_control(use_async: bool) -> Non
     assert request.headers["x-upsert"] == "false"
 
 
+def _upload(cache_control: str) -> FileAction:
+    return lambda b: b.upload("file.txt", b"hello", cache_control=cache_control)
+
+
+def _update(cache_control: str) -> FileAction:
+    return lambda b: b.update("file.txt", b"hello", cache_control=cache_control)
+
+
+def _upload_to_signed_url(cache_control: str) -> FileAction:
+    return lambda b: b.upload_to_signed_url(
+        "file.txt", "token", b"hello", cache_control=cache_control
+    )
+
+
+@use_async
+@pytest.mark.parametrize(
+    ("cache_control", "expected"),
+    [("60", "max-age=60"), ("no-cache", "no-cache"), ("max-age=60", "max-age=60")],
+)
+@pytest.mark.parametrize("upload", [_upload, _update, _upload_to_signed_url])
+async def test_uploads_send_cache_control_like_copy(
+    use_async: bool,
+    upload: Callable[[str], FileAction],
+    cache_control: str,
+    expected: str,
+) -> None:
+    request = await run(use_async, upload(cache_control))
+    assert request.headers.get_list("cache-control") == [expected]
+
+
 @use_async
 async def test_upload_to_signed_url_forwards_all_file_options(
     use_async: bool,
