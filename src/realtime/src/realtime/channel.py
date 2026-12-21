@@ -413,6 +413,17 @@ class _MessageListener:
     queue: asyncio.Queue[QueuedMessage] | None = None
 
 
+_CHANNEL_EVENTS = frozenset(event.value for event in ChannelEvents)
+
+
+def _validate[T](validate: Callable[[Message], T], message: Message) -> T | None:
+    try:
+        return validate(message)
+    except ValidationError:
+        logger.warning("Ignoring an invalid %s", describe(message))
+        return None
+
+
 @dataclass
 class _StreamListener:
     accepts: Callable[[Message], bool]
@@ -426,6 +437,7 @@ ChannelMessage = (
     | ChannelErrorMessage
     | ChannelCloseMessage
     | ChannelStateChange
+    | Message
 )
 
 
@@ -959,7 +971,9 @@ class RealtimeChannel(Generic[Change]):
 
         A postgres change that matched a binding given a `Table` subclass is a
         `TableChangesMessage` of its row type, and any other one a
-        `PostgresChangesMessage`.
+        `PostgresChangesMessage`. A message of an event that this version does
+        not know is yielded as a raw `Message`, and one that does not validate
+        is logged and skipped, so the stream goes on.
 
         It also yields a `ChannelStateChange` when the connection of the
         joined channel drops or the client is closed, and when the client
@@ -1007,8 +1021,13 @@ class RealtimeChannel(Generic[Change]):
                     continue
                 if isinstance(message, _ChannelFailed):
                     raise message.error
-                server_message = ServerMessageAdapter.validate_python(message)
-                if isinstance(
+                if message.event not in _CHANNEL_EVENTS:
+                    yield message
+                    continue
+                server_message = _validate(
+                    ServerMessageAdapter.validate_python, message
+                )
+                if server_message is None or isinstance(
                     server_message, (PresenceStateMessage, PresenceDiffMessage)
                 ):
                     continue
@@ -1058,9 +1077,10 @@ class RealtimeChannel(Generic[Change]):
         `subscribe()` to get every change. Called later, it takes the changes
         of ``table`` that arrived while nothing read the channel. It yields
         the `TableChangesMessage` of each change that matched a binding given
-        ``table``, in the order they arrived. At most ``max_queued_messages``
-        of the client are kept until they are read. The listener is removed
-        when the iterator is closed or garbage collected.
+        ``table``, in the order they arrived, and logs and skips a change that
+        does not validate. At most ``max_queued_messages`` of the client are
+        kept until they are read. The listener is removed when the iterator is
+        closed or garbage collected.
 
         Args:
             table: A `Table` subclass that a binding of the channel options
@@ -1121,7 +1141,8 @@ class RealtimeChannel(Generic[Change]):
         The listener is registered when this is called, so call it before
         `subscribe()` to get every broadcast. Called later, it takes the
         broadcasts of the event that arrived while nothing read the channel.
-        It yields them in the order they arrived. At most
+        It yields them in the order they arrived, and logs and skips a
+        broadcast that does not validate. At most
         ``max_queued_messages`` of the client are kept until they are read.
         The listener is removed when the iterator is closed or garbage
         collected.
@@ -1224,8 +1245,10 @@ class RealtimeChannel(Generic[Change]):
                 message = await self._next_stream_message(
                     queue, "RealtimeChannel.postgres_changes"
                 )
-                if self._matches_table(message, definition):
-                    change = PostgresChangesMessage.model_validate(message)
+                if not self._matches_table(message, definition):
+                    continue
+                change = _validate(PostgresChangesMessage.model_validate, message)
+                if change is not None:
                     yield _table_changes(change, definition)
         finally:
             self._stream_listeners.pop(queue, None)
@@ -1238,7 +1261,9 @@ class RealtimeChannel(Generic[Change]):
                 message = await self._next_stream_message(
                     queue, "RealtimeChannel.broadcasts"
                 )
-                yield BroadcastMessage.model_validate(message)
+                broadcast = _validate(BroadcastMessage.model_validate, message)
+                if broadcast is not None:
+                    yield broadcast
         finally:
             self._stream_listeners.pop(queue, None)
 

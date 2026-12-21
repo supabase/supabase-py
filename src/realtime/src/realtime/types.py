@@ -4,7 +4,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from enum import Enum
-from typing import TYPE_CHECKING, Annotated, Any, TypeVar
+from typing import Annotated, Any, TypeVar
 
 from postgrest import PartialRow
 from pydantic import (
@@ -14,9 +14,7 @@ from pydantic import (
     Strict,
     field_validator,
 )
-
-if TYPE_CHECKING:
-    from supabase_utils.types import JSON
+from supabase_utils.types import JSON
 
 DEFAULT_TIMEOUT = 10
 PHOENIX_CHANNEL = "phoenix"
@@ -280,7 +278,7 @@ class BroadcastMeta(BaseModel):
 
 class BroadcastPayload(BaseModel):
     event: str
-    payload: dict[str, Any] | Annotated[bytes, Strict()]
+    payload: JSON | Annotated[bytes, Strict()]
     type: str | None = None
     meta: BroadcastMeta | None = None
 

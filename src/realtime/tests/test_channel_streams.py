@@ -62,7 +62,9 @@ class Event(BroadcastEvent):
     event: str
 
 
-def change(ids: list[int], table: str, record: JSON) -> tuple[str, JSON]:
+def change(
+    ids: list[int], table: str, record: JSON, type: str = "INSERT"
+) -> tuple[str, JSON]:
     return (
         ChannelEvents.POSTGRES_CHANGES,
         {
@@ -71,7 +73,7 @@ def change(ids: list[int], table: str, record: JSON) -> tuple[str, JSON]:
                 "schema": "public",
                 "table": table,
                 "commit_timestamp": "2026-12-03T12:30:00Z",
-                "type": "INSERT",
+                "type": type,
                 "errors": None,
                 "columns": [{"name": "id", "type": "int8"}],
                 "record": record,
@@ -281,6 +283,99 @@ class TestBroadcasts:
             (message,) = await read(channel.broadcasts(Event), 1)
 
         assert message.decode().event == "click"
+
+
+class TestMessagesThatDoNotValidate:
+    async def test_messages_yields_an_unknown_event_as_a_raw_message(self) -> None:
+        transport = StreamConnection(
+            [("new_event", {"a": 1}), broadcast("cursor", {"x": 1, "y": 2})]
+        )
+
+        async with (
+            connect_once(URL, transport=transport) as client,
+            client.channel("room") as channel,
+        ):
+            unknown, known = await read(channel.messages(), 2)
+
+        assert isinstance(unknown, Message)
+        assert unknown.event == "new_event"
+        assert unknown.payload == {"a": 1}
+        assert isinstance(known, BroadcastMessage)
+
+    async def test_messages_skips_a_message_that_does_not_validate(
+        self, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        transport = StreamConnection(
+            [
+                change([1], "tasks", {"id": 1}, type="TRUNCATE"),
+                broadcast("cursor", {"x": 1, "y": 2}),
+            ]
+        )
+
+        async with (
+            connect_once(URL, transport=transport) as client,
+            client.channel("room") as channel,
+        ):
+            (message,) = await read(channel.messages(), 1)
+
+        assert isinstance(message, BroadcastMessage)
+        assert "Ignoring an invalid postgres_changes" in caplog.text
+
+    @pytest.mark.parametrize("payload", [[1, 2], "hi", 3, None])
+    async def test_a_broadcast_whose_payload_is_not_an_object_is_yielded(
+        self, payload: JSON
+    ) -> None:
+        transport = StreamConnection([broadcast("cursor", payload)])
+
+        async with (
+            connect_once(URL, transport=transport) as client,
+            client.channel("room") as channel,
+        ):
+            (message,) = await read(channel.broadcasts(Cursor), 1)
+
+        assert message.payload.payload == payload
+        with pytest.raises(ValidationError):
+            message.decode()
+
+    async def test_broadcasts_skips_a_broadcast_that_does_not_validate(self) -> None:
+        transport = StreamConnection(
+            [
+                (
+                    ChannelEvents.BROADCAST,
+                    {"event": "cursor", "payload": {}, "meta": "not an object"},
+                ),
+                broadcast("cursor", {"x": 1, "y": 2}),
+            ]
+        )
+
+        async with (
+            connect_once(URL, transport=transport) as client,
+            client.channel("room") as channel,
+        ):
+            (message,) = await read(channel.broadcasts("cursor"), 1)
+
+        assert message.payload.payload == {"x": 1, "y": 2}
+
+    async def test_postgres_changes_skips_a_change_that_does_not_validate(
+        self,
+    ) -> None:
+        options = RealtimeChannelOptions().postgres_changes(INSERT, Tasks)
+        transport = StreamConnection(
+            [
+                change([1], "tasks", {"id": 1, "title": "Old"}, type="TRUNCATE"),
+                change([1], "tasks", {"id": 2, "title": "New"}),
+            ],
+            ids=[1],
+        )
+
+        async with (
+            connect_once(URL, transport=transport) as client,
+            client.channel("room", options) as channel,
+        ):
+            (message,) = await read(channel.postgres_changes(Tasks), 1)
+
+        assert message.payload.record is not None
+        assert message.payload.record[Tasks.title] == "New"
 
 
 class TestSharedQueue:
