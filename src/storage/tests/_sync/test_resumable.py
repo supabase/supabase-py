@@ -70,6 +70,15 @@ def test_uploads_an_empty_file(
     assert bucket.download("empty.txt") == b""
 
 
+def test_stores_a_max_age_cache_control(
+    bucket: StorageFileApiClient[SyncHttpIO],
+) -> None:
+    bucket.resumable_upload("cached.txt", b"1", cache_control="max-age=60").run()
+
+    info = bucket.info("cached.txt")
+    assert info.cache_control == "max-age=60"
+
+
 def test_continues_a_paused_upload_after_a_restart(
     bucket: StorageFileApiClient[SyncHttpIO], tmp_path: Path
 ) -> None:

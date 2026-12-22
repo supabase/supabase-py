@@ -1306,8 +1306,9 @@ class StorageFileApiClient[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
                 that can seek. A file is read one chunk at a time.
             content_type: The `Content-Type` the file is stored with. Without
                 one, the service decides.
-            cache_control: The number of seconds the file is cached in the browser and
-                the Supabase CDN. Without one, the service decides.
+            cache_control: The `Cache-Control` the file is stored with, a number
+                of seconds or `max-age=<seconds>`. The service stores any other
+                value as `no-cache`. Without one, the service decides.
             upsert: Whether to overwrite the file if it already exists.
             metadata: Custom metadata stored with the file, a JSON object.
             headers: Extra headers sent with every request of the upload.
