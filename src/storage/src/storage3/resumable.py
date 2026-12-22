@@ -212,8 +212,8 @@ class BaseResumableUpload[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
         bucket: StorageFileApiClient[HttpIO],
         path: str,
         source: ResumableUploadSource,
-        content_type: str,
-        cache_control: str,
+        content_type: str | None,
+        cache_control: str | None,
         upsert: bool,
         metadata: dict[str, Any] | None,
         headers: dict[str, str] | None,
@@ -271,8 +271,8 @@ class BaseResumableUpload[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
             self.path,
             str(self.size),
             identity,
-            self._content_type,
-            self._cache_control,
+            self._content_type or "",
+            self._cache_control or "",
             str(self._upsert),
             (self._metadata or b"").decode(),
         )
@@ -373,9 +373,11 @@ class BaseResumableUpload[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
         metadata = [
             f"bucketName {_encode(self.bucket_id)}",
             f"objectName {_encode(self.path)}",
-            f"contentType {_encode(self._content_type)}",
-            f"cacheControl {_encode(self._cache_control)}",
         ]
+        if self._content_type is not None:
+            metadata.append(f"contentType {_encode(self._content_type)}")
+        if self._cache_control is not None:
+            metadata.append(f"cacheControl {_encode(self._cache_control)}")
         if self._metadata is not None:
             metadata.append(f"metadata {b64encode(self._metadata).decode('ascii')}")
         return _TusRequest(
