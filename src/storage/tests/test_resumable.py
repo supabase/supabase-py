@@ -236,6 +236,19 @@ async def test_leaves_content_type_and_cache_control_to_the_service(
     }
 
 
+@pytest.mark.parametrize(
+    ("cache_control", "expected"),
+    [("60", "60"), ("max-age=60", "60"), ("no-cache", "no-cache")],
+)
+@use_async
+async def test_sends_cache_control_as_seconds(
+    server: TusServer, use_async: bool, cache_control: str, expected: str
+) -> None:
+    await run(upload_of(server, use_async, cache_control=cache_control))
+
+    assert decoded_metadata(server.requests[0])["cacheControl"] == expected
+
+
 @use_async
 async def test_reads_a_file_from_a_path(
     server: TusServer, use_async: bool, tmp_path: Path

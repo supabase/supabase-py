@@ -109,6 +109,11 @@ def _encode(value: str) -> str:
     return b64encode(value.encode("utf-8")).decode("ascii")
 
 
+def _cache_control_seconds(value: str) -> str:
+    seconds = value.removeprefix("max-age=")
+    return seconds if seconds.isdecimal() else value
+
+
 _FINAL_CODES = frozenset({"Duplicate", "EntityTooLarge"})
 """The codes of errors after which the upload can never complete."""
 
@@ -377,7 +382,8 @@ class BaseResumableUpload[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
         if self._content_type is not None:
             metadata.append(f"contentType {_encode(self._content_type)}")
         if self._cache_control is not None:
-            metadata.append(f"cacheControl {_encode(self._cache_control)}")
+            seconds = _cache_control_seconds(self._cache_control)
+            metadata.append(f"cacheControl {_encode(seconds)}")
         if self._metadata is not None:
             metadata.append(f"metadata {b64encode(self._metadata).decode('ascii')}")
         return _TusRequest(
