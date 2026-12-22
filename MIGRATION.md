@@ -889,6 +889,11 @@ The options of `upload()`, `update()` and `upload_to_signed_url()` replace
 | `create_signed_upload_url(path, options={"upsert": "true"})`       | `create_signed_upload_url(path, upsert=True)`                 |
 | `update(path, file, file_options={"upsert": "true"})`              | `update(path, file)`                                          |
 
+`content_type` and `cache_control` no longer default to
+`text/plain;charset=UTF-8` and `3600` on the client. Without them, the storage
+service decides, which stores a file as `application/octet-stream` with
+`no-cache`. Pass them to keep the old behavior.
+
 `upload()`, `update()`, `upload_to_signed_url()` and `copy()` return an
 `UploadResponse` with `id`, `path` within the bucket, `full_path` prefixed with
 the bucket name, and `version`. `response.Key` is `response.full_path`.

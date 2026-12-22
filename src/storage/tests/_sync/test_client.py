@@ -246,7 +246,7 @@ def test_client_upload(
     assert image_info.metadata.get("mimetype") == file.mime_type
 
     info = storage_file_client.info(file.bucket_path)
-    assert info.cache_control == "max-age=3600"
+    assert info.cache_control == "no-cache"
 
 
 def test_client_download_byte_range(
@@ -407,7 +407,8 @@ def test_client_upload_to_signed_url(
     image = storage_file_client.download(f"no_options_{file.bucket_path}")
     assert image == file.file_content
     no_options_info = storage_file_client.info(f"no_options_{file.bucket_path}")
-    assert no_options_info.cache_control == "max-age=3600"
+    assert no_options_info.cache_control == "no-cache"
+    assert no_options_info.content_type == "application/octet-stream"
 
     data = storage_file_client.create_signed_upload_url(f"cached_{file.bucket_path}")
     storage_file_client.upload_to_signed_url(

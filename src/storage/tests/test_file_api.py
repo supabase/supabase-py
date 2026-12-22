@@ -40,13 +40,13 @@ async def run(
 
 
 @use_async
-async def test_upload_sends_the_raw_body_with_default_headers(
+async def test_upload_leaves_content_type_and_cache_control_to_the_service(
     use_async: bool,
 ) -> None:
     request = await run(use_async, lambda b: b.upload("file.txt", b"hello"))
     assert request.content == b"hello"
-    assert request.headers["content-type"] == "text/plain;charset=UTF-8"
-    assert request.headers["cache-control"] == "max-age=3600"
+    assert request.headers["content-type"] == "application/octet-stream"
+    assert "cache-control" not in request.headers
     assert request.headers["content-length"] == "5"
     assert request.headers["x-upsert"] == "false"
     assert "x-metadata" not in request.headers
@@ -81,12 +81,15 @@ async def test_update_sends_the_raw_body(use_async: bool) -> None:
 
 
 @use_async
-async def test_signed_upload_sends_default_cache_control(use_async: bool) -> None:
+async def test_signed_upload_sends_no_cache_control_by_default(
+    use_async: bool,
+) -> None:
     request = await run(
         use_async, lambda b: b.upload_to_signed_url("file.txt", "token", b"hello")
     )
     assert request.content == b"hello"
-    assert request.headers["cache-control"] == "max-age=3600"
+    assert request.headers["content-type"] == "application/octet-stream"
+    assert "cache-control" not in request.headers
     assert request.headers["x-upsert"] == "false"
 
 

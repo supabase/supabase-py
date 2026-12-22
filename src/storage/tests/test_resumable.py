@@ -189,6 +189,7 @@ async def test_uploads_the_file_in_chunks(server: TusServer, use_async: bool) ->
         use_async,
         metadata={"source": "test"},
         content_type="video/mp4",
+        cache_control="3600",
         on_progress=record,
     )
 
@@ -221,6 +222,18 @@ async def test_uploads_the_file_in_chunks(server: TusServer, use_async: bool) ->
     assert [moved for moved, _ in reports] == sorted(moved for moved, _ in reports)
     assert upload.offset == 10
     assert upload.url is None
+
+
+@use_async
+async def test_leaves_content_type_and_cache_control_to_the_service(
+    server: TusServer, use_async: bool
+) -> None:
+    await run(upload_of(server, use_async))
+
+    assert decoded_metadata(server.requests[0]) == {
+        "bucketName": "videos",
+        "objectName": "folder/clip.bin",
+    }
 
 
 @use_async

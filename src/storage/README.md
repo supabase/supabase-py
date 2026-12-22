@@ -59,9 +59,9 @@ The examples below use the async `storage_client`.
 
 ### Upload
 
-Set the MIME type with `content_type`. It defaults to
-`text/plain;charset=UTF-8`. A path, an open binary file or an iterator over
-bytes is streamed, so a large file is never held in memory:
+Set the MIME type with `content_type`. Without it, the storage service picks the
+type. A path, an open binary file or an iterator over bytes is streamed, so a
+large file is never held in memory:
 
 ```python
 from pathlib import Path

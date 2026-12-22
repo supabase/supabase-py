@@ -177,17 +177,19 @@ def _raw_upload_content(file: UploadBody) -> Generator[RequestContent]:
 
 
 def _upload_headers(
-    content_type: str,
-    cache_control: str,
+    content_type: str | None,
+    cache_control: str | None,
     metadata: dict[str, Any] | None,
     upsert: bool | None,
     headers: dict[str, str] | None,
 ) -> Headers:
-    http_headers = (
-        Headers.empty()
-        .set("Content-Type", content_type)
-        .set("Cache-Control", _cache_control_header(cache_control))
-    )
+    http_headers = Headers.empty()
+    if content_type is not None:
+        http_headers = http_headers.set("Content-Type", content_type)
+    if cache_control is not None:
+        http_headers = http_headers.set(
+            "Cache-Control", _cache_control_header(cache_control)
+        )
     if metadata is not None:
         encoded = base64.b64encode(JSONParser.dump_json(metadata)).decode("ascii")
         http_headers = http_headers.set("x-metadata", encoded)
@@ -347,8 +349,8 @@ class StorageFileApiClient[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
         token: str,
         file: UploadBody,
         *,
-        content_type: str = "text/plain;charset=UTF-8",
-        cache_control: str = "3600",
+        content_type: str | None = None,
+        cache_control: str | None = None,
         metadata: dict[str, Any] | None = None,
         headers: dict[str, str] | None = None,
         on_progress: ProgressCallback | None = None,
@@ -362,10 +364,11 @@ class StorageFileApiClient[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
             file: What to upload: the bytes, the path of a file, a binary file or an
                 iterator over the bytes. A file or an iterator is streamed instead
                 of read into memory first.
-            content_type: The `Content-Type` the file is stored with.
+            content_type: The `Content-Type` the file is stored with. Without
+                one, the service decides.
             cache_control: The `Cache-Control` the file is stored with. A number of
                 seconds is sent as `max-age=<seconds>`; any other value, like
-                `no-cache`, is sent as given.
+                `no-cache`, is sent as given. Without one, the service decides.
             metadata: Custom metadata stored with the file, a JSON object.
             headers: Extra headers sent with the request.
             on_progress: Called with the bytes sent so far and the total, or None when the
@@ -1165,8 +1168,8 @@ class StorageFileApiClient[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
         method: Literal["POST", "PUT"],
         path: tuple[str, ...],
         file: UploadBody,
-        cache_control: str,
-        content_type: str,
+        cache_control: str | None,
+        content_type: str | None,
         upsert: bool | None,
         metadata: dict[str, Any] | None,
         headers: dict[str, str] | None,
@@ -1191,8 +1194,8 @@ class StorageFileApiClient[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
         path: str,
         file: UploadBody,
         *,
-        content_type: str = "text/plain;charset=UTF-8",
-        cache_control: str = "3600",
+        content_type: str | None = None,
+        cache_control: str | None = None,
         upsert: bool = False,
         metadata: dict[str, Any] | None = None,
         headers: dict[str, str] | None = None,
@@ -1208,10 +1211,11 @@ class StorageFileApiClient[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
                 iterator over the bytes. A file or an iterator is streamed instead
                 of read into memory first. A request whose body is an iterator, or
                 a file that cannot seek, is never retried.
-            content_type: The `Content-Type` the file is stored with.
+            content_type: The `Content-Type` the file is stored with. Without
+                one, the service decides.
             cache_control: The `Cache-Control` the file is stored with. A number of
                 seconds is sent as `max-age=<seconds>`; any other value, like
-                `no-cache`, is sent as given.
+                `no-cache`, is sent as given. Without one, the service decides.
             upsert: Whether to overwrite the file if it already exists.
             metadata: Custom metadata stored with the file, a JSON object.
             headers: Extra headers sent with the request.
@@ -1241,8 +1245,8 @@ class StorageFileApiClient[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
         path: str,
         file: ResumableUploadSource,
         *,
-        content_type: str = "text/plain;charset=UTF-8",
-        cache_control: str = "3600",
+        content_type: str | None = None,
+        cache_control: str | None = None,
         upsert: bool = False,
         metadata: dict[str, Any] | None = None,
         headers: dict[str, str] | None = None,
@@ -1258,8 +1262,8 @@ class StorageFileApiClient[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
         path: str,
         file: ResumableUploadSource,
         *,
-        content_type: str = "text/plain;charset=UTF-8",
-        cache_control: str = "3600",
+        content_type: str | None = None,
+        cache_control: str | None = None,
         upsert: bool = False,
         metadata: dict[str, Any] | None = None,
         headers: dict[str, str] | None = None,
@@ -1274,8 +1278,8 @@ class StorageFileApiClient[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
         path: str,
         file: ResumableUploadSource,
         *,
-        content_type: str = "text/plain;charset=UTF-8",
-        cache_control: str = "3600",
+        content_type: str | None = None,
+        cache_control: str | None = None,
         upsert: bool = False,
         metadata: dict[str, Any] | None = None,
         headers: dict[str, str] | None = None,
@@ -1300,9 +1304,10 @@ class StorageFileApiClient[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
             path: The file path, including the file name. For example `folder/video.mp4`.
             file: What to upload: the bytes, the path of a file, or a binary file
                 that can seek. A file is read one chunk at a time.
-            content_type: The `Content-Type` the file is stored with.
+            content_type: The `Content-Type` the file is stored with. Without
+                one, the service decides.
             cache_control: The number of seconds the file is cached in the browser and
-                the Supabase CDN.
+                the Supabase CDN. Without one, the service decides.
             upsert: Whether to overwrite the file if it already exists.
             metadata: Custom metadata stored with the file, a JSON object.
             headers: Extra headers sent with every request of the upload.
@@ -1352,8 +1357,8 @@ class StorageFileApiClient[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
         path: str,
         file: UploadBody,
         *,
-        content_type: str = "text/plain;charset=UTF-8",
-        cache_control: str = "3600",
+        content_type: str | None = None,
+        cache_control: str | None = None,
         metadata: dict[str, Any] | None = None,
         headers: dict[str, str] | None = None,
         on_progress: ProgressCallback | None = None,
