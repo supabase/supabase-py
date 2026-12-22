@@ -1,5 +1,14 @@
 # Changelog
 
+## [3.0.0-a8](https://github.com/supabase/supabase-py/compare/v3.0.0-a7...v3.0.0-a8) (2026-12-22)
+
+
+### Bug Fixes
+
+* **auth:** reset the refresh retry counter when a session is saved ([#2303](https://github.com/supabase/supabase-py/issues/2303)) ([1f28546](https://github.com/supabase/supabase-py/commit/1f2854668294beed4f7ca2f86a8bf3a81891600f))
+* **storage:** leave upload content_type and cache_control defaults to the service ([#2304](https://github.com/supabase/supabase-py/issues/2304)) ([e646363](https://github.com/supabase/supabase-py/commit/e646363fcd29252c64b08ae1ead85a3ac52122c8))
+* **storage:** send a max-age cache_control of resumable_upload as seconds ([#2306](https://github.com/supabase/supabase-py/issues/2306)) ([9a40c2f](https://github.com/supabase/supabase-py/commit/9a40c2feab544c59a9b260846e08195f6160acdc))
+
 ## [3.0.0-a7](https://github.com/supabase/supabase-py/compare/v3.0.0-a6...v3.0.0-a7) (2026-12-21)
 
 
