@@ -122,7 +122,8 @@ class _SessionManagerCommon[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
     _current_session: Session | None = field(default=None, init=False, repr=False)
     """The session as last read from or written to the storage."""
     _failed_refreshes: int = field(default=0, init=False, repr=False)
-    """Consecutive background refreshes that failed without a rejection."""
+    """Consecutive background refreshes that failed without a rejection since
+    a session was last saved."""
 
     def _refresh_access_token(self, refresh_token: str) -> HttpMethod[Session]:
         response = yield JSONRequest(
@@ -344,6 +345,7 @@ class _AsyncSessionManager(_SessionManagerCommon[AsyncHttpIO]):
         if session.expires_at is None:
             return
         self._current_session = session
+        self._failed_refreshes = 0
         await self.storage.set_item(self.storage_key, session.model_dump_json())
         self.schedule_refresh(session)
 
@@ -447,7 +449,6 @@ class _AsyncSessionManager(_SessionManagerCommon[AsyncHttpIO]):
         """Refresh with `refresh_token`, store the new session and notify
         `TOKEN_REFRESHED`. A failed refresh leaves the stored session as is."""
         session = await self.refresh_access_token(refresh_token)
-        self._failed_refreshes = 0
         await self.save_session(session)
         self.notify_all_subscribers(
             AuthStateChange(AuthChangeEvent.TOKEN_REFRESHED, session)
@@ -601,6 +602,7 @@ class _SyncSessionManager(_SessionManagerCommon[SyncHttpIO]):
         if session.expires_at is None:
             return
         self._current_session = session
+        self._failed_refreshes = 0
         self.storage.set_item(self.storage_key, session.model_dump_json())
         self.schedule_refresh(session)
 
@@ -688,7 +690,6 @@ class _SyncSessionManager(_SessionManagerCommon[SyncHttpIO]):
         """Refresh with `refresh_token`, store the new session and notify
         `TOKEN_REFRESHED`. A failed refresh leaves the stored session as is."""
         session = self.refresh_access_token(refresh_token)
-        self._failed_refreshes = 0
         self.save_session(session)
         self.notify_all_subscribers(
             AuthStateChange(AuthChangeEvent.TOKEN_REFRESHED, session)

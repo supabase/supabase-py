@@ -8,6 +8,7 @@ from supabase_utils.http.errors import SupabaseTransportError
 from supabase_utils.types import JSON
 
 from supabase_auth import AsyncSupabaseAuthClient
+from supabase_auth.constants import MAX_RETRIES
 from supabase_auth.errors import (
     AuthAPIError,
     AuthError,
@@ -240,6 +241,29 @@ async def test_initialize_from_storage_retries_a_failed_refresh_later() -> None:
     assert await stored_access_token(client) == "old-access"
     assert events(changes) == [AuthChangeEvent.INITIAL_SESSION]
     timer = client._session_manager.refresh_token_timer
+    assert timer is not None
+    timer.cancel()
+
+
+async def test_a_saved_session_gets_every_retry_again_after_auto_refresh_gave_up() -> (
+    None
+):
+    client, _changes = await client_with_expired_session(
+        bad_gateway, auto_refresh_token=True
+    )
+    manager = client._session_manager
+    for _ in range(MAX_RETRIES - 1):
+        await client.initialize_from_storage()
+        manager._cancel_refresh_timer()
+
+    await client.initialize_from_storage()
+    assert manager.refresh_token_timer is None
+
+    await manager.save_session(expired_session())
+    manager._cancel_refresh_timer()
+    await client.initialize_from_storage()
+
+    timer = manager.refresh_token_timer
     assert timer is not None
     timer.cancel()
 
