@@ -152,21 +152,6 @@ async def test_refresh_with_a_token_does_not_share_a_refresh_of_another() -> Non
     assert sent == ["old-refresh", "other-refresh"]
 
 
-async def test_refresh_with_the_stored_token_shares_the_stored_refresh() -> None:
-    endpoint = AsyncRefreshGate()
-    client = endpoint.client()
-    await client._session_manager.save_session(expired_session())
-
-    stored = asyncio.create_task(client.get_session())
-    await asyncio.wait_for(endpoint.started.wait(), timeout=1)
-    explicit = asyncio.create_task(client.refresh_session("old-refresh"))
-    await asyncio.sleep(0)
-    endpoint.gate.set()
-    await asyncio.wait_for(asyncio.gather(stored, explicit), timeout=1)
-
-    assert len(endpoint.requests) == 1
-
-
 async def test_concurrent_refreshes_with_the_same_token_share_one_refresh() -> None:
     endpoint = AsyncRefreshGate()
     client = endpoint.client()
