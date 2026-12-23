@@ -340,9 +340,16 @@ class _AsyncSessionManager(_SessionManagerCommon[AsyncHttpIO]):
 
     async def call_refresh_token(self, refresh_token: str) -> Session:
         """Refresh the session with `refresh_token`, sharing a refresh of the
-        same token that is already in flight."""
+        same token that is already in flight, including a refresh of the
+        stored session when it holds `refresh_token`."""
+        stored = self._current_session
+        key = (
+            None
+            if stored is not None and stored.refresh_token == refresh_token
+            else refresh_token
+        )
         return await self._single_flight(
-            partial(self._refresh_with, refresh_token), refresh_token
+            partial(self._refresh_with, refresh_token), key
         )
 
     async def save_session(self, session: Session) -> None:
