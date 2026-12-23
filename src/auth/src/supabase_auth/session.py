@@ -253,10 +253,11 @@ class _SessionManagerCommon[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
 class _AsyncSessionManager(_SessionManagerCommon[AsyncHttpIO]):
     storage: AsyncSupportedStorage
     refresh_token_timer: _AsyncTimer | None = None
-    _refresh_task: asyncio.Task[Session] | None = field(
-        default=None, init=False, repr=False
+    _refresh_tasks: dict[str | None, asyncio.Task[Session]] = field(
+        default_factory=dict, init=False, repr=False
     )
-    """The refresh in flight, shared by every caller that needs one."""
+    """The refreshes in flight by the refresh token they send, None for the
+    stored session's, each shared by every caller that needs that one."""
     _session_lock: asyncio.Lock = field(
         default_factory=asyncio.Lock, init=False, repr=False
     )
@@ -277,10 +278,11 @@ class _AsyncSessionManager(_SessionManagerCommon[AsyncHttpIO]):
         self._cancel_refresh_timer()
 
     def close(self) -> None:
-        """Stop the auto refresh and cancel the refresh in flight."""
+        """Stop the auto refresh and cancel the refreshes in flight."""
         self.stop_auto_refresh()
-        task, self._refresh_task = self._refresh_task, None
-        if task is not None:
+        tasks = list(self._refresh_tasks.values())
+        self._refresh_tasks.clear()
+        for task in tasks:
             task.cancel()
 
     async def __aenter__(self) -> Self:
@@ -332,14 +334,16 @@ class _AsyncSessionManager(_SessionManagerCommon[AsyncHttpIO]):
 
     async def refresh_session(self) -> Session:
         """Refresh the stored session whether or not it is expiring, sharing
-        a refresh that is already in flight. Raises `AuthSessionMissingError`
-        when there is no stored session."""
+        a refresh of the stored session that is already in flight. Raises
+        `AuthSessionMissingError` when there is no stored session."""
         return await self._single_flight(self._refresh_stored_session)
 
     async def call_refresh_token(self, refresh_token: str) -> Session:
-        """Refresh the session with `refresh_token`, sharing a refresh that is
-        already in flight."""
-        return await self._single_flight(partial(self._refresh_with, refresh_token))
+        """Refresh the session with `refresh_token`, sharing a refresh of the
+        same token that is already in flight."""
+        return await self._single_flight(
+            partial(self._refresh_with, refresh_token), refresh_token
+        )
 
     async def save_session(self, session: Session) -> None:
         if session.expires_at is None:
@@ -382,16 +386,27 @@ class _AsyncSessionManager(_SessionManagerCommon[AsyncHttpIO]):
         self.notify_all_subscribers(self._signed_out(reason))
 
     async def _single_flight(
-        self, refresh: Callable[[], Coroutine[Any, Any, Session]]
+        self,
+        refresh: Callable[[], Coroutine[Any, Any, Session]],
+        refresh_token: str | None = None,
     ) -> Session:
-        """Run `refresh` unless a refresh is already in flight, and return the
-        result of whichever runs. The refresh is its own task, so cancelling
-        one waiter does not cancel it for the others."""
-        task = self._refresh_task
+        """Run `refresh` unless a refresh of the same `refresh_token` is
+        already in flight, and return the result of whichever runs. None
+        stands for the stored session's refresh token. The refresh is its own
+        task, so cancelling one waiter does not cancel it for the others."""
+        task = self._refresh_tasks.get(refresh_token)
         if task is None or task.done():
-            task = self._refresh_task = asyncio.create_task(self._locked(refresh))
+            task = asyncio.create_task(self._locked(refresh))
+            self._refresh_tasks[refresh_token] = task
             task.add_done_callback(_consume_exception)
+            task.add_done_callback(partial(self._forget_refresh, refresh_token))
         return await asyncio.shield(task)
+
+    def _forget_refresh(
+        self, refresh_token: str | None, task: asyncio.Task[Session]
+    ) -> None:
+        if self._refresh_tasks.get(refresh_token) is task:
+            del self._refresh_tasks[refresh_token]
 
     async def _locked(
         self, refresh: Callable[[], Coroutine[Any, Any, Session]]

@@ -139,13 +139,13 @@ async def test_aclose_stops_the_auto_refresh() -> None:
     timer.start()
     session_manager.refresh_token_timer = timer
     refresh = asyncio.create_task(never_finishes())
-    session_manager._refresh_task = refresh
+    session_manager._refresh_tasks[None] = refresh
 
     await client.aclose()
 
     assert not timer.is_alive()
     assert session_manager.refresh_token_timer is None
-    assert session_manager._refresh_task is None
+    assert not session_manager._refresh_tasks
     await asyncio.gather(refresh, return_exceptions=True)
     assert refresh.cancelled()
 
