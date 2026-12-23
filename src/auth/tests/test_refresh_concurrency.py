@@ -126,13 +126,47 @@ async def test_a_refresh_started_by_a_cancelled_caller_is_still_saved() -> None:
     only.cancel()
     await asyncio.sleep(0)
     endpoint.gate.set()
-    refresh = manager._refresh_task
-    assert refresh is not None
+    refresh = manager._refresh_tasks[None]
     await asyncio.wait_for(refresh, timeout=1)
 
     stored = await manager.storage.get_item(manager.storage_key)
     assert stored is not None
     assert Session.model_validate_json(stored).access_token == "new-access"
+
+
+async def test_refresh_with_a_token_does_not_share_a_refresh_of_another() -> None:
+    endpoint = AsyncRefreshGate()
+    client = endpoint.client()
+    await client._session_manager.save_session(expired_session())
+
+    stored = asyncio.create_task(client.get_session())
+    await asyncio.wait_for(endpoint.started.wait(), timeout=1)
+    explicit = asyncio.create_task(client.refresh_session("other-refresh"))
+    await asyncio.sleep(0)
+    endpoint.gate.set()
+    await asyncio.wait_for(asyncio.gather(stored, explicit), timeout=1)
+
+    sent = [
+        json.loads(request.content)["refresh_token"] for request in endpoint.requests
+    ]
+    assert sent == ["old-refresh", "other-refresh"]
+
+
+async def test_concurrent_refreshes_with_the_same_token_share_one_refresh() -> None:
+    endpoint = AsyncRefreshGate()
+    client = endpoint.client()
+
+    first = asyncio.create_task(client.refresh_session("other-refresh"))
+    await asyncio.wait_for(endpoint.started.wait(), timeout=1)
+    second = asyncio.create_task(client.refresh_session("other-refresh"))
+    await asyncio.sleep(0)
+    endpoint.gate.set()
+    responses = await asyncio.wait_for(asyncio.gather(first, second), timeout=1)
+
+    assert len(endpoint.requests) == 1
+    assert {
+        response.session.access_token for response in responses if response.session
+    } == {"new-access"}
 
 
 def test_concurrent_sync_get_session_calls_share_one_refresh() -> None:
