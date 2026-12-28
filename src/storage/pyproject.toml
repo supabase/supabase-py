@@ -7,9 +7,10 @@ authors = [
   { name = "Daniel Reinón García" , email="danielreinon@outlook.com"},
   { name = "Leynier Gutiérrez González" , email="leynier41@gmail.com"},
   { name = "Anand Krishna" , email="anand2312@proton.me"},
+  { name = "Lukas Klingsbo", email = "lukas.klingsbo@supabase.io" },
 ]
 maintainers = [
-  { name = "Leonardo Santiago", email = "leonardo.santiago@supabase.io" }
+  { name = "Lukas Klingsbo", email = "lukas.klingsbo@supabase.io" }
 ]
 classifiers = [
   "Programming Language :: Python :: 3",

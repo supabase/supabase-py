@@ -9,9 +9,10 @@ authors = [
   { name = "Leynier Gutiérrez González", email = "leynier41@gmail.com" },
   { name = "Anand" },
   { name = "Andrew Smith", email = "a.smith@silentworks.co.uk" },
+  { name = "Lukas Klingsbo", email = "lukas.klingsbo@supabase.io" },
 ]
 maintainers = [
-  { name = "Leonardo Santiago", email = "leonardo.santiago@supabase.io" }
+  { name = "Lukas Klingsbo", email = "lukas.klingsbo@supabase.io" }
 ]
 readme = "README.md"
 license = "MIT"

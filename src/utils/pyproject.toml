@@ -2,10 +2,10 @@
 name = "supabase_utils"
 version = "3.0.0-a7" # {x-release-please-version}
 authors = [
-  { name = "Leonardo Santiago", email="leonardo.santiago@supabase.io" }
+  { name = "Lukas Klingsbo", email = "lukas.klingsbo@supabase.io" }
 ]
 maintainers = [
-  { name = "Leonardo Santiago", email = "leonardo.santiago@supabase.io" }
+  { name = "Lukas Klingsbo", email = "lukas.klingsbo@supabase.io" }
 ]
 classifiers = [
   "Programming Language :: Python :: 3",

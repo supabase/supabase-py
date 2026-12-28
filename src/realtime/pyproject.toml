@@ -5,9 +5,10 @@ description = "Supabase Realtime client for Python."
 authors = [
     { name = "Joel Lee", email="joel@joellee.org"},
     { name = "Andrew Smith", email="a.smith@silentworks.co.uk"},
+    { name = "Lukas Klingsbo", email = "lukas.klingsbo@supabase.io" },
 ]
 maintainers = [
-  { name = "Leonardo Santiago", email = "leonardo.santiago@supabase.io" }
+  { name = "Lukas Klingsbo", email = "lukas.klingsbo@supabase.io" }
 ]
 license = "MIT"
 license-files = [ "LICENSE" ]
