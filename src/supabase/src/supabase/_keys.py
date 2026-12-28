@@ -3,8 +3,9 @@ from __future__ import annotations
 import base64
 import binascii
 import json
-import platform
 from typing import TYPE_CHECKING
+
+from supabase_utils.http.headers import Headers
 
 from .version import __version__
 
@@ -12,13 +13,9 @@ if TYPE_CHECKING:
     from collections.abc import Mapping
 
 _DEFAULT_HEADERS = {
-    "X-Client-Info": (
-        f"supabase-py/{__version__}"
-        f"; platform={platform.system()}"
-        f"; platform-version={platform.release()}"
-        f"; runtime=python"
-        f"; runtime-version={platform.python_version()}"
-    )
+    "X-Client-Info": Headers.supabase_client_headers("supabase", __version__)[
+        "X-Client-Info"
+    ]
 }
 
 

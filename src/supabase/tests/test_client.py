@@ -810,7 +810,9 @@ def test_client_sends_default_headers_with_custom_headers() -> None:
         )
 
     assert client.headers["x-app"] == "1"
-    assert client.headers["X-Client-Info"].startswith("supabase-py/")
+    assert client.headers["X-Client-Info"].startswith(
+        f"supabase-py/supabase v{supabase.__version__}; platform="
+    )
     assert (
         client.postgrest.default_headers.get("X-Client-Info")
         == (client.headers["X-Client-Info"])

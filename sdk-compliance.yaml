@@ -657,7 +657,7 @@ features:
       - create_async_client
   client.observability.client_info:
     status: implemented
-    note: "Every request carries X-Client-Info as supabase-py/<version>; platform; platform-version; runtime=python; runtime-version. An X-Client-Info set through the client's headers replaces it. Requests built with the typed API add features=typed-api, merged into any features the value already lists. There is no option for a library to append its own parameters."
+    note: "Every request carries X-Client-Info as supabase-py/<package> v<version>; platform; platform-version; runtime=python; runtime-version. An X-Client-Info set through the client's headers replaces it. Requests built with the typed API add features=typed-api, merged into any features the value already lists. There is no option for a library to append its own parameters."
     symbols:
       - Headers.supabase_client_headers
       - Headers.with_client_info_features
