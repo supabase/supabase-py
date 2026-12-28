@@ -140,6 +140,16 @@ async def test_repeated_response_headers_are_kept(server: TestServer) -> None:
     assert streamed_links == ["<a>", "<b>"]
 
 
+async def test_sends_an_empty_request_header(server: TestServer) -> None:
+    async with AsyncAiohttpSession(aiohttp.ClientSession()) as session:
+        response = await AsyncHttpIO(session).communicate(
+            base_url(server),
+            Headers.from_mapping({"apikey": ""}),
+            create_item(),
+        )
+    assert response.status_code == 201
+
+
 async def record_credentials(request: web.Request) -> web.Response:
     return web.Response(
         headers={

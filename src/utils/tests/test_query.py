@@ -48,6 +48,13 @@ def test_getitem_of_missing_key_raises() -> None:
         URLQuery.empty()["missing"]
 
 
+def test_empty_value_is_present() -> None:
+    query = URLQuery.from_mapping({"filter": ""})
+    assert query.get("filter") == ""
+    assert query.get_list("filter") == [""]
+    assert query["filter"] == ""
+
+
 def test_merge_replaces_keys_from_other() -> None:
     base = URLQuery.empty().set("a", "1").set("a", "2").set("b", "3")
     merged = base.merge(URLQuery.from_mapping({"a": "4", "c": "5"}))
