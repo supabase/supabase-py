@@ -31,8 +31,8 @@ from supabase_utils.http.adapters.httpx import AsyncHttpxSession
 async with AsyncHttpxSession(AsyncClient()) as session:
     functions = AsyncFunctionsClient(
         "https://<project_ref>.functions.supabase.co",
-        {"Authorization": "Bearer <key>"},
-        http_session=session,
+        session,
+        headers={"Authorization": "Bearer <key>"},
     )
     await functions.invoke("hello")
 ```

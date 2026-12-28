@@ -22,11 +22,10 @@ async def call_with_client(
     if use_async:
         async with AsyncStorageClient(
             STORAGE_URL,
-            {},
             http_session=AsyncHttpxSession(AsyncClient(transport=transport)),
         ) as client:
             return await action(client)
     with SyncStorageClient(
-        STORAGE_URL, {}, http_session=HttpxSession(Client(transport=transport))
+        STORAGE_URL, http_session=HttpxSession(Client(transport=transport))
     ) as sync_client:
         return action(sync_client)

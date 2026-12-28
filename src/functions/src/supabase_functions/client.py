@@ -46,13 +46,15 @@ _ANY: TypeAdapter[Any] = TypeAdapter(Any)
 
 
 class FunctionsClient[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
-    def __init__(self, url: URL, headers: Mapping[str, str], executor: HttpIO) -> None:
+    def __init__(
+        self, url: URL, headers: Mapping[str, str] | None, executor: HttpIO
+    ) -> None:
         if not (url.scheme == "http" or url.scheme == "https"):
             raise ValueError("url must be a valid HTTP URL string")
         supabase_headers = Headers.supabase_client_headers(
             "supabase_functions", __version__
         )
-        user_headers = Headers.from_mapping(headers)
+        user_headers = Headers.from_mapping(headers) if headers else Headers.empty()
         self.default_headers = supabase_headers.update(user_headers)
 
         self.executor: HttpIO = executor
@@ -317,9 +319,9 @@ class AsyncFunctionsClient(FunctionsClient[AsyncHttpIO]):
     def __init__(
         self,
         url: str,
-        headers: Mapping[str, str],
         http_session: AsyncHttpSession,
         *,
+        headers: Mapping[str, str] | None = None,
         request_timeout: float | None = None,
         retry: RetryPolicy | None = None,
         originate_traces: bool = True,
@@ -328,8 +330,8 @@ class AsyncFunctionsClient(FunctionsClient[AsyncHttpIO]):
 
         Args:
             url: the URL of the functions service
-            headers: headers sent with every invocation
             http_session: the HTTP session that sends the requests
+            headers: headers sent with every invocation
             request_timeout: seconds an invocation may go without progress before
                 it fails with `SupabaseRequestTimeoutError`. None leaves the timeout to the
                 HTTP client.
@@ -374,9 +376,9 @@ class SyncFunctionsClient(FunctionsClient[SyncHttpIO]):
     def __init__(
         self,
         url: str,
-        headers: Mapping[str, str],
         http_session: HttpSession,
         *,
+        headers: Mapping[str, str] | None = None,
         request_timeout: float | None = None,
         retry: RetryPolicy | None = None,
         originate_traces: bool = True,
@@ -385,8 +387,8 @@ class SyncFunctionsClient(FunctionsClient[SyncHttpIO]):
 
         Args:
             url: the URL of the functions service
-            headers: headers sent with every invocation
             http_session: the HTTP session that sends the requests
+            headers: headers sent with every invocation
             request_timeout: seconds an invocation may go without progress before
                 it fails with `SupabaseRequestTimeoutError`. None leaves the timeout to the
                 HTTP client.
@@ -463,15 +465,15 @@ def create_client(
     if is_async:
         return AsyncFunctionsClient(
             url,
-            headers,
             cast("AsyncHttpSession", http_session),
+            headers=headers,
             request_timeout=request_timeout,
             retry=retry,
         )
     return SyncFunctionsClient(
         url,
-        headers,
         cast("HttpSession", http_session),
+        headers=headers,
         request_timeout=request_timeout,
         retry=retry,
     )

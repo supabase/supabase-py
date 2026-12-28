@@ -164,7 +164,7 @@ async def secret_key_api_client(
 ) -> AsyncGenerator[AsyncSupabaseAuthAdmin]:
     async with AsyncSupabaseAuthAdmin(
         url=AUTH_URL,
-        default_headers={
+        headers={
             "Authorization": f"Bearer {SECRET_KEY_JWT}",
         },
         http_session=request.param(),

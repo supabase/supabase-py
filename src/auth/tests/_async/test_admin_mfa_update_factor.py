@@ -33,7 +33,7 @@ def admin_client(
 
     client = AsyncSupabaseAuthAdmin(
         url="https://example.supabase.co/auth/v1",
-        default_headers={"Authorization": "Bearer service-role-key"},
+        headers={"Authorization": "Bearer service-role-key"},
         http_session=AsyncHttpxSession(
             client=AsyncClient(transport=MockTransport(handler))
         ),

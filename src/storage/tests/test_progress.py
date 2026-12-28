@@ -76,14 +76,12 @@ class Storage:
     def sync_client(self) -> SyncStorageClient:
         return SyncStorageClient(
             STORAGE_URL,
-            {},
             http_session=HttpxSession(Client(transport=MockTransport(self))),
         )
 
     def async_client(self) -> AsyncStorageClient:
         return AsyncStorageClient(
             STORAGE_URL,
-            {},
             http_session=AsyncHttpxSession(AsyncClient(transport=MockTransport(self))),
         )
 

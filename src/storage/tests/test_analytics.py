@@ -128,7 +128,9 @@ def test_analytics_catalog_loads_table() -> None:
         return response
 
     client = SyncStorageClient(
-        STORAGE_URL, {"apiKey": "service-key"}, http_session=HttpxSession(Client())
+        STORAGE_URL,
+        headers={"apiKey": "service-key"},
+        http_session=HttpxSession(Client()),
     )
     with patch("requests.sessions.Session.get", side_effect=get):
         catalog = client.analytics().catalog("warehouse", "access-key", "secret-key")
@@ -168,7 +170,9 @@ def test_analytics_catalog_refuses_calls_storage_does_not_serve(
         return response
 
     client = SyncStorageClient(
-        STORAGE_URL, {"apiKey": "service-key"}, http_session=HttpxSession(Client())
+        STORAGE_URL,
+        headers={"apiKey": "service-key"},
+        http_session=HttpxSession(Client()),
     )
     with (
         patch("requests.sessions.Session.get", side_effect=get),
@@ -182,11 +186,9 @@ def test_analytics_catalog_refuses_calls_storage_does_not_serve(
 
 
 def test_analytics_catalog_without_api_key_raises_value_error() -> None:
-    sync_client = SyncStorageClient(
-        STORAGE_URL, {}, http_session=HttpxSession(Client())
-    )
+    sync_client = SyncStorageClient(STORAGE_URL, http_session=HttpxSession(Client()))
     async_client = AsyncStorageClient(
-        STORAGE_URL, {}, http_session=AsyncHttpxSession(AsyncClient())
+        STORAGE_URL, http_session=AsyncHttpxSession(AsyncClient())
     )
 
     with pytest.raises(ValueError, match="apiKey"):
@@ -230,7 +232,7 @@ async def test_a_kept_analytics_client_sends_the_headers_the_client_has_now(
 
 
 def test_a_kept_analytics_client_reads_the_api_key_the_client_has_now() -> None:
-    client = SyncStorageClient(STORAGE_URL, {}, http_session=HttpxSession(Client()))
+    client = SyncStorageClient(STORAGE_URL, http_session=HttpxSession(Client()))
     analytics = client.analytics()
 
     client.default_headers = client.default_headers.override("apiKey", "new-key")

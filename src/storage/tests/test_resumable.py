@@ -121,14 +121,14 @@ class TusServer:
     def sync_client(self) -> SyncStorageClient:
         return SyncStorageClient(
             STORAGE_URL,
-            {"Authorization": "Bearer key"},
+            headers={"Authorization": "Bearer key"},
             http_session=HttpxSession(Client(transport=MockTransport(self))),
         )
 
     def async_client(self) -> AsyncStorageClient:
         return AsyncStorageClient(
             STORAGE_URL,
-            {"Authorization": "Bearer key"},
+            headers={"Authorization": "Bearer key"},
             http_session=AsyncHttpxSession(AsyncClient(transport=MockTransport(self))),
         )
 

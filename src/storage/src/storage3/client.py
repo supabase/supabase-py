@@ -52,10 +52,10 @@ class StorageClient[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
         self,
         url: str,
         executor: HttpIO,
-        headers: Mapping[str, str],
+        headers: Mapping[str, str] | None,
     ) -> None:
         supabase_headers = Headers.supabase_client_headers("storage3", __version__)
-        user_headers = Headers.from_mapping(headers)
+        user_headers = Headers.from_mapping(headers) if headers else Headers.empty()
         self.executor: HttpIO = executor
         if url and url[-1] != "/":
             warnings.warn(
@@ -423,9 +423,9 @@ class AsyncStorageClient(StorageClient[AsyncHttpIO]):
     def __init__(
         self,
         url: str,
-        headers: Mapping[str, str],
         http_session: AsyncHttpSession,
         *,
+        headers: Mapping[str, str] | None = None,
         request_timeout: float | None = None,
         max_retries: int = 2,
         originate_traces: bool = True,
@@ -434,8 +434,8 @@ class AsyncStorageClient(StorageClient[AsyncHttpIO]):
 
         Args:
             url: The URL of the storage service, ending with a slash.
-            headers: Headers sent with every request.
             http_session: The HTTP session that sends the requests.
+            headers: Headers sent with every request.
             request_timeout: Seconds a request may go without progress before it fails with
                 `SupabaseRequestTimeoutError`. None leaves the timeout to the HTTP client.
             max_retries: How many times a request that only reads, like a
@@ -481,9 +481,9 @@ class SyncStorageClient(StorageClient[SyncHttpIO]):
     def __init__(
         self,
         url: str,
-        headers: Mapping[str, str],
         http_session: HttpSession,
         *,
+        headers: Mapping[str, str] | None = None,
         request_timeout: float | None = None,
         max_retries: int = 2,
         originate_traces: bool = True,
@@ -492,8 +492,8 @@ class SyncStorageClient(StorageClient[SyncHttpIO]):
 
         Args:
             url: The URL of the storage service, ending with a slash.
-            headers: Headers sent with every request.
             http_session: The HTTP session that sends the requests.
+            headers: Headers sent with every request.
             request_timeout: Seconds a request may go without progress before it fails with
                 `SupabaseRequestTimeoutError`. None leaves the timeout to the HTTP client.
             max_retries: How many times a request that only reads, like a

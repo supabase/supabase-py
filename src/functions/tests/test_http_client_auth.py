@@ -25,7 +25,6 @@ def test_sync_injected_client_auth(
     ) as http:
         client = SyncFunctionsClient(
             url="https://example.com",
-            headers={},
             http_session=HttpxSession(client=http),
         )
         if token is not None:
@@ -51,7 +50,6 @@ async def test_async_injected_client_auth(
     ) as http:
         client = AsyncFunctionsClient(
             url="https://example.com",
-            headers={},
             http_session=AsyncHttpxSession(client=http),
         )
         if token is not None:

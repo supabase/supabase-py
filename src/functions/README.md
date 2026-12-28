@@ -47,8 +47,8 @@ from supabase_utils.http.adapters.httpx import AsyncHttpxSession
 
 async with AsyncFunctionsClient(
     "https://<project_ref>.supabase.co/functions/v1",
-    {"apikey": "your-publishable-key"},
     AsyncHttpxSession(AsyncClient()),
+    headers={"apikey": "your-publishable-key"},
 ) as functions:
     try:
         response = await functions.invoke(
@@ -80,8 +80,8 @@ from supabase_utils.http.adapters.httpx import AsyncHttpxSession
 async with AsyncHttpxSession(AsyncClient()) as session:
     functions = AsyncFunctionsClient(
         "https://<project_ref>.supabase.co/functions/v1",
-        {"apikey": "your-publishable-key"},
         session,
+        headers={"apikey": "your-publishable-key"},
     )
     async with functions.invoke_stream(
         "chat", body={"prompt": "Hello"}

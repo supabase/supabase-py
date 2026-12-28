@@ -40,8 +40,8 @@ def session() -> HttpSession:
 def functions() -> Generator[SyncFunctionsClient]:
     with SyncFunctionsClient(
         FUNCTIONS_URL,
-        {"Authorization": f"Bearer {SERVICE_ROLE_KEY}"},
         session(),
+        headers={"Authorization": f"Bearer {SERVICE_ROLE_KEY}"},
     ) as client:
         yield client
 
@@ -226,7 +226,7 @@ def test_request_timeout(functions: SyncFunctionsClient) -> None:
 
 def test_unreachable_runtime() -> None:
     with (
-        SyncFunctionsClient(UNREACHABLE_URL, {}, session()) as client,
+        SyncFunctionsClient(UNREACHABLE_URL, session()) as client,
         pytest.raises(SupabaseTransportError) as error,
     ):
         client.invoke("echo", retry=False)
