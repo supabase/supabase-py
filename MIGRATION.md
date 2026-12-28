@@ -667,6 +667,18 @@ The URL and the HTTP session are positional and required. `AsyncHttpxSession`
 and `HttpxSession` are in `supabase_utils.http.adapters.httpx` and wrap an httpx
 client.
 
+### Standalone auth clients use PKCE
+
+`AsyncSupabaseAuthClient` and `SyncSupabaseAuthClient` default to the PKCE flow,
+like the supabase client. The redirect flows store a code verifier in the
+`storage` of the client, which is in memory by default, and the callback needs
+it. A callback handled by another client instance or after a restart needs a
+shared `storage`, as described in
+[Upgrading from an early v2 release](#upgrading-from-an-early-v2-release), with
+its own `storage_key` per user, as described in
+[Session storage](#session-storage). Pass `flow_type="implicit"` to keep the
+implicit flow.
+
 ### The admin API is `auth_admin`
 
 The auth client has no `admin`. The admin client is `auth_admin` on the supabase
