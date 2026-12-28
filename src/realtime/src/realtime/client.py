@@ -1,7 +1,7 @@
 import asyncio
 from collections.abc import AsyncGenerator, Awaitable, Callable, Generator, Mapping
 from types import TracebackType
-from typing import TYPE_CHECKING, Any, overload
+from typing import TYPE_CHECKING, Any, Self, overload
 from warnings import warn
 
 import websockets
@@ -110,12 +110,12 @@ class connect_once:
         self,
         url: str,
         token_callback: Callable[[], Awaitable[str | None]] | None = None,
+        *,
         heartbeat_interval: float = DEFAULT_HEARTBEAT_INTERVAL,
         heartbeat_timeout: float = DEFAULT_HEARTBEAT_TIMEOUT,
-        timeout: float = DEFAULT_TIMEOUT,
+        request_timeout: float = DEFAULT_TIMEOUT,
         max_queued_messages: int = DEFAULT_MAX_QUEUED_MESSAGES,
         allow_insecure_http: bool = False,
-        *,
         http_session: AsyncHttpSession | None = None,
         headers: Mapping[str, str] | None = None,
         transport: WebSocketTransport | None = None,
@@ -129,7 +129,7 @@ class connect_once:
             token_callback: Returns the access token, awaited on connect and on every heartbeat
             heartbeat_interval: Seconds between heartbeats, must be positive
             heartbeat_timeout: Seconds to wait for a heartbeat reply before the connection is considered lost, must be positive
-            timeout: Seconds to wait for the server to reply to a join, a leave, a presence update or an acknowledged broadcast,
+            request_timeout: Seconds to wait for the server to reply to a join, a leave, a presence update or an acknowledged broadcast,
                 and for `RealtimeChannel.http_send()` to complete, must be positive
             max_queued_messages: Messages each iterator of `RealtimeChannel.messages()` keeps until they are read, must be positive
             allow_insecure_http: Accept a `ws` or `http` URL whose host is not a loopback host
@@ -146,7 +146,7 @@ class connect_once:
             token_callback,
             heartbeat_interval=heartbeat_interval,
             heartbeat_timeout=heartbeat_timeout,
-            timeout=timeout,
+            request_timeout=request_timeout,
             max_queued_messages=max_queued_messages,
             allow_insecure_http=allow_insecure_http,
             http_session=http_session,
@@ -212,12 +212,12 @@ class RealtimeClient:
         self,
         url: str | URL,
         token_callback: Callable[[], Awaitable[str | None]] | None = None,
+        *,
         heartbeat_interval: float = DEFAULT_HEARTBEAT_INTERVAL,
         heartbeat_timeout: float = DEFAULT_HEARTBEAT_TIMEOUT,
-        timeout: float = DEFAULT_TIMEOUT,
+        request_timeout: float = DEFAULT_TIMEOUT,
         max_queued_messages: int = DEFAULT_MAX_QUEUED_MESSAGES,
         allow_insecure_http: bool = False,
-        *,
         http_session: AsyncHttpSession | None = None,
         headers: Mapping[str, str] | None = None,
         transport: WebSocketTransport | None = None,
@@ -232,7 +232,7 @@ class RealtimeClient:
                 An error it raises fails the connect or the join. After a heartbeat it is logged and the channels keep their token.
             heartbeat_interval: Seconds between heartbeats, must be positive
             heartbeat_timeout: Seconds to wait for a heartbeat reply before the connection is considered lost, must be positive
-            timeout: Seconds to wait for the server to reply to a join, a leave, a presence update or an acknowledged broadcast,
+            request_timeout: Seconds to wait for the server to reply to a join, a leave, a presence update or an acknowledged broadcast,
                 and for `RealtimeChannel.http_send()` to complete, must be positive
             max_queued_messages: Messages each iterator of `RealtimeChannel.messages()` keeps until they are read, must be positive.
                 When an iterator's queue is full, its oldest message is dropped and a warning is logged.
@@ -251,7 +251,7 @@ class RealtimeClient:
                 connection carries no trace context.
         """
         validate_heartbeat(heartbeat_interval, heartbeat_timeout)
-        validate_push_options(timeout, max_queued_messages)
+        validate_push_options(request_timeout, max_queued_messages)
         if disconnect_on_empty_channels_after is None:
             disconnect_on_empty_channels_after = 2 * heartbeat_interval
         validate_disconnect_delay(disconnect_on_empty_channels_after)
@@ -299,7 +299,7 @@ class RealtimeClient:
 
         self.heartbeat_interval = heartbeat_interval
         self.heartbeat_timeout = heartbeat_timeout
-        self.timeout = timeout
+        self.request_timeout = request_timeout
         self.max_queued_messages = max_queued_messages
 
     async def connect(self) -> None:
@@ -400,6 +400,17 @@ class RealtimeClient:
         if state != self._connection_state:
             self._connection_state = state
             _publish(self._connection_state_listeners, state)
+
+    async def __aenter__(self) -> Self:
+        return self
+
+    async def __aexit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc_value: BaseException | None,
+        traceback: TracebackType | None,
+    ) -> None:
+        await self.aclose()
 
     async def aclose(self) -> None:
         """
@@ -853,7 +864,7 @@ class RealtimeClient:
         frame = encode(message)
         logger.debug("sending %s", describe(message))
 
-        seconds = self.timeout if reply_timeout is None else reply_timeout
+        seconds = self.request_timeout if reply_timeout is None else reply_timeout
         deadline = asyncio.timeout(seconds)
         receive: asyncio.Future[Message] = asyncio.get_running_loop().create_future()
         self.message_refs[message.ref] = receive

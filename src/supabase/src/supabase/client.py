@@ -1149,7 +1149,7 @@ class AsyncClient(SupabaseClient[AsyncHttpIO, AsyncSupportedStorage]):
             token_callback=self._realtime_access_token,
             heartbeat_interval=self._realtime_options.heartbeat_interval,
             heartbeat_timeout=self._realtime_options.heartbeat_timeout,
-            timeout=self._realtime_options.timeout,
+            request_timeout=self._realtime_options.request_timeout,
             max_queued_messages=self._realtime_options.max_queued_messages,
             allow_insecure_http=self._allow_insecure_http,
             http_session=self.http_session,

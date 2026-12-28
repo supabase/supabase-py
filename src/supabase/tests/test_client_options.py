@@ -48,14 +48,14 @@ class TestClientOptions:
         assert RealtimeClientOptions() == RealtimeClientOptions(
             heartbeat_interval=25,
             heartbeat_timeout=5,
-            timeout=10,
+            request_timeout=10,
             max_queued_messages=1000,
         )
 
     @pytest.mark.parametrize(
         ("timeout", "max_queued_messages", "message"),
         [
-            (0, 1000, "timeout must be positive"),
+            (0, 1000, "request_timeout must be positive"),
             (10, 0, "max_queued_messages must be positive"),
         ],
     )
@@ -64,7 +64,7 @@ class TestClientOptions:
     ) -> None:
         with pytest.raises(ValueError, match=message):
             RealtimeClientOptions(
-                timeout=timeout, max_queued_messages=max_queued_messages
+                request_timeout=timeout, max_queued_messages=max_queued_messages
             )
 
     def test_realtime_options_accept_fractional_seconds(self) -> None:

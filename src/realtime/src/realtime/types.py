@@ -40,10 +40,10 @@ def validate_disconnect_delay(delay: float) -> None:
         )
 
 
-def validate_push_options(timeout: float, max_queued_messages: int) -> None:
-    """Raise `ValueError` unless the push timeout and the queue size are positive."""
-    if not timeout > 0:
-        raise ValueError(f"timeout must be positive, got {timeout}")
+def validate_push_options(request_timeout: float, max_queued_messages: int) -> None:
+    """Raise `ValueError` unless the request timeout and the queue size are positive."""
+    if not request_timeout > 0:
+        raise ValueError(f"request_timeout must be positive, got {request_timeout}")
     if not max_queued_messages > 0:
         raise ValueError(
             f"max_queued_messages must be positive, got {max_queued_messages}"
