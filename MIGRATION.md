@@ -674,8 +674,10 @@ like the supabase client. The redirect flows store a code verifier in the
 `storage` of the client, which is in memory by default, and the callback needs
 it. A callback handled by another client instance or after a restart needs a
 shared `storage`, as described in
-[Upgrading from an early v2 release](#upgrading-from-an-early-v2-release). Pass
-`flow_type="implicit"` to keep the implicit flow.
+[Upgrading from an early v2 release](#upgrading-from-an-early-v2-release), with
+its own `storage_key` per user, as described in
+[Session storage](#session-storage). Pass `flow_type="implicit"` to keep the
+implicit flow.
 
 ### The admin API is `auth_admin`
 
