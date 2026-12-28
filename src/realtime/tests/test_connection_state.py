@@ -91,6 +91,17 @@ async def test_connection_state_follows_connect_and_close(
     await states.aclose()
 
 
+async def test_async_with_closes_the_client_on_exit(
+    ok_server: HeartbeatServer,
+) -> None:
+    async with RealtimeClient(ok_server.url) as client:
+        assert client.connection_state == ConnectionState.CLOSED
+        await client.connect()
+        assert client.connection_state == ConnectionState.CONNECTED
+
+    assert client.connection_state == ConnectionState.CLOSED
+
+
 async def test_connection_states_yields_the_current_state_first(
     ok_server: HeartbeatServer,
 ) -> None:

@@ -211,7 +211,9 @@ async def test_raises_on_a_status_other_than_202(content: bytes, message: str) -
 
 async def test_raises_a_timeout_error_after_the_timeout_of_the_client() -> None:
     session = FakeSession(delay=1)
-    client = RealtimeClient(REALTIME_URL, get_token, timeout=0.01, http_session=session)
+    client = RealtimeClient(
+        REALTIME_URL, get_token, request_timeout=0.01, http_session=session
+    )
 
     with pytest.raises(RealtimeTimeoutError) as error:
         await client.channel("room").http_send("event", {})

@@ -699,7 +699,7 @@ class RealtimeChannel(Generic[Change]):
                 changes subscription it could not confirm with
                 `RealtimeChannelOptions.wait_for_postgres_changes()`.
             RealtimeTimeoutError: If the server does not reply within the
-                ``timeout`` of the client, or the longer wait of
+                ``request_timeout`` of the client, or the longer wait of
                 `RealtimeChannelOptions.wait_for_postgres_changes()`.
             RealtimeNotConnectedError: If the connection drops before the server
                 replies.
@@ -828,7 +828,7 @@ class RealtimeChannel(Generic[Change]):
         try:
             msg = await self.socket._send(
                 message,
-                reply_timeout=options._join_timeout(self.socket.timeout),
+                reply_timeout=options._join_timeout(self.socket.request_timeout),
                 channel_closed=self._closed,
             )
         except asyncio.CancelledError:
@@ -991,7 +991,7 @@ class RealtimeChannel(Generic[Change]):
             payload={},
         )
         with contextlib.suppress(Exception):
-            async with asyncio.timeout(self.socket.timeout):
+            async with asyncio.timeout(self.socket.request_timeout):
                 await self.socket._send_no_wait(leave)
 
     def _raise_if_topic_is_taken(self) -> None:
@@ -1420,7 +1420,7 @@ class RealtimeChannel(Generic[Change]):
         joined again (`messages` yields a `ChannelStateChange` with the state
         `JOINED`), call `track()` again to be present.
 
-        Wait at most ``timeout`` seconds of the client for the reply, or
+        Wait at most ``request_timeout`` seconds of the client for the reply, or
         wrap the call in ``asyncio.timeout()`` for a shorter wait.
 
         Args:
@@ -1445,7 +1445,7 @@ class RealtimeChannel(Generic[Change]):
         """
         Remove the presence of this connection.
 
-        Wait at most ``timeout`` seconds of the client for the reply, or
+        Wait at most ``request_timeout`` seconds of the client for the reply, or
         wrap the call in ``asyncio.timeout()`` for a shorter wait.
 
         Raises:
@@ -1509,7 +1509,7 @@ class RealtimeChannel(Generic[Change]):
         The channel must be joined. To broadcast without subscribing, use
         `http_send()`. Without ``broadcast_ack``, returning means the message
         was written to the connection, not that the server received it. With
-        it, the call waits at most ``timeout`` seconds of the client for the
+        it, the call waits at most ``request_timeout`` seconds of the client for the
         server's reply and returns it.
 
         Args:
@@ -1583,7 +1583,7 @@ class RealtimeChannel(Generic[Change]):
         connection is not used, so this suits fire and forget broadcasts from
         server code. The request is never retried, since a retry could
         deliver the broadcast twice. Returning means the server accepted the
-        broadcast. The call may take the ``timeout`` of the client. Wrap it
+        broadcast. The call may take the ``request_timeout`` of the client. Wrap it
         in ``asyncio.timeout()`` to give it less.
 
         Args:
@@ -1601,7 +1601,7 @@ class RealtimeChannel(Generic[Change]):
             RealtimeAPIError: If the server answers with a status other
                 than 202.
             RealtimeTimeoutError: If the call takes longer than the
-                ``timeout`` of the client.
+                ``request_timeout`` of the client.
             SupabaseTransportError: If the request fails before a response
                 is read.
         """
@@ -1611,7 +1611,7 @@ class RealtimeChannel(Generic[Change]):
             raise RealtimeError(
                 "RealtimeChannel.http_send() needs the http_session of the RealtimeClient"
             )
-        seconds = self.socket.timeout
+        seconds = self.socket.request_timeout
         deadline = asyncio.timeout(seconds)
         try:
             async with deadline:

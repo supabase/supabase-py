@@ -20,7 +20,7 @@ from supabase_utils.http.retry import (
 )
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, kw_only=True)
 class RealtimeClientOptions:
     """Options for the realtime connections opened by `AsyncClient.realtime`."""
 
@@ -30,7 +30,7 @@ class RealtimeClientOptions:
     heartbeat_timeout: float = DEFAULT_HEARTBEAT_TIMEOUT
     """Seconds to wait for a heartbeat reply before the connection is considered lost. Must be positive."""
 
-    timeout: float = DEFAULT_TIMEOUT
+    request_timeout: float = DEFAULT_TIMEOUT
     """Seconds to wait for the server to reply to a join, a leave, a presence update or an acknowledged broadcast, and for `RealtimeChannel.http_send()` to complete. Must be positive."""
 
     max_queued_messages: int = DEFAULT_MAX_QUEUED_MESSAGES
@@ -44,7 +44,7 @@ class RealtimeClientOptions:
 
     def __post_init__(self) -> None:
         validate_heartbeat(self.heartbeat_interval, self.heartbeat_timeout)
-        validate_push_options(self.timeout, self.max_queued_messages)
+        validate_push_options(self.request_timeout, self.max_queued_messages)
         if self.disconnect_on_empty_channels_after is not None:
             validate_disconnect_delay(self.disconnect_on_empty_channels_after)
 

@@ -109,7 +109,7 @@ async def test_the_join_outlasts_the_client_timeout_while_the_server_waits(
     server.join_delay = 0.3
     options = TODOS.wait_for_postgres_changes(timeout=0.05)
 
-    async with connect_once(server.url, timeout=0.1) as client:
+    async with connect_once(server.url, request_timeout=0.1) as client:
         channel = client.channel("room", options)
         await channel.subscribe()
         joined = channel.joined
@@ -130,7 +130,7 @@ async def test_the_join_times_out_after_the_wait_and_the_server_backoff(
     server.silent = True
     options = TODOS.wait_for_postgres_changes(timeout=wait_timeout)
 
-    async with connect_once(server.url, timeout=0.1) as client:
+    async with connect_once(server.url, request_timeout=0.1) as client:
         with pytest.raises(RealtimeTimeoutError) as error:
             await client.channel("room", options).subscribe()
 
@@ -144,7 +144,7 @@ async def test_the_wait_keeps_a_longer_client_timeout(
     server.silent = True
     options = TODOS.wait_for_postgres_changes(timeout=0.1)
 
-    async with connect_once(server.url, timeout=0.3) as client:
+    async with connect_once(server.url, request_timeout=0.3) as client:
         with pytest.raises(RealtimeTimeoutError) as error:
             await client.channel("room", options).subscribe()
 
@@ -157,7 +157,7 @@ async def test_the_wait_keeps_the_client_timeout_without_postgres_changes(
     server.silent = True
     options = RealtimeChannelOptions().wait_for_postgres_changes(timeout=0.05)
 
-    async with connect_once(server.url, timeout=0.1) as client:
+    async with connect_once(server.url, request_timeout=0.1) as client:
         with pytest.raises(RealtimeTimeoutError) as error:
             await client.channel("room", options).subscribe()
 

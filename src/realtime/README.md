@@ -57,12 +57,13 @@ asyncio.run(main())
   it can return a refreshed access token. `client.set_auth()` sends a new token
   to the joined channels right away.
 - `RealtimeClient(url, get_token)` connects when the first channel subscribes
-  and closes the connection when the last channel leaves or on `aclose()`.
+  and closes the connection when the last channel leaves, on `aclose()` or when
+  its `async with` block exits.
 - `async with client.channel(...)` subscribes on entry and unsubscribes on exit.
 - `subscribe()` raises `RealtimeChannelJoinError` when the server rejects the
   join, `RealtimeAuthorizationError` when it rejects the token or the RLS
-  policies, `RealtimeTimeoutError` after `timeout` seconds (10 by default) and
-  `RealtimeNotConnectedError` when the connection drops first.
+  policies, `RealtimeTimeoutError` after `request_timeout` seconds (10 by
+  default) and `RealtimeNotConnectedError` when the connection drops first.
 - `channel.messages()` yields every message of the channel. `broadcasts()`,
   `postgres_changes()` and `presence_events()` yield those of one feature.
 - Every `channel.messages()` iterator gets its own copy of the messages that
