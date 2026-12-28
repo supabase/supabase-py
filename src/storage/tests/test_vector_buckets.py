@@ -224,3 +224,23 @@ async def test_a_kept_vectors_client_sends_the_headers_the_client_has_now(
     await call_with_client(use_async, handler, action)
 
     assert requests[0].headers["Authorization"] == "Bearer refreshed"
+
+
+@use_async
+@pytest.mark.parametrize("count", [0, 501])
+async def test_delete_leaves_the_batch_size_to_the_service(
+    use_async: bool, count: int
+) -> None:
+    keys = [str(index) for index in range(count)]
+
+    with pytest.raises(StorageAPIError) as exc_info:
+        await call_with_client(
+            use_async,
+            _error(400, "InvalidRequest"),
+            lambda client: client.vectors()
+            .from_("catalog")
+            .index("products")
+            .delete(keys),
+        )
+
+    assert exc_info.value.code == "InvalidRequest"
