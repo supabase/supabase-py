@@ -106,15 +106,26 @@ async def test_update_factor_raises_the_api_error() -> None:
     assert error.value.code == "mfa_factor_not_found"
 
 
+async def test_update_factor_leaves_id_validation_to_the_service() -> None:
+    client, requests = admin_client(Response(200, json=FACTOR))
+
+    await client.mfa.update_factor(
+        user_id="not-a-uuid", factor_id=FACTOR_ID, friendly_name="renamed"
+    )
+
+    [request] = requests
+    assert request.url.path == f"/auth/v1/admin/users/not-a-uuid/factors/{FACTOR_ID}"
+
+
 @pytest.mark.parametrize(
-    ("user_id", "factor_id"), [("not-a-uuid", FACTOR_ID), (USER_ID, "not-a-uuid")]
+    ("user_id", "factor_id"), [("../users", FACTOR_ID), (USER_ID, "")]
 )
-async def test_update_factor_rejects_invalid_ids(
+async def test_update_factor_rejects_ids_that_are_not_one_path_segment(
     user_id: UUID | str, factor_id: UUID | str
 ) -> None:
     client, requests = admin_client(Response(200, json=FACTOR))
 
-    with pytest.raises(ValueError, match="Invalid id"):
+    with pytest.raises(ValueError, match="single path segment"):
         await client.mfa.update_factor(
             user_id=user_id, factor_id=factor_id, friendly_name="renamed"
         )

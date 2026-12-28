@@ -26,7 +26,6 @@ from .helpers import (
     _validate_path_segment,
     parse_link_response,
     parse_user_response,
-    validate_uuid,
 )
 from .types import (
     AdminUserAttributes,
@@ -93,8 +92,8 @@ class SupabaseAuthAdminMFA[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
 
         There's no need to delete unverified factors.
         """
-        validate_uuid(user_id)
-        validate_uuid(factor_id)
+        _validate_path_segment(user_id, "user_id")
+        _validate_path_segment(factor_id, "factor_id")
         response = yield EmptyRequest(
             method="DELETE",
             path=["admin", "users", str(user_id), "factors", str(factor_id)],
@@ -118,8 +117,8 @@ class SupabaseAuthAdminMFA[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
         This function should only be called on a server.
         Never expose your `service_role` key in the browser.
         """
-        validate_uuid(user_id)
-        validate_uuid(factor_id)
+        _validate_path_segment(user_id, "user_id")
+        _validate_path_segment(factor_id, "factor_id")
         body: dict[str, JSON] = {}
         if friendly_name is not None:
             body["friendly_name"] = friendly_name
@@ -139,7 +138,7 @@ class SupabaseAuthAdminMFA[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
         """
         Lists all factors attached to a user.
         """
-        validate_uuid(user_id)
+        _validate_path_segment(user_id, "user_id")
         response = yield EmptyRequest(
             method="GET",
             path=["admin", "users", str(user_id), "factors"],
@@ -217,7 +216,7 @@ class SupabaseAuthAdminOAuth[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
         This function should only be called on a server.
         Never expose your `service_role` key in the browser.
         """
-        validate_uuid(client_id)
+        _validate_path_segment(client_id, "client_id")
         response = yield EmptyRequest(
             method="GET",
             path=["admin", "oauth", "clients", str(client_id)],
@@ -237,7 +236,7 @@ class SupabaseAuthAdminOAuth[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
         This function should only be called on a server.
         Never expose your `service_role` key in the browser.
         """
-        validate_uuid(client_id)
+        _validate_path_segment(client_id, "client_id")
         response = yield JSONRequest(
             method="PUT",
             path=["admin", "oauth", "clients", str(client_id)],
@@ -257,7 +256,7 @@ class SupabaseAuthAdminOAuth[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
         This function should only be called on a server.
         Never expose your `service_role` key in the browser.
         """
-        validate_uuid(client_id)
+        _validate_path_segment(client_id, "client_id")
         response = yield EmptyRequest(
             method="DELETE",
             path=["admin", "oauth", "clients", str(client_id)],
@@ -277,7 +276,7 @@ class SupabaseAuthAdminOAuth[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
         This function should only be called on a server.
         Never expose your `service_role` key in the browser.
         """
-        validate_uuid(client_id)
+        _validate_path_segment(client_id, "client_id")
         response = yield EmptyRequest(
             method="POST",
             path=["admin", "oauth", "clients", str(client_id), "regenerate_secret"],
@@ -709,7 +708,7 @@ class SupabaseAuthAdmin[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
         This function should only be called on a server.
         Never expose your `service_role` key in the browser.
         """
-        validate_uuid(user_id)
+        _validate_path_segment(user_id, "user_id")
 
         response = yield EmptyRequest(
             method="GET",
@@ -729,7 +728,7 @@ class SupabaseAuthAdmin[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
         This function should only be called on a server.
         Never expose your `service_role` key in the browser.
         """
-        validate_uuid(user_id)
+        _validate_path_segment(user_id, "user_id")
         response = yield JSONRequest(
             method="PUT",
             path=["admin", "users", str(user_id)],
@@ -747,7 +746,7 @@ class SupabaseAuthAdmin[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
         This function should only be called on a server.
         Never expose your `service_role` key in the browser.
         """
-        validate_uuid(user_id)
+        _validate_path_segment(user_id, "user_id")
         body = {"should_soft_delete": should_soft_delete}
         response = yield JSONRequest(
             method="DELETE", path=["admin", "users", str(user_id)], body=body
