@@ -37,6 +37,13 @@ async def not_found(request: web.Request) -> web.Response:
     return web.Response(status=404, text="missing")
 
 
+async def repeated(request: web.Request) -> web.Response:
+    response = web.Response()
+    response.headers.add("Link", "<a>")
+    response.headers.add("Link", "<b>")
+    return response
+
+
 async def slow(request: web.Request) -> web.Response:
     await asyncio.sleep(1)
     return web.Response()
@@ -48,6 +55,7 @@ async def server() -> AsyncIterator[TestServer]:
     app.router.add_route("*", "/api/items", echo)
     app.router.add_route("*", "/api/missing", not_found)
     app.router.add_route("*", "/api/slow", slow)
+    app.router.add_route("*", "/api/repeated", repeated)
     test_server = TestServer(app)
     await test_server.start_server()
     yield test_server
@@ -110,6 +118,26 @@ async def test_repeated_request_headers_are_joined(server: TestServer) -> None:
             base_url(server), Headers.empty(), get_items_with_repeated_accept()
         )
     assert response.headers.get("x-accept") == "['a, b']"
+
+
+def get_repeated() -> HttpMethod[Response]:
+    return (yield EmptyRequest(path=["repeated"], method="GET"))
+
+
+async def test_repeated_response_headers_are_kept(server: TestServer) -> None:
+    async with AsyncAiohttpSession(aiohttp.ClientSession()) as session:
+        response = await AsyncHttpIO(session).communicate(
+            base_url(server), Headers.empty(), get_repeated()
+        )
+        async with AsyncHttpIO(session).stream(
+            base_url(server),
+            Headers.empty(),
+            EmptyRequest(path=["repeated"], method="GET"),
+        ) as streamed:
+            streamed_links = streamed.headers.get_list("Link")
+    assert response.headers.get_list("Link") == ["<a>", "<b>"]
+    assert response.headers.get("Link") == "<a>, <b>"
+    assert streamed_links == ["<a>", "<b>"]
 
 
 async def record_credentials(request: web.Request) -> web.Response:

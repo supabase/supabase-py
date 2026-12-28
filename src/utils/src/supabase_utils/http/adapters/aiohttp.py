@@ -27,11 +27,18 @@ from ..retry import _is_replayable
 _MAX_REDIRECTS = 10
 
 
+def _headers(response: AioResponse) -> Headers:
+    headers = Headers.empty()
+    for key, value in response.headers.items():
+        headers = headers.set(key, value)
+    return headers
+
+
 async def to_supabase_response(req: Request, resp: AioResponse) -> Response:
     return Response(
         status_code=resp.status,
         content=await resp.read(),
-        headers=Headers.from_mapping(resp.headers),
+        headers=_headers(resp),
         request=req,
     )
 
@@ -162,7 +169,7 @@ class AsyncAiohttpSession:
         sent_request = sent.applied_to(request)
         try:
             yield AsyncStreamedResponse(
-                headers=Headers.from_mapping(response.headers),
+                headers=_headers(response),
                 status_code=response.status,
                 request=sent_request,
                 body=_body(sent_request, response),
