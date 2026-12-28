@@ -43,51 +43,21 @@ def test_package_declares_all(name: str) -> None:
 
 
 @pytest.mark.parametrize(
-    ("package", "names"),
-    [
-        (
-            supabase_auth,
-            [
-                "AuthAPIError",
-                "AuthError",
-                "AuthImplicitGrantRedirectError",
-                "AuthInvalidCredentialsError",
-                "AuthInvalidJWTError",
-                "AuthRetryableError",
-                "AuthSessionMissingError",
-                "AuthUnknownError",
-                "AuthWeakPasswordError",
-                "AuthUserDoesNotExistError",
-            ],
-        ),
-        (postgrest, ["PostgrestAPIError", "PostgrestError"]),
-        (
-            storage3,
-            ["StorageAPIError", "StorageError", "StorageVectorBucketError"],
-        ),
-        (
-            supabase_functions,
-            ["FunctionsError", "FunctionsHTTPError", "FunctionsRelayError"],
-        ),
-        (
-            realtime,
-            [
-                "RealtimeAuthorizationError",
-                "RealtimeChannelJoinError",
-                "RealtimeNotConnectedError",
-                "RealtimeError",
-                "RealtimeTimeoutError",
-            ],
-        ),
-    ],
+    "package", [postgrest, realtime, storage3, supabase_auth, supabase_functions]
 )
-def test_errors_are_exported_from_package_and_supabase(
-    package: ModuleType, names: list[str]
+def test_every_error_of_a_package_is_exported_from_supabase(
+    package: ModuleType,
 ) -> None:
-    for name in names:
-        assert name in package.__all__
-        assert name in supabase.__all__
-        assert getattr(supabase, name) is getattr(package, name)
+    for name in package.__all__:
+        symbol = getattr(package, name)
+        if isinstance(symbol, type) and issubclass(symbol, BaseException):
+            assert name in supabase.__all__, name
+            assert getattr(supabase, name) is symbol
+
+
+def test_channel_states_is_exported_from_supabase() -> None:
+    assert "ChannelStates" in supabase.__all__
+    assert supabase.ChannelStates is realtime.ChannelStates
 
 
 @pytest.mark.parametrize("name", ["create_async_client", "create_client"])
