@@ -43,7 +43,7 @@ def _download_total(headers: Headers) -> int | None:
     """The `Content-Length` of a download, unless the HTTP stack decodes a
     `Content-Encoding`, which makes it count other bytes than the body."""
     encoding = headers.get("Content-Encoding")
-    if encoding is not None and encoding.strip().lower() != "identity":
+    if encoding and encoding.strip().lower() != "identity":
         return None
     return _content_length(headers)
 
@@ -95,7 +95,7 @@ def _range_start(headers: Headers) -> int:
     """The first byte of a partial body, from its `Content-Range` header.
     Rejects an encoded body, whose byte offsets are not those of the file."""
     encoding = headers.get("Content-Encoding")
-    if encoding is not None and encoding.strip().lower() != "identity":
+    if encoding and encoding.strip().lower() != "identity":
         raise StorageError(
             f"The partial download is encoded with {encoding}, so its byte"
             " offsets are not those of the file"

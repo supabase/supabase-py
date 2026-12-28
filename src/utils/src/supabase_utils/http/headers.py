@@ -89,17 +89,17 @@ class Headers:
         return Headers(pmap=self._map.discard(key.lower()))
 
     def get(self, key: str) -> str | None:
-        if vals := self._map.get(key.lower(), None):
+        if (vals := self._map.get(key.lower())) is not None:
             return ", ".join(vals)
         return None
 
     def get_list(self, key: str) -> list[str] | None:
-        if val := self._map.get(key.lower(), None):
+        if (val := self._map.get(key.lower())) is not None:
             return list(val)
         return None
 
     def __getitem__(self, key: str) -> str:
-        if val := self.get(key):
+        if (val := self.get(key)) is not None:
             return val
         raise KeyError(f"'{key}' not found.")
 

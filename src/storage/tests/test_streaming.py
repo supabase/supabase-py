@@ -570,6 +570,15 @@ def test_write_to_resume_rejects_an_encoded_partial_body(tmp_path: Path) -> None
     assert destination.read_bytes() == BODY[:4]
 
 
+def test_write_to_resume_accepts_a_blank_content_encoding(tmp_path: Path) -> None:
+    client = partial_client({"Content-Range": "bytes 4-9/10", "Content-Encoding": ""})
+    destination = tmp_path / "out.txt"
+    destination.write_bytes(BODY[:4])
+    with client.from_("bucket").download_stream("a.txt", offset=4) as download:
+        download.write_to(destination, resume=True)
+    assert destination.read_bytes() == BODY
+
+
 def test_download_rejects_a_partial_body_from_another_offset() -> None:
     client = partial_client({"Content-Range": "bytes 0-5/10"})
     with pytest.raises(StorageError, match="starts at byte 0"):

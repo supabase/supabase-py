@@ -38,12 +38,12 @@ class URLQuery:
         return URLQuery(pmap=self._map.set(key, Vec(value)))
 
     def get(self, key: str) -> str | None:
-        if val := self._map.get(key, None):
+        if (val := self._map.get(key)) is not None:
             return "&".join(str(v) for v in val)
         return None
 
     def get_list(self, key: str) -> list[QueryValue] | None:
-        if val := self._map.get(key, None):
+        if (val := self._map.get(key)) is not None:
             return list(val)
         return None
 
@@ -51,7 +51,7 @@ class URLQuery:
         return key in self._map
 
     def __getitem__(self, key: str) -> str:
-        if val := self.get(key):
+        if (val := self.get(key)) is not None:
             return val
         raise KeyError(f"'{key}' not found.")
 

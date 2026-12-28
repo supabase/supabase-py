@@ -656,10 +656,14 @@ async def test_completes_when_the_response_of_the_last_chunk_is_lost(
 
 
 @use_async
+@pytest.mark.parametrize("object_id", [None, ""])
 async def test_keeps_the_upload_when_the_last_chunk_is_not_confirmed(
-    server: TusServer, use_async: bool
+    server: TusServer, use_async: bool, object_id: str | None
 ) -> None:
-    server.fail[3] = Response(204, headers={"Upload-Offset": "10"})
+    headers = {"Upload-Offset": "10"}
+    if object_id is not None:
+        headers["Supabase-Object-Id"] = object_id
+    server.fail[3] = Response(204, headers=headers)
     store: dict[str, str] = {}
 
     upload = upload_of(server, use_async, store=store)
@@ -799,6 +803,16 @@ def test_rejects_a_path_with_dot_segments(server: TusServer) -> None:
     bucket = server.sync_client().from_("videos")
     with pytest.raises(ValueError, match="dot segments"):
         bucket.resumable_upload("../clip.bin", DATA)
+
+
+@use_async
+async def test_refuses_a_blank_location(server: TusServer, use_async: bool) -> None:
+    server.fail[0] = Response(201, headers={"Location": ""})
+
+    with pytest.raises(StorageError, match="without a location"):
+        await run(upload_of(server, use_async))
+
+    assert server.methods == ["POST"]
 
 
 @use_async

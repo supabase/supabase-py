@@ -66,6 +66,14 @@ def test_getitem() -> None:
         headers["missing"]
 
 
+def test_empty_value_is_present() -> None:
+    headers = Headers.from_mapping({"X-Tenant": ""})
+    assert headers.get("x-tenant") == ""
+    assert headers.get_list("x-tenant") == [""]
+    assert headers["X-Tenant"] == ""
+    assert dict(headers) == {"x-tenant": ""}
+
+
 def test_get_list_of_missing_key_is_none() -> None:
     assert Headers.empty().get_list("missing") is None
 
