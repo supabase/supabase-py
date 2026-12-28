@@ -24,6 +24,7 @@ from .types import _TEXT_SEARCH_OPERATORS, FilterOperator, TextSearchType
 from .utils import (
     _in_members,
     _quote,
+    _quote_reserved_column,
     _sanitize_array_element,
     _sanitize_array_param,
     _sanitize_column,
@@ -1323,6 +1324,8 @@ def _query_parameters(node: _Node[Row]) -> list[tuple[str, str]]:
     match node:
         case _Comparison():
             return [(_key(node), f"{node.token}.{_operand(node)}")]
+        case _EmbedIsNull():
+            return [(_quote_reserved_column(node.column), node.operand)]
         case _Raw():
             return [(node.column, node.operand)]
         case _And():
@@ -1343,6 +1346,8 @@ def _negated_query_parameters(node: _Negatable[Row]) -> list[tuple[str, str]]:
     match node:
         case _Comparison():
             return [(_key(node), f"not.{node.token}.{_operand(node)}")]
+        case _EmbedIsNull():
+            return [(_quote_reserved_column(node.column), f"not.{node.operand}")]
         case _Raw():
             return [(node.column, f"not.{node.operand}")]
         case _And():

@@ -367,6 +367,38 @@ class TestIsNull:
             "reviews": "not.is.null",
         }
 
+    def test_a_relation_keyed_like_a_request_option_is_quoted_at_top_level(
+        self,
+    ) -> None:
+        order = ToOneRelation[ReviewsRow, NovelsRow]("novels", NovelsRow, alias="order")
+        rating = Column[ReviewsRow, int]("rating")
+        request = TableRequest(
+            table=TableDefinition("reviews", ReviewsRow),
+            operation=TableOperation.SELECT,
+            columns=(rating, order.select()),
+            filter=order.is_null()
+            & ~order.is_null()
+            & (order.is_null() | rating.eq(5)),
+        )
+
+        rendered = _render(request).query
+        assert rendered.get("select") == "rating,order:novels(*)"
+        assert rendered.get_list('"order"') == ["is.null", "not.is.null"]
+        assert rendered.get("or") == "(order.is.null,rating.eq.5)"
+        assert rendered.get("order") is None
+
+    def test_in_a_scope_a_relation_keyed_like_a_request_option_is_quoted(
+        self,
+    ) -> None:
+        order = ToOneRelation[ReviewsRow, NovelsRow]("novels", NovelsRow, alias="order")
+        scope = EmbeddedScope(Novels.reviews).where(order.is_null())
+        embed = Novels.reviews.select([Reviews.rating, order.select()])
+
+        assert query(select(embed, scopes=(scope,))) == {
+            "select": "reviews(rating,order:novels(*))",
+            'reviews."order"': "is.null",
+        }
+
     def test_it_needs_the_embed_in_the_select_list(self) -> None:
         request = replace(select(Novels.title), filter=Novels.author.is_null())
 
