@@ -11,7 +11,7 @@ authors = [
   { name = "Andrew Smith", email = "a.smith@silentworks.co.uk" },
 ]
 maintainers = [
-  { name = "Lukas Klingsbo" }
+  { name = "Lukas Klingsbo", email = "lukas.klingsbo@supabase.io" }
 ]
 readme = "README.md"
 license = "MIT"
