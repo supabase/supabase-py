@@ -562,7 +562,7 @@ class AsyncSupabaseAuthMFAClient(SupabaseAuthMFAHttpClient[AsyncHttpIO]):
         response, session = await self._challenge_and_verify(session, factor_id, code)
         await self._session_manager.save_session(session)
         self._session_manager.notify_all_subscribers(
-            AuthStateChange(AuthChangeEvent.TOKEN_REFRESHED, session)
+            AuthStateChange(AuthChangeEvent.MFA_CHALLENGE_VERIFIED, session)
         )
         return response
 
@@ -675,7 +675,7 @@ class SyncSupabaseAuthMFAClient(SupabaseAuthMFAHttpClient[SyncHttpIO]):
         response, session = self._challenge_and_verify(session, factor_id, code)
         self._session_manager.save_session(session)
         self._session_manager.notify_all_subscribers(
-            AuthStateChange(AuthChangeEvent.TOKEN_REFRESHED, session)
+            AuthStateChange(AuthChangeEvent.MFA_CHALLENGE_VERIFIED, session)
         )
         return response
 

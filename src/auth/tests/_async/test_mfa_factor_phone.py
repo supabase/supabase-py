@@ -6,7 +6,7 @@ from supabase_utils.http.adapters.httpx import AsyncHttpxSession
 from supabase_utils.types import JSON
 
 from supabase_auth import AsyncSupabaseAuthClient
-from supabase_auth.types import Session
+from supabase_auth.types import AuthChangeEvent, AuthStateChange, Session
 
 PHONE_FACTOR_ID = UUID("17a27e7e-8d2d-4a40-8614-e68e39c50891")
 TOTP_FACTOR_ID = UUID("149a70cd-f90a-4c4a-9705-5d379bd8dacb")
@@ -73,7 +73,7 @@ async def test_list_factors_preserves_the_phone_number() -> None:
     assert [factor.id for factor in factors.all] == [PHONE_FACTOR_ID, TOTP_FACTOR_ID]
 
 
-async def test_challenge_and_verify_sends_the_ids() -> None:
+async def test_challenge_and_verify_sends_the_ids_and_notifies() -> None:
     requests: list[Request] = []
 
     def handler(request: Request) -> Response:
@@ -93,6 +93,8 @@ async def test_challenge_and_verify_sends_the_ids() -> None:
         auto_refresh_token=False,
     )
     await client._session_manager.save_session(Session.model_validate(SESSION))
+    changes: list[AuthStateChange] = []
+    client.on_auth_state_change(changes.append)
 
     response = await client.mfa.challenge_and_verify(TOTP_FACTOR_ID, "123456")
 
@@ -105,3 +107,4 @@ async def test_challenge_and_verify_sends_the_ids() -> None:
         "challenge_id": str(CHALLENGE_ID),
     }
     assert response.user.id == USER_ID
+    assert changes[-1].event is AuthChangeEvent.MFA_CHALLENGE_VERIFIED
