@@ -37,7 +37,7 @@ def admin_client(logout: Handler) -> tuple[SyncSupabaseAuthAdmin, list[Request]]
 
     client = SyncSupabaseAuthAdmin(
         url="https://example.supabase.co/auth/v1",
-        default_headers={"Authorization": "Bearer service-role-key"},
+        headers={"Authorization": "Bearer service-role-key"},
         http_session=HttpxSession(client=Client(transport=MockTransport(handler))),
     )
     return client, requests

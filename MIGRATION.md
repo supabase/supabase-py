@@ -168,7 +168,15 @@ This covers `PostgrestClientOptions`, `AuthClientOptions`,
 `postgres_changes_bindings` and `PostgresChangesBinding.select` are tuples.
 
 The client constructors of `supabase_auth`, `postgrest`, `storage3` and
-`supabase_functions` accept any `Mapping` for `headers`.
+`supabase_functions` take the URL and the HTTP session positionally and every
+other argument by keyword. `headers` is optional and accepts any `Mapping`.
+
+| Before                                                | After                                                   |
+| ----------------------------------------------------- | ------------------------------------------------------- |
+| `AsyncPostgrestClient(base_url=url, headers=headers)` | `AsyncPostgrestClient(url, session, headers=headers)`   |
+| `AsyncStorageClient(url, headers)`                    | `AsyncStorageClient(url, session, headers=headers)`     |
+| `AsyncFunctionsClient(url, headers)`                  | `AsyncFunctionsClient(url, session, headers=headers)`   |
+| `AsyncGoTrueAdminAPI(url=url, headers=headers)`       | `AsyncSupabaseAuthAdmin(url, session, headers=headers)` |
 
 ## Renamed names
 
@@ -936,8 +944,8 @@ vector `list_buckets()`, `list_indexes()` and `list()`, and of `query()` after
 ### Removed parameters and types
 
 - `AsyncStorageClient` and `SyncStorageClient` no longer take the ignored
-  `timeout`: `SyncStorageClient(url, headers, session, 20)` is
-  `SyncStorageClient(url, headers, session, request_timeout=20)`.
+  `timeout`: `SyncStorageClient(url, headers, timeout=20)` is
+  `SyncStorageClient(url, session, headers=headers, request_timeout=20)`.
 - The unused `storage3.types.SearchV2Options` and `storage3.types.UploadData`
   are removed.
 

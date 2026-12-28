@@ -81,7 +81,7 @@ class PostgrestClient[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
         schema: str = "public",
     ) -> None:
         if not is_http_url(base_url):
-            raise ValueError("base_url must be a valid HTTP URL string")
+            raise ValueError("url must be a valid HTTP URL string")
         supabase_headers = Headers.supabase_client_headers("postgrest", __version__)
         self.executor: HttpIO = executor
         self.base_url = base_url
@@ -558,10 +558,10 @@ class PostgrestClient[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
 class AsyncPostgrestClient(PostgrestClient[AsyncHttpIO]):
     def __init__(
         self,
-        base_url: str,
+        url: str,
         http_session: AsyncHttpSession,
-        headers: Mapping[str, str] | None = None,
         *,
+        headers: Mapping[str, str] | None = None,
         schema: str = "public",
         request_timeout: float | None = None,
         retry: bool = True,
@@ -570,7 +570,7 @@ class AsyncPostgrestClient(PostgrestClient[AsyncHttpIO]):
         """Create a PostgREST client.
 
         Args:
-            base_url: The URL of the PostgREST service.
+            url: The URL of the PostgREST service.
             http_session: The HTTP session that sends the requests.
             headers: Headers sent with every request.
             schema: The Postgres schema to query.
@@ -595,7 +595,7 @@ class AsyncPostgrestClient(PostgrestClient[AsyncHttpIO]):
                 retry=DatabaseRetry(enabled=retry),
                 originate_traces=originate_traces,
             ),
-            base_url=URL(base_url),
+            base_url=URL(url),
             default_headers=user_headers,
             schema=schema,
         )
@@ -608,7 +608,7 @@ class AsyncPostgrestClient(PostgrestClient[AsyncHttpIO]):
         """
         client = AsyncPostgrestClient(
             http_session=_SharedAsyncHttpSession(self.executor.session),
-            base_url=str(self.base_url),
+            url=str(self.base_url),
             headers=dict(self.default_headers),
             schema=schema,
             request_timeout=self.executor.request_timeout,
@@ -638,10 +638,10 @@ class AsyncPostgrestClient(PostgrestClient[AsyncHttpIO]):
 class SyncPostgrestClient(PostgrestClient[SyncHttpIO]):
     def __init__(
         self,
-        base_url: str,
+        url: str,
         http_session: HttpSession,
-        headers: Mapping[str, str] | None = None,
         *,
+        headers: Mapping[str, str] | None = None,
         schema: str = "public",
         request_timeout: float | None = None,
         retry: bool = True,
@@ -650,7 +650,7 @@ class SyncPostgrestClient(PostgrestClient[SyncHttpIO]):
         """Create a PostgREST client.
 
         Args:
-            base_url: The URL of the PostgREST service.
+            url: The URL of the PostgREST service.
             http_session: The HTTP session that sends the requests.
             headers: Headers sent with every request.
             schema: The Postgres schema to query.
@@ -675,7 +675,7 @@ class SyncPostgrestClient(PostgrestClient[SyncHttpIO]):
                 retry=DatabaseRetry(enabled=retry),
                 originate_traces=originate_traces,
             ),
-            base_url=URL(base_url),
+            base_url=URL(url),
             default_headers=user_headers,
             schema=schema,
         )
@@ -703,7 +703,7 @@ class SyncPostgrestClient(PostgrestClient[SyncHttpIO]):
         session open.
         """
         client = SyncPostgrestClient(
-            base_url=str(self.base_url),
+            url=str(self.base_url),
             headers=dict(self.default_headers),
             schema=schema,
             http_session=_SharedHttpSession(self.executor.session),

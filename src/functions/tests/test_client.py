@@ -224,7 +224,7 @@ def test_invoke_without_request_timeout_leaves_it_to_the_http_client(
     valid_url: str,
 ) -> None:
     session = RecordingSession()
-    SyncFunctionsClient(url=valid_url, headers={}, http_session=session).invoke("hello")
+    SyncFunctionsClient(url=valid_url, http_session=session).invoke("hello")
     assert session.requests[0].timeout is None
 
 
@@ -232,7 +232,6 @@ def test_invalid_request_timeout_is_rejected(valid_url: str) -> None:
     with pytest.raises(ValueError, match="positive number of seconds"):
         SyncFunctionsClient(
             url=valid_url,
-            headers={},
             http_session=RecordingSession(),
             request_timeout=0,
         )
@@ -263,11 +262,10 @@ def sleeps(monkeypatch: pytest.MonkeyPatch) -> list[float]:
 def test_clients_pass_the_retry_policy_to_their_executor(valid_url: str) -> None:
     policy = RetryPolicy(max_retries=1)
     sync_client = SyncFunctionsClient(
-        url=valid_url, headers={}, http_session=RecordingSession(), retry=policy
+        url=valid_url, http_session=RecordingSession(), retry=policy
     )
     async_client = AsyncFunctionsClient(
         url=valid_url,
-        headers={},
         http_session=AsyncMockHttpClient(b"", 200),
         retry=policy,
     )
@@ -283,7 +281,7 @@ def test_clients_pass_the_retry_policy_to_their_executor(valid_url: str) -> None
     assert created.executor.retry_policy is policy
     assert (
         SyncFunctionsClient(
-            url=valid_url, headers={}, http_session=RecordingSession()
+            url=valid_url, http_session=RecordingSession()
         ).executor.retry_policy
         == RetryPolicy()
     )
@@ -294,7 +292,7 @@ def test_post_invocation_is_not_retried_by_default(
 ) -> None:
     session = FlakySession(failures=1)
     client = SyncFunctionsClient(
-        url=valid_url, headers={}, http_session=session, retry=RetryPolicy(jitter=0)
+        url=valid_url, http_session=session, retry=RetryPolicy(jitter=0)
     )
     with pytest.raises(FunctionsHTTPError):
         client.invoke("hello")
@@ -305,7 +303,7 @@ def test_post_invocation_is_not_retried_by_default(
 def test_get_invocation_is_retried(valid_url: str, sleeps: list[float]) -> None:
     session = FlakySession(failures=2)
     client = SyncFunctionsClient(
-        url=valid_url, headers={}, http_session=session, retry=RetryPolicy(jitter=0)
+        url=valid_url, http_session=session, retry=RetryPolicy(jitter=0)
     )
     response = client.invoke("hello", method="GET")
     assert response.status_code == 200
@@ -322,7 +320,7 @@ def test_invocation_opted_in_with_retry_true_is_retried(
 ) -> None:
     session = FlakySession(failures=1)
     client = SyncFunctionsClient(
-        url=valid_url, headers={}, http_session=session, retry=RetryPolicy(jitter=0)
+        url=valid_url, http_session=session, retry=RetryPolicy(jitter=0)
     )
     client.invoke("hello", body={"n": 1}, retry=True)
     assert [r.method for r in session.requests] == ["POST", "POST"]
@@ -334,7 +332,7 @@ def test_invocation_with_retry_false_is_not_retried(
     valid_url: str, sleeps: list[float]
 ) -> None:
     session = FlakySession(failures=1)
-    client = SyncFunctionsClient(url=valid_url, headers={}, http_session=session)
+    client = SyncFunctionsClient(url=valid_url, http_session=session)
     with pytest.raises(FunctionsHTTPError):
         client.invoke("hello", method="GET", retry=False)
     assert len(session.requests) == 1
@@ -346,7 +344,7 @@ def test_invocation_retry_policy_replaces_the_one_of_the_client(
 ) -> None:
     session = FlakySession(failures=3)
     client = SyncFunctionsClient(
-        url=valid_url, headers={}, http_session=session, retry=RetryPolicy(jitter=0)
+        url=valid_url, http_session=session, retry=RetryPolicy(jitter=0)
     )
     own = RetryPolicy(max_retries=1, base_delay=3, jitter=0)
     with pytest.raises(FunctionsHTTPError):
@@ -358,7 +356,7 @@ def test_invocation_retry_policy_replaces_the_one_of_the_client(
 def test_invoke_stream_sends_the_request_of_invoke(valid_url: str) -> None:
     session = RecordingSession()
     client = SyncFunctionsClient(
-        url=valid_url, headers={}, http_session=session, request_timeout=30
+        url=valid_url, http_session=session, request_timeout=30
     )
     arguments: dict[str, Any] = {
         "body": {"prompt": "Hi"},

@@ -164,7 +164,7 @@ def secret_key_api_client(
 ) -> Generator[SyncSupabaseAuthAdmin]:
     with SyncSupabaseAuthAdmin(
         url=AUTH_URL,
-        default_headers={
+        headers={
             "Authorization": f"Bearer {SECRET_KEY_JWT}",
         },
         http_session=request.param(),

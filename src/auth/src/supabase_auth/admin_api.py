@@ -60,7 +60,7 @@ from .types import (
 from .version import __version__
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncIterator, Iterator
+    from collections.abc import AsyncIterator, Iterator, Mapping
     from types import TracebackType
     from uuid import UUID
 
@@ -761,8 +761,8 @@ class SyncSupabaseAuthAdmin(SupabaseAuthAdmin[SyncHttpIO]):
         self,
         url: str,
         http_session: HttpSession,
-        default_headers: dict[str, str] | None = None,
         *,
+        headers: Mapping[str, str] | None = None,
         request_timeout: float | None = None,
         retry: RetryPolicy | None = None,
         originate_traces: bool = True,
@@ -775,8 +775,8 @@ class SyncSupabaseAuthAdmin(SupabaseAuthAdmin[SyncHttpIO]):
                 originate_traces=originate_traces,
             ),
             base_url=URL(url),
-            default_headers=Headers.from_mapping(default_headers)
-            if default_headers
+            default_headers=Headers.from_mapping(headers)
+            if headers
             else Headers.empty(),
         )
 
@@ -820,8 +820,8 @@ class AsyncSupabaseAuthAdmin(SupabaseAuthAdmin[AsyncHttpIO]):
         self,
         url: str,
         http_session: AsyncHttpSession,
-        default_headers: dict[str, str] | None = None,
         *,
+        headers: Mapping[str, str] | None = None,
         request_timeout: float | None = None,
         retry: RetryPolicy | None = None,
         originate_traces: bool = True,
@@ -834,8 +834,8 @@ class AsyncSupabaseAuthAdmin(SupabaseAuthAdmin[AsyncHttpIO]):
                 originate_traces=originate_traces,
             ),
             base_url=URL(url),
-            default_headers=Headers.from_mapping(default_headers)
-            if default_headers
+            default_headers=Headers.from_mapping(headers)
+            if headers
             else Headers.empty(),
         )
 

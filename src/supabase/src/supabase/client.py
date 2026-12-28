@@ -1028,7 +1028,7 @@ class AsyncClient(SupabaseClient[AsyncHttpIO, AsyncSupportedStorage]):
         client = AsyncSupabaseAuthAdmin(
             str(self.auth_url),
             _SharedAsyncHttpSession(self.http_session),
-            self._auth_admin_headers(),
+            headers=self._auth_admin_headers(),
             request_timeout=self._timeout_for(self._auth_options),
             retry=self._retry_for(self._auth_options.retry),
             originate_traces=self._originate_traces,
@@ -1378,7 +1378,7 @@ class Client(SupabaseClient[SyncHttpIO, SyncSupportedStorage]):
         client = SyncSupabaseAuthAdmin(
             str(self.auth_url),
             _SharedHttpSession(self.http_session),
-            self._auth_admin_headers(),
+            headers=self._auth_admin_headers(),
             request_timeout=self._timeout_for(self._auth_options),
             retry=self._retry_for(self._auth_options.retry),
             originate_traces=self._originate_traces,

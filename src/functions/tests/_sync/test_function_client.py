@@ -78,7 +78,6 @@ def client_returning(
 def test_init_with_valid_params() -> None:
     client = SyncFunctionsClient(
         url="https://supabase.com",
-        headers={},
         http_session=MockHttpClient(b"", 200),
     )
     assert "X-Client-Info" in client.default_headers
@@ -91,9 +90,7 @@ def test_init_with_valid_params() -> None:
 @pytest.mark.parametrize("invalid_url", ["not-a-url", "ftp://invalid.com", ""])
 def test_init_with_invalid_url(invalid_url: str) -> None:
     with pytest.raises(Exception, match="url must be a valid HTTP URL string"):
-        SyncFunctionsClient(
-            url=invalid_url, headers={}, http_session=MockHttpClient(b"", 200)
-        )
+        SyncFunctionsClient(url=invalid_url, http_session=MockHttpClient(b"", 200))
 
 
 def test_set_auth_valid_token() -> None:

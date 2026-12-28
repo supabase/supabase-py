@@ -38,8 +38,6 @@ async def postgrest_client(
     request: pytest.FixtureRequest,
 ) -> AsyncIterable[AsyncPostgrestClient]:
     async with AsyncPostgrestClient(
-        base_url=REST_URL,
-        schema=SCHEMA,
-        http_session=request.param(),
+        url=REST_URL, schema=SCHEMA, http_session=request.param()
     ) as client:
         yield client

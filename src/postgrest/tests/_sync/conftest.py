@@ -32,8 +32,6 @@ def postgrest_client(
     request: pytest.FixtureRequest,
 ) -> Iterable[SyncPostgrestClient]:
     with SyncPostgrestClient(
-        base_url=REST_URL,
-        schema=SCHEMA,
-        http_session=request.param(),
+        url=REST_URL, schema=SCHEMA, http_session=request.param()
     ) as client:
         yield client

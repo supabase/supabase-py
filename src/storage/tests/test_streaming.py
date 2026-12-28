@@ -75,14 +75,12 @@ class Storage:
     def sync_client(self) -> SyncStorageClient:
         return SyncStorageClient(
             STORAGE_URL,
-            {},
             http_session=HttpxSession(Client(transport=MockTransport(self))),
         )
 
     def async_client(self) -> AsyncStorageClient:
         return AsyncStorageClient(
             STORAGE_URL,
-            {},
             http_session=AsyncHttpxSession(AsyncClient(transport=MockTransport(self))),
         )
 
@@ -505,7 +503,6 @@ def test_write_to_resume_rejects_an_invalid_content_range(
 
     client = SyncStorageClient(
         STORAGE_URL,
-        {},
         http_session=HttpxSession(Client(transport=MockTransport(handler))),
     )
     destination = tmp_path / "out.txt"
@@ -527,7 +524,6 @@ def test_write_to_resume_accepts_a_valid_content_range(
 
     client = SyncStorageClient(
         STORAGE_URL,
-        {},
         http_session=HttpxSession(Client(transport=MockTransport(handler))),
     )
     destination = tmp_path / "out.txt"
@@ -545,7 +541,6 @@ def partial_client(
 
     return SyncStorageClient(
         STORAGE_URL,
-        {},
         http_session=HttpxSession(Client(transport=MockTransport(handler))),
     )
 

@@ -30,7 +30,7 @@ def storage(request: pytest.FixtureRequest) -> Generator[SyncStorageClient]:
     assert key is not None, "Must provide SUPABASE_TEST_KEY environment variable"
     with SyncStorageClient(
         url,
-        {
+        headers={
             "apiKey": key,
             "Authorization": f"Bearer {key}",
         },

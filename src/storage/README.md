@@ -29,7 +29,7 @@ Older releases ignore the `list_buckets()` arguments and return every bucket.
 
 ## Usage
 
-The client takes the storage URL, the headers to send and the HTTP session.
+The client takes the storage URL, the HTTP session and the headers to send.
 Leaving the context manager, or calling `aclose()` (`close()` on the sync
 client), closes the session:
 
@@ -47,7 +47,9 @@ headers = {"apikey": key, "Authorization": f"Bearer {key}"}
 
 async def main() -> None:
     session = AsyncHttpxSession(AsyncClient())
-    async with AsyncStorageClient(url, headers, session) as storage_client:
+    async with AsyncStorageClient(
+        url, session, headers=headers
+    ) as storage_client:
         print(await storage_client.list_buckets())
 
 

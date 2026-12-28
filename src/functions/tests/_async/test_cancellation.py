@@ -86,7 +86,6 @@ async def client(
     async with session_factory() as session:
         yield AsyncFunctionsClient(
             url=str(server.make_url("/functions/v1")),
-            headers={},
             http_session=session,
             retry=RetryPolicy(base_delay=RETRY_DELAY, jitter=0),
         )

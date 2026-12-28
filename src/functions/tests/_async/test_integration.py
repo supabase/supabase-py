@@ -56,8 +56,8 @@ async def functions(
 ) -> AsyncGenerator[AsyncFunctionsClient]:
     async with AsyncFunctionsClient(
         FUNCTIONS_URL,
-        {"Authorization": f"Bearer {SERVICE_ROLE_KEY}"},
         session(),
+        headers={"Authorization": f"Bearer {SERVICE_ROLE_KEY}"},
     ) as client:
         yield client
 
@@ -243,7 +243,7 @@ async def test_request_timeout(functions: AsyncFunctionsClient) -> None:
 
 
 async def test_unreachable_runtime(session: Callable[[], AsyncHttpSession]) -> None:
-    async with AsyncFunctionsClient(UNREACHABLE_URL, {}, session()) as client:
+    async with AsyncFunctionsClient(UNREACHABLE_URL, session()) as client:
         with pytest.raises(SupabaseTransportError) as error:
             await client.invoke("echo", retry=False)
 

@@ -34,7 +34,6 @@ def flaky_transport(
 def sync_client(transport: MockTransport, max_retries: int = 2) -> SyncStorageClient:
     return SyncStorageClient(
         STORAGE_URL,
-        {},
         http_session=HttpxSession(Client(transport=transport)),
         max_retries=max_retries,
     )
@@ -132,7 +131,6 @@ async def test_async_client_takes_a_retry_count(
     async with AsyncClient(transport=flaky_transport(seen, 5)) as http_client:
         client = AsyncStorageClient(
             STORAGE_URL,
-            {},
             http_session=AsyncHttpxSession(http_client),
             max_retries=1,
         )
