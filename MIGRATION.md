@@ -183,6 +183,7 @@ operators, and Python idioms such as `params` and `kwargs`.
 | -------------------- | ---------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
 | `realtime`           | `connect_once(hb_interval=..., hb_timeout=...)`                  | `connect_once(heartbeat_interval=..., heartbeat_timeout=...)`                        |
 | `realtime`           | `RealtimeClient(ws_connection, hb_interval=..., hb_timeout=...)` | `RealtimeClient(url, token_callback, heartbeat_interval=..., heartbeat_timeout=...)` |
+| `realtime`           | `RealtimeClient(url, timeout=...)`, `RealtimeClient.timeout`     | `RealtimeClient(url, request_timeout=...)`, `RealtimeClient.request_timeout`         |
 | `realtime`           | `RealtimeClient.hb_interval`                                     | `RealtimeClient.heartbeat_interval`                                                  |
 | `realtime`           | `connect_once.ws`                                                | Removed, `connect_once.client` holds the connected `RealtimeClient`                  |
 | `realtime`           | `RealtimeClient.channel(topic, params=...)`                      | `RealtimeClient.channel(topic, options=...)`                                         |
@@ -1047,12 +1048,13 @@ async for message in channel.messages():
   seconds and must be positive, or `ValueError` is raised.
 - `subscribe()`, `unsubscribe()`, `track()`, `untrack()` and an acknowledged
   `send_broadcast()` raise `RealtimeTimeoutError`, also a `TimeoutError`, when
-  the server does not reply within `timeout` seconds, 10 by default, instead of
-  waiting forever. A join that times out is left.
+  the server does not reply within `request_timeout` seconds, 10 by default,
+  instead of waiting forever. A join that times out is left.
 - Each `messages()` iterator keeps at most `max_queued_messages` unread
   messages, 1000 by default, dropping the oldest with a warning.
-- Pass `timeout` and `max_queued_messages` to `connect_once`, `RealtimeClient`
-  or `RealtimeClientOptions`.
+- Pass `request_timeout` and `max_queued_messages` to `connect_once`,
+  `RealtimeClient` or `RealtimeClientOptions`. Every argument of `connect_once`
+  and `RealtimeClient` after `token_callback` is keyword-only.
 
 ### Broadcasts need a joined channel
 
@@ -1061,7 +1063,7 @@ the channel is not joined. With `ack=True`, it raises
 `RealtimePushRejectedError` when the server rejects the broadcast. To broadcast
 without subscribing, call `http_send()`.
 
-`http_send()` no longer takes `timeout`; the client `timeout` or an
+`http_send()` no longer takes `timeout`; the client `request_timeout` or an
 `asyncio.timeout()` bounds it. It uses the `http_session` of the client and
 raises `RealtimeAPIError` or `RealtimeTimeoutError` instead of
 `RealtimeHTTPError`. Its payload is a JSON object or bytes. A `RealtimeClient`
