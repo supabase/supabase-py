@@ -9,7 +9,7 @@ authors = [
   { name = "Anand Krishna" , email="anand2312@proton.me"},
 ]
 maintainers = [
-  { name = "Leonardo Santiago", email = "leonardo.santiago@supabase.io" }
+  { name = "Lukas Klingsbo" }
 ]
 classifiers = [
   "Programming Language :: Python :: 3",
