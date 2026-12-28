@@ -440,10 +440,10 @@ class BaseResumableUpload[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
         self._offset = self.size
         self._report(self.size)
         self._response = UploadResponse(
-            id=response.headers.get("supabase-object-id"),
+            id=response.headers.get("supabase-object-id") or None,
             path=self.path,
             full_path=f"{self.bucket_id}/{self.path}",
-            version=response.headers.get("supabase-object-version-id"),
+            version=response.headers.get("supabase-object-version-id") or None,
         )
         return self._response
 
@@ -478,7 +478,7 @@ class BaseResumableUpload[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
 
     def _created(self, request: _TusRequest, response: Response) -> str:
         location = response.headers.get("Location")
-        if location is None:
+        if not location:
             raise StorageError(
                 "Storage created the resumable upload without a location"
             )
@@ -568,7 +568,7 @@ class BaseResumableUpload[HttpIO: (SyncHttpIO, AsyncHttpIO)]:
                     retries = 0
                     failing_since = None
                 if offset >= self.size:
-                    if response.headers.get("supabase-object-id") is not None:
+                    if response.headers.get("supabase-object-id"):
                         return self._complete(response)
                     raise StorageError(
                         "Storage received every byte of the resumable upload "
