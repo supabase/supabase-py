@@ -1,5 +1,7 @@
+import inspect
 from collections.abc import Callable
 
+import pytest
 from httpx import AsyncClient, Client, MockTransport, Request, Response
 from pydantic import BaseModel
 from supabase_utils.http.adapters.httpx import AsyncHttpxSession, HttpxSession
@@ -78,3 +80,10 @@ async def test_async_schema_switches_replace_the_profile_headers() -> None:
         await other.from_("items").insert({"id": 1}).execute()
 
     assert [sent_headers(request) for request in seen] == EXPECTED
+
+
+@pytest.mark.parametrize("client", [AsyncPostgrestClient, SyncPostgrestClient])
+def test_schema_is_keyword_only(client: type) -> None:
+    parameter = inspect.signature(client).parameters["schema"]
+
+    assert parameter.kind is inspect.Parameter.KEYWORD_ONLY
