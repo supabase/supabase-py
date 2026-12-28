@@ -4,7 +4,6 @@ import base64
 import hashlib
 import secrets
 import string
-import uuid
 from base64 import urlsafe_b64decode
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -49,6 +48,8 @@ from .types import (
 )
 
 if TYPE_CHECKING:
+    import uuid
+
     from supabase_utils.http.request import Response
     from supabase_utils.types import JSON
 
@@ -367,21 +368,6 @@ def _verify_signature(decoded: DecodedJWT, jwk: JWK, bound: str) -> bool | None:
         return key.Algorithm.verify(signing_input, key.key, decoded.signature)
     except UnsupportedAlgorithm:
         return None
-
-
-def is_valid_uuid(value: str) -> bool:
-    try:
-        uuid.UUID(value)
-        return True
-    except ValueError:
-        return False
-
-
-def validate_uuid(id: uuid.UUID | str | None) -> None:
-    if id is None:
-        raise ValueError("Invalid id, id is None")
-    if not is_valid_uuid(str(id)):
-        raise ValueError(f"Invalid id, '{id}' is not a valid uuid")
 
 
 def _validate_path_segment(value: uuid.UUID | str, name: str) -> None:
