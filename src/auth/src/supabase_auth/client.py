@@ -152,7 +152,7 @@ class SupabaseAuthHttpClient[
     default_headers: Headers
     _session_manager: SessionManager
     _jwks: JWKSet
-    flow_type: AuthFlowType = "implicit"
+    flow_type: AuthFlowType = "pkce"
     append_flow_id_to_redirects: bool = False
     _jwks_ttl: float = 600
     _jwks_cached_at: float | None = None
@@ -633,7 +633,7 @@ class AsyncSupabaseAuthClient(
         storage_key: str = STORAGE_KEY,
         auto_refresh_token: bool = True,
         storage: AsyncSupportedStorage | None = None,
-        flow_type: AuthFlowType = "implicit",
+        flow_type: AuthFlowType = "pkce",
         append_flow_id_to_redirects: bool = False,
         request_timeout: float | None = None,
         retry: RetryPolicy | None = None,
@@ -1756,7 +1756,7 @@ class SyncSupabaseAuthClient(SupabaseAuthHttpClient[SyncHttpIO, _SyncSessionMana
         storage_key: str = STORAGE_KEY,
         auto_refresh_token: bool = True,
         storage: SyncSupportedStorage | None = None,
-        flow_type: AuthFlowType = "implicit",
+        flow_type: AuthFlowType = "pkce",
         append_flow_id_to_redirects: bool = False,
         request_timeout: float | None = None,
         retry: RetryPolicy | None = None,

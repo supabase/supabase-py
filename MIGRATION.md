@@ -667,6 +667,11 @@ The URL and the HTTP session are positional and required. `AsyncHttpxSession`
 and `HttpxSession` are in `supabase_utils.http.adapters.httpx` and wrap an httpx
 client.
 
+### Standalone auth clients use PKCE
+
+`AsyncSupabaseAuthClient` and `SyncSupabaseAuthClient` default to the PKCE flow,
+like the supabase client. Pass `flow_type="implicit"` to keep the implicit flow.
+
 ### The admin API is `auth_admin`
 
 The auth client has no `admin`. The admin client is `auth_admin` on the supabase

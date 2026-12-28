@@ -151,6 +151,18 @@ async def test_email_sign_up_pkce_sends_code_challenge() -> None:
     )
 
 
+async def test_flow_type_defaults_to_pkce() -> None:
+    client = AsyncSupabaseAuthClient(
+        url="https://example.supabase.co/auth/v1",
+        http_session=AsyncHttpxSession(client=AsyncClient()),
+        auto_refresh_token=False,
+    )
+    response = await client.sign_in_with_oauth(provider="github")
+
+    assert response.flow_id
+    assert "code_challenge" in URL(response.url).query
+
+
 async def test_email_sign_up_implicit_omits_code_challenge() -> None:
     requests: list[Request] = []
     client = mock_client(USER, requests, flow_type="implicit")
