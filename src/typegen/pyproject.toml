@@ -2,6 +2,9 @@
 name = "supabase_typegen"
 version = "3.0.0-a7" # {x-release-please-version}
 description = "Generates the typed tables and functions of a Supabase database for supabase-py."
+authors = [
+  { name = "Lukas Klingsbo", email = "lukas.klingsbo@supabase.io" }
+]
 maintainers = [
   { name = "Lukas Klingsbo", email = "lukas.klingsbo@supabase.io" }
 ]
