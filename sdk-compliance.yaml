@@ -695,6 +695,7 @@ features:
     supporting_symbols:
       - SelectRequestBuilder
       - SelectRequestBuilder.head
+      - SelectRequestBuilder.select
       - QueryRequestBuilder
       - QueryRequestBuilder.execute
       - APIResponse
