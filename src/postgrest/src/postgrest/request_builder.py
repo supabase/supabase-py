@@ -478,15 +478,21 @@ def _select_returned(request: PostgrestRequest, *columns: str) -> PostgrestReque
     """`request` asking the rows it affects back, with `columns` as its
     `select` list: `Prefer: return=representation` replaces any other
     `return=` preference, and the list is cleaned as `pre_select` does."""
-    _, params, _, _ = pre_select(*columns, count=None)
-    query = request.query.set("select", params["select"])
+    request = _selecting(request, *columns)
     if prefer_headers := request.headers.get_list("Prefer"):
         prefer_headers = [h for h in prefer_headers if not h.startswith("return=")]
         prefer_headers.append("return=representation")
         headers = request.headers.override("Prefer", ",".join(prefer_headers))
     else:
         headers = request.headers.set("Prefer", "return=representation")
-    return replace(request, query=query, headers=headers)
+    return replace(request, headers=headers)
+
+
+def _selecting(request: PostgrestRequest, *columns: str) -> PostgrestRequest:
+    """`request` with `columns` as its `select` list, replacing any earlier
+    one, cleaned as `pre_select` does."""
+    _, params, _, _ = pre_select(*columns, count=None)
+    return replace(request, query=request.query.override("select", params["select"]))
 
 
 def _max_affected(request: PostgrestRequest, value: int) -> PostgrestRequest:
@@ -2013,6 +2019,20 @@ class RPCFilterRequestBuilder[HttpIO: (SyncHttpIO, AsyncHttpIO)](
 class SelectRequestBuilder[HttpIO: (SyncHttpIO, AsyncHttpIO)](
     QueryRequestBuilder[HttpIO], BaseSelectRequestBuilder
 ):
+    @override
+    def select(self, *columns: str) -> Self:
+        """Choose the columns of the returned rows, replacing the ones chosen
+        before.
+
+        Args:
+            *columns: The names of the columns to return, all of them when
+                none is given.
+
+        Returns:
+            A copy of this query returning `columns`.
+        """
+        return replace(self, request=_selecting(self.request, *columns))
+
     def head(self) -> HeadRequestBuilder[HttpIO]:
         """Send a `HEAD` request, which carries no rows back. See `count()`
         to count rows without reading them.

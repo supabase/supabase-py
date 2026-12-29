@@ -207,6 +207,30 @@ def test_mutation_builders_return_copies() -> None:
     assert update.request.headers.get_list("prefer") == ["return=minimal"]
 
 
+def test_select_replaces_the_columns_of_a_select() -> None:
+    seen: list[Request] = []
+    with recording_client(seen) as client:
+        base = client.table("countries").select("nicename")
+        base.select("iso").execute()
+        base.execute()
+
+    assert [query_parameters(request) for request in seen] == [
+        [("select", "iso")],
+        [("select", "nicename")],
+    ]
+    assert all("prefer" not in request.headers for request in seen)
+
+
+def test_select_replaces_the_columns_a_write_returns() -> None:
+    with recording_client([]) as client:
+        insert = client.table("items").insert({"name": "x"}).select("id")
+        update = client.table("items").update({"name": "x"}).select("id")
+
+    for query in (insert.select("name"), update.select("name")):
+        assert query.request.query.get_list("select") == ["name"]
+        assert query.request.headers.get_list("prefer") == ["return=representation"]
+
+
 def test_rpc_builders_return_copies() -> None:
     with recording_client([]) as client:
         rpc = client.rpc("hello", {})
