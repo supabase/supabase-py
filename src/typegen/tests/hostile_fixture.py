@@ -295,6 +295,7 @@ OPTIONS_SCHEMA: JsonObject = {
         "class": {"type": "string", "description": 'Ends in """'},
         "it's": {"type": "integer"},
         "model_config": {"type": "boolean"},
+        "model_dump_mode": {"type": "string"},
         "str": {"type": "number"},
         "a-b": {"type": "string"},
         "a_b": {"type": "string"},
@@ -541,6 +542,14 @@ def hostile_metadata() -> JsonObject:
             column(CLASS_TABLE, "public", "class", "layers", "_jsonb", nullable=True),
             column(
                 CLASS_TABLE, "public", "class", "model_config", "text", nullable=True
+            ),
+            column(
+                CLASS_TABLE,
+                "public",
+                "class",
+                "model_validated_at",
+                "timestamptz",
+                nullable=True,
             ),
             column(
                 CLASS_TABLE,

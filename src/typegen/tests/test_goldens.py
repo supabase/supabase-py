@@ -15,6 +15,7 @@ import re
 import runpy
 import subprocess
 import sys
+import warnings
 from pathlib import Path
 
 import pytest
@@ -137,6 +138,12 @@ def test_modules_only_annotations_use_are_imported_for_type_checking(
 @pytest.mark.parametrize("name", FIXTURES)
 def test_golden_imports(name: str) -> None:
     importlib.import_module(f"tests.goldens.{name}")
+
+
+@pytest.mark.parametrize("name", FIXTURES)
+def test_golden_runs_without_warnings(name: str) -> None:
+    with warnings.catch_warnings(action="error"):
+        runpy.run_path(str(GOLDENS / f"{name}.py"))
 
 
 def test_no_field_shadows_an_attribute_of_base_model() -> None:

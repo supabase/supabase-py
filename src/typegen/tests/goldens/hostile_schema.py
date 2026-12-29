@@ -359,7 +359,7 @@ class ChecksOptions(BaseModel):
     after a line separator
     """
 
-    model_config = ConfigDict(extra="allow")
+    model_config = ConfigDict(extra="allow", protected_namespaces=())
 
     class_: str = Field(alias="class")
     """Ends in \"\"\""""
@@ -371,6 +371,10 @@ class ChecksOptions(BaseModel):
     model_config_: bool | None = Field(
         default=None,
         alias="model_config",
+        exclude_if=lambda value: value is None,
+    )
+    model_dump_mode: str | None = Field(
+        default=None,
         exclude_if=lambda value: value is None,
     )
     str_: int | float | None = Field(
@@ -405,6 +409,7 @@ class ChecksOptionsDict(TypedDict):
     class_: Annotated[str, Field(alias="class")]
     it_s: NotRequired[Annotated[int, Field(alias="it's")]]
     model_config_: NotRequired[Annotated[bool, Field(alias="model_config")]]
+    model_dump_mode: NotRequired[str]
     str_: NotRequired[Annotated[int | float, Field(alias="str")]]
     a_b_a_b: NotRequired[Annotated[str, Field(alias="a-b")]]
     a_b: NotRequired[str]
@@ -449,6 +454,8 @@ class ClassRow(BaseModel):
     after a line separator
     """
 
+    model_config = ConfigDict(protected_namespaces=())
+
     n_2fa: bool = Field(alias="2fa")
     name_Name: str | None = Field(default=None, alias="Name")
     address: Address | None = None
@@ -472,6 +479,9 @@ class ClassRow(BaseModel):
     json_: JsonValue | None = Field(default=None, alias="json")
     layers: list[JsonValue] | None = None
     model_config_: str | None = Field(default=None, alias="model_config")
+    model_validated_at: (
+        Annotated[datetime.datetime, AllowInfinity(tzinfo=datetime.UTC)] | None
+    ) = None
     mystery: Any | None = None
     name: str
     owner: int | None = None
@@ -529,6 +539,9 @@ class ClassInsert(TypedDict):
     json_: NotRequired[Annotated[JSON | None, Field(alias="json")]]
     layers: NotRequired[Sequence[JSON] | None]
     model_config_: NotRequired[Annotated[str | None, Field(alias="model_config")]]
+    model_validated_at: NotRequired[
+        datetime.datetime | Literal["now", "infinity", "-infinity"] | None
+    ]
     mystery: NotRequired[Any | None]
     name: str
     owner: NotRequired[int | None]
@@ -577,6 +590,9 @@ class ClassUpdate(TypedDict, total=False):
     json_: Annotated[JSON | None, Field(alias="json")]
     layers: Sequence[JSON] | None
     model_config_: Annotated[str | None, Field(alias="model_config")]
+    model_validated_at: (
+        datetime.datetime | Literal["now", "infinity", "-infinity"] | None
+    )
     mystery: Any | None
     name: str
     owner: int | None
@@ -949,6 +965,9 @@ class Class(Table[ClassRow, ClassInsert, ClassUpdate]):
     json_ = NullableColumn[ClassRow, JsonValue]("json")
     layers = NullableColumn[ClassRow, list[JsonValue]]("layers")
     model_config_ = NullableColumn[ClassRow, str]("model_config")
+    model_validated_at = NullableColumn[ClassRow, datetime.datetime](
+        "model_validated_at"
+    )
     mystery = NullableColumn[ClassRow, Any]("mystery")
     name = Column[ClassRow, str]("name")
     owner = NullableColumn[ClassRow, int]("owner")

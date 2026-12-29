@@ -142,6 +142,9 @@ _BASE_MODEL_ATTRIBUTES: Final = frozenset(
 )
 """The attributes of `pydantic.BaseModel`, which no field may shadow."""
 
+_PROTECTED_NAMESPACES: Final = ("model_dump", "model_validate")
+"""The prefixes pydantic warns about in a field name by default."""
+
 _FIELD_RESERVED: Final = _ANNOTATION_NAMES | _BASE_MODEL_ATTRIBUTES
 """The names no column or attribute takes: its name is the field of a
 generated model and the attribute of a generated class."""
@@ -1094,6 +1097,7 @@ class _Module:
                 indent=INDENT,
             ),
             "",
+            *self._model_config(names.values()),
         ]
         for attribute in type_.attributes:
             python_type = self._type_of_id(attribute.type_id)
@@ -1101,6 +1105,18 @@ class _Module:
                 names[attribute.name], attribute.name, python_type, nullable=True
             )
         return lines
+
+    def _model_config(self, fields: Iterable[str], *, extra: bool = False) -> list[str]:
+        """The `model_config` of a model with `fields`, which allows extra
+        fields with `extra` and turns off the protected namespaces of pydantic
+        when a field starts with one, or no lines when neither applies."""
+        arguments = ['extra="allow"'] if extra else []
+        if any(field.startswith(_PROTECTED_NAMESPACES) for field in fields):
+            arguments.append("protected_namespaces=()")
+        if not arguments:
+            return []
+        config = Group(f"model_config = {self._import('ConfigDict')}", arguments)
+        return [*config.lines(INDENT), ""]
 
     def _model_field(
         self, name: str, column: str, python_type: _PythonType, *, nullable: bool
@@ -1162,6 +1178,7 @@ class _Module:
                 indent=INDENT,
             ),
             "",
+            *self._model_config(table.members[column.name] for column in table.columns),
         ]
         for column in table.columns:
             lines += self._model_field(
@@ -1227,8 +1244,7 @@ class _Module:
             ),
             "",
         ]
-        config = self._import("ConfigDict")
-        model += [f'{INDENT}model_config = {config}(extra="allow")', ""]
+        model += self._model_config(members.values(), extra=True)
         typed_dict = [
             *Group(f"class {names.typed_dict}", [self._import("TypedDict")]).lines(
                 "", ":"
@@ -1630,6 +1646,7 @@ class _Module:
             f"class {row}({self._import('BaseModel')}):",
             *docstring(f"A row the `{display}` function returns.", indent=INDENT),
             "",
+            *self._model_config(members.values()),
         ]
         for column in columns:
             lines += self._model_field(
