@@ -934,21 +934,15 @@ class Functions:
         )
 
     @staticmethod
-    def books_with_tags(
-        *,
-        tags: list[str],
-        read_only: bool = False,
-    ) -> FunctionCall[BooksRow, list[BooksRow]]:
+    def books_with_tags(*, tags: list[str]) -> FunctionCall[BooksRow, list[BooksRow]]:
         """Calls the `books_with_tags` function, which returns rows of `books` to filter
-        by `Books`. With `read_only`, it is called with a `GET` request in a
-        read-only transaction, and retried like a select.
+        by `Books`.
         """
         return FunctionCall.rows(
             "books_with_tags",
             BooksRow,
             arguments={"tags": tags},
             schema="public",
-            read_only=read_only,
         )
 
     @staticmethod

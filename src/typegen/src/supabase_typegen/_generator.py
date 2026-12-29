@@ -205,7 +205,7 @@ class _PythonType:
 
     fits_query: bool = True
     """Whether a read-only call can send the value as a query parameter,
-    which a JSON value or a composite value cannot be."""
+    which a JSON value, a composite value or a list cannot be."""
 
     decoder: str | None = None
     """The class a value is decoded into where the type is passed as a value,
@@ -934,7 +934,7 @@ class _Module:
                 _accepted_list(element.passed),
                 decodes=element.decodes,
                 is_json=element.is_json,
-                fits_query=element.fits_query,
+                fits_query=False,
                 decoder=None if element.decoder is None else f"list[{element.decoder}]",
             )
         key = (schema, format)
@@ -1743,8 +1743,8 @@ class _Module:
     def _is_query_parameter(self, argument: RpcArgument) -> bool:
         """Whether a read-only call can send `argument` as a query parameter:
         it is named, PostgREST does not read the name as an option of the
-        request or an embed path, and it is neither a row, a composite value
-        nor `json`, which only a request body carries."""
+        request or an embed path, and it is neither a row, a composite value,
+        an array nor `json`, which only a request body carries."""
         return (
             bool(argument.name)
             and "." not in argument.name
