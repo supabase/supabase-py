@@ -1,5 +1,37 @@
 # Changelog
 
+## [3.0.0-a8](https://github.com/supabase/supabase-py/compare/v3.0.0-a7...v3.0.0-a8) (2026-12-29)
+
+
+### ⚠ BREAKING CHANGES
+
+* **auth:** default the standalone auth clients to the pkce flow ([#2322](https://github.com/supabase/supabase-py/issues/2322))
+
+### Features
+
+* **realtime:** make RealtimeClient an async context manager and rename timeout to request_timeout ([#2319](https://github.com/supabase/supabase-py/issues/2319)) ([c4e45d2](https://github.com/supabase/supabase-py/commit/c4e45d2019a560f54965733e7f4210f6f371305e))
+
+
+### Bug Fixes
+
+* **auth:** default the standalone auth clients to the pkce flow ([#2322](https://github.com/supabase/supabase-py/issues/2322)) ([206b3df](https://github.com/supabase/supabase-py/commit/206b3dff7645434996d87a451f1b6d1b3719f0d0))
+* **auth:** notify MFA_CHALLENGE_VERIFIED from challenge_and_verify ([#2307](https://github.com/supabase/supabase-py/issues/2307)) ([a9555d9](https://github.com/supabase/supabase-py/commit/a9555d945eeca398fd9c57fd5e7ed92b8986f4a6))
+* **auth:** only check that admin ids are a single path segment ([#2324](https://github.com/supabase/supabase-py/issues/2324)) ([0d7d374](https://github.com/supabase/supabase-py/commit/0d7d3745dacd82687df3f9569396e8787811d3ae))
+* **auth:** reset the refresh retry counter when a session is saved ([#2303](https://github.com/supabase/supabase-py/issues/2303)) ([1f28546](https://github.com/supabase/supabase-py/commit/1f2854668294beed4f7ca2f86a8bf3a81891600f))
+* **auth:** share an async refresh in flight only for the same refresh token ([#2308](https://github.com/supabase/supabase-py/issues/2308)) ([7ed2041](https://github.com/supabase/supabase-py/commit/7ed2041c5e29414562951218f72b545f4a8f2d9b))
+* **postgrest:** make schema keyword-only in AsyncPostgrestClient ([#2318](https://github.com/supabase/supabase-py/issues/2318)) ([b31f457](https://github.com/supabase/supabase-py/commit/b31f457f37c9d06e5c6badeeef85a30e98051188))
+* **postgrest:** quote a typed embed is_null key read as a request option ([#2313](https://github.com/supabase/supabase-py/issues/2313)) ([d38e593](https://github.com/supabase/supabase-py/commit/d38e5931fc5a94c07158db4d313e1eb09f261fa9))
+* **postgrest:** replace the columns on a second select() ([#2329](https://github.com/supabase/supabase-py/issues/2329)) ([e9344ff](https://github.com/supabase/supabase-py/commit/e9344ff4bc61c7387e3f996acc3d2eb85de0955c))
+* **storage:** leave the vectors delete batch size to the service ([#2323](https://github.com/supabase/supabase-py/issues/2323)) ([18e86a7](https://github.com/supabase/supabase-py/commit/18e86a78a8c7a274de1b095cdd96ddb89c4405d3))
+* **storage:** leave upload content_type and cache_control defaults to the service ([#2304](https://github.com/supabase/supabase-py/issues/2304)) ([e646363](https://github.com/supabase/supabase-py/commit/e646363fcd29252c64b08ae1ead85a3ac52122c8))
+* **storage:** send a max-age cache_control of resumable_upload as seconds ([#2306](https://github.com/supabase/supabase-py/issues/2306)) ([9a40c2f](https://github.com/supabase/supabase-py/commit/9a40c2feab544c59a9b260846e08195f6160acdc))
+* **supabase:** align the constructor arguments of the standalone sub-clients ([#2320](https://github.com/supabase/supabase-py/issues/2320)) ([6bd73e6](https://github.com/supabase/supabase-py/commit/6bd73e6bd52609c4a8f794e9fbcbb3bc2c115b52))
+* **supabase:** build X-Client-Info with the shared client headers helper ([#2321](https://github.com/supabase/supabase-py/issues/2321)) ([4a74cc6](https://github.com/supabase/supabase-py/commit/4a74cc65e27f8706c8b3ecbdd9ec5fc814a57bdb))
+* **supabase:** re-export every storage and realtime error and ChannelStates ([#2315](https://github.com/supabase/supabase-py/issues/2315)) ([aac5286](https://github.com/supabase/supabase-py/commit/aac528623a345a1338e2d9a70be1fcb60392238d))
+* **typegen:** offer no read_only on functions with array arguments ([#2328](https://github.com/supabase/supabase-py/issues/2328)) ([036d9a7](https://github.com/supabase/supabase-py/commit/036d9a70c1f3c4f869690eca58c95f68e2c8d052))
+* **utils:** keep repeated response headers in the aiohttp adapter ([#2316](https://github.com/supabase/supabase-py/issues/2316)) ([a6c96ae](https://github.com/supabase/supabase-py/commit/a6c96ae9d04e5cdd1153c44046d7e48a031c11c3))
+* **utils:** treat an empty header or query value as present ([#2317](https://github.com/supabase/supabase-py/issues/2317)) ([0a64bcd](https://github.com/supabase/supabase-py/commit/0a64bcd0efb7920a41eb3606b7a6b4613102feab))
+
 ## [3.0.0-a7](https://github.com/supabase/supabase-py/compare/v3.0.0-a6...v3.0.0-a7) (2026-12-21)
 
 
