@@ -10,7 +10,7 @@ jobs:
     permissions:
       contents: write
       pull-requests: write
-    uses: supabase/sdk/.github/workflows/sync-sdk-compliance.yml@b353f22808a3d42a159c8b9b2e70c7c6bdc495a0 # capability-matrix/v4.1.0
+    uses: supabase/sdk/.github/workflows/sync-sdk-compliance.yml@914c8c8e42ee9010a110dbebc2e06082e7cc3063 # capability-matrix/v4.2.0
     secrets:
       client-id: ${{ secrets.GH_APP_ID }}
       private-key: ${{ secrets.GH_APP_PRIVATE_KEY }}
