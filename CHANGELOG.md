@@ -1,5 +1,19 @@
 # Changelog
 
+## [3.0.0-a9](https://github.com/supabase/supabase-py/compare/v3.0.0-a8...v3.0.0-a9) (2026-12-30)
+
+
+### Bug Fixes
+
+* **auth:** notify only password_recovery for an implicit recovery callback ([#2337](https://github.com/supabase/supabase-py/issues/2337)) ([a588d6e](https://github.com/supabase/supabase-py/commit/a588d6eeec8c555f6cfdaa706dcdd55d63c0c771))
+* **typegen:** turn off protected namespaces of models with a model_dump or model_validate field ([#2331](https://github.com/supabase/supabase-py/issues/2331)) ([3a997c9](https://github.com/supabase/supabase-py/commit/3a997c93c0155f35b1f622cad565430abb92f698))
+* **utils:** keep the pending carriage return of the sse decoder over an empty piece ([#2335](https://github.com/supabase/supabase-py/issues/2335)) ([d18a0ae](https://github.com/supabase/supabase-py/commit/d18a0ae403f9a73b8dbd367ace5aaf35f6ec3de2))
+
+
+### Documentation
+
+* **typegen:** document that multi-dimensional arrays are typed one level deep ([#2330](https://github.com/supabase/supabase-py/issues/2330)) ([be74f2d](https://github.com/supabase/supabase-py/commit/be74f2d012401046b4b38dfaa972181fcee68e5e))
+
 ## [3.0.0-a8](https://github.com/supabase/supabase-py/compare/v3.0.0-a7...v3.0.0-a8) (2026-12-29)
 
 
