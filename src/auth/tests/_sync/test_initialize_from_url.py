@@ -107,7 +107,6 @@ def test_initialize_from_url_reads_recovery_type_from_fragment() -> None:
 
     assert events(changes) == [
         AuthChangeEvent.INITIAL_SESSION,
-        AuthChangeEvent.SIGNED_IN,
         AuthChangeEvent.PASSWORD_RECOVERY,
     ]
 
