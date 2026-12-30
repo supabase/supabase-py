@@ -1,5 +1,4 @@
 import json
-import re
 
 import pytest
 from pydantic import BaseModel
@@ -7,16 +6,11 @@ from supabase_utils.http.headers import Headers
 from supabase_utils.http.query import URLQuery
 from supabase_utils.http.request import (
     BytesRequest,
-    DataField,
     EmptyRequest,
-    FileField,
     JSONRequest,
-    MultipartFormDataRequest,
-    PartField,
     Request,
     Response,
     TextRequest,
-    encode_multipart_formdata,
 )
 from yarl import URL
 
@@ -115,7 +109,6 @@ def test_empty_request_defaults() -> None:
         BytesRequest(path=[], method="POST", body=b"x", timeout=3),
         JSONRequest(path=[], method="POST", body={}, timeout=3),
         TextRequest(path=[], method="POST", text="x", timeout=3),
-        MultipartFormDataRequest(path=[], method="POST", fields=[], timeout=3),
     ],
 )
 def test_finalize_keeps_timeout(to_request: EmptyRequest) -> None:
@@ -188,77 +181,3 @@ def test_text_request() -> None:
     )
     assert request.content == "héllo".encode()
     assert request.headers.get("content-type") == "text/plain; charset=utf-8"
-
-
-def test_data_field_render_headers() -> None:
-    field = DataField(
-        name="metadata",
-        data=b"{}",
-        headers={"X-Custom": "1", "X-Empty": ""},
-    )
-    assert field.render_headers() == (
-        b'Content-Disposition: form-data; name="metadata"\r\nX-Custom: 1\r\n\r\n'
-    )
-
-
-def test_file_field_render_headers() -> None:
-    field = FileField(
-        name="file",
-        data=b"content",
-        filename="a.txt",
-        content_type="text/plain",
-        content_location="/files/a.txt",
-        content_disposition="attachment",
-        headers={"Cache-Control": "max-age=3600"},
-    )
-    assert field.render_headers() == (
-        b"Content-Type: text/plain\r\n"
-        b'Content-Disposition: attachment; name="file"; filename="a.txt"\r\n'
-        b"Content-Location: /files/a.txt\r\n"
-        b"Cache-Control: max-age=3600\r\n"
-        b"\r\n"
-    )
-
-
-def test_encode_multipart_formdata() -> None:
-    fields: list[PartField] = [
-        DataField(name="cacheControl", data=b"3600"),
-        FileField(
-            name="file", data=b"hello", filename="a.txt", content_type="text/plain"
-        ),
-    ]
-    body, content_type = encode_multipart_formdata(fields)
-    match = re.fullmatch(r"multipart/form-data; boundary=([0-9a-f]{32})", content_type)
-    assert match is not None
-    boundary = match.group(1).encode()
-    assert body == (
-        b"--" + boundary + b"\r\n"
-        b'Content-Disposition: form-data; name="cacheControl"\r\n\r\n'
-        b"3600\r\n"
-        b"--" + boundary + b"\r\n"
-        b"Content-Type: text/plain\r\n"
-        b'Content-Disposition: form-data; name="file"; filename="a.txt"\r\n\r\n'
-        b"hello\r\n"
-        b"--" + boundary + b"--\r\n"
-    )
-
-
-def test_multipart_boundary_is_random() -> None:
-    _, first = encode_multipart_formdata([])
-    _, second = encode_multipart_formdata([])
-    assert first != second
-
-
-def test_multipart_request_overrides_content_type() -> None:
-    request = MultipartFormDataRequest(
-        path=["object", "bucket", "a.txt"],
-        method="POST",
-        fields=[DataField(name="a", data=b"1")],
-        headers=Headers.from_mapping({"Content-Type": "application/json"}),
-    ).finalize(BASE_URL, DEFAULT_HEADERS)
-    content_type = request.headers.get_list("content-type")
-    assert content_type is not None
-    assert len(content_type) == 1
-    assert content_type[0].startswith("multipart/form-data; boundary=")
-    assert isinstance(request.content, bytes)
-    assert b'name="a"' in request.content
