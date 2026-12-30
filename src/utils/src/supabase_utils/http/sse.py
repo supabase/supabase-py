@@ -42,6 +42,8 @@ class ServerSentEventDecoder:
 
     def feed(self, text: str) -> list[ServerSentEvent]:
         """The events that `text` completes."""
+        if not text:
+            return []
         if self._skip_line_feed and text.startswith("\n"):
             text = text[1:]
         self._skip_line_feed = False
