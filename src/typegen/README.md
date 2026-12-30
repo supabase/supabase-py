@@ -119,6 +119,9 @@ that uses it before you run the migration in production.
   is not generated returns `object`.
 - Ranges and `interval` are `str`, and array elements are assumed not to be
   `NULL`.
+- An array is typed one level deep, since Postgres does not record its number of
+  dimensions: an `int[][]` column is `list[int]`, and reading `[[1, 2]]` fails
+  validation. Read it by table name: `client.table("matrices")`.
 - A function result of a `date` or `timestamp` type does not read `infinity` or
   `-infinity`, and an infinite `timestamptz` overflows when converted to another
   time zone. No date or timestamp type reads a BC date, and a `time` does not
