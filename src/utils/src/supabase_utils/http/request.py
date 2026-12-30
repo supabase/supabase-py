@@ -1,9 +1,7 @@
 import json
 import math
-import os
 from collections.abc import AsyncIterator, Iterator
 from dataclasses import dataclass, field
-from io import BytesIO
 from typing import (
     Protocol,
     override,
@@ -225,97 +223,6 @@ class TextRequest(EmptyRequest):
             url=base_url.joinpath(*self.path).with_query(self.query.as_query()),
             headers=headers,
             content=self.text.encode("utf-8"),
-            delay=self.delay,
-            timeout=self.timeout,
-            retry=self.retry,
-        )
-
-
-@dataclass
-class FileField:
-    name: str
-    data: bytes
-    filename: str
-    content_type: str
-    headers: dict[str, str] = field(default_factory=dict)
-    content_disposition: str | None = None
-    content_location: str | None = None
-
-    def render_headers(self) -> bytes:
-        """
-        Renders the headers for this request field.
-        """
-        lines = []
-        lines.append(f"Content-Type: {self.content_type}")
-        content_disposition = self.content_disposition or "form-data"
-        lines.append(
-            f'Content-Disposition: {content_disposition}; name="{self.name}"; filename="{self.filename}"'
-        )
-        if self.content_location:
-            lines.append(f"Content-Location: {self.content_location}")
-        for header_name, header_value in self.headers.items():
-            if header_value:
-                lines.append(f"{header_name}: {header_value}")
-        lines.append("\r\n")
-        return "\r\n".join(lines).encode("utf-8")
-
-
-@dataclass
-class DataField:
-    name: str
-    data: bytes
-    headers: dict[str, str] = field(default_factory=dict)
-    content_disposition: str | None = None
-
-    def render_headers(self) -> bytes:
-        """
-        Renders the headers for this request field.
-        """
-        lines = []
-        content_disposition = self.content_disposition or "form-data"
-        lines.append(f'Content-Disposition: {content_disposition}; name="{self.name}"')
-        for header_name, header_value in self.headers.items():
-            if header_value:
-                lines.append(f"{header_name}: {header_value}")
-        lines.append("\r\n")
-        return "\r\n".join(lines).encode("utf-8")
-
-
-class PartField(Protocol):
-    data: bytes
-
-    def render_headers(self) -> bytes: ...
-
-
-def encode_multipart_formdata(fields: list[PartField]) -> tuple[bytes, str]:
-    body = BytesIO()
-    boundary = os.urandom(16).hex()
-    bin_boundary = boundary.encode("ascii")
-    for form_field in fields:
-        body.write(b"--%s\r\n" % (bin_boundary))
-        body.write(form_field.render_headers())
-        body.write(form_field.data)
-        body.write(b"\r\n")
-    body.write(b"--%s--\r\n" % (bin_boundary))
-    content_type = f"multipart/form-data; boundary={boundary}"
-    return body.getvalue(), content_type
-
-
-@dataclass(frozen=True)
-class MultipartFormDataRequest(EmptyRequest):
-    fields: list[PartField]
-
-    @override
-    def finalize(self, base_url: URL, default_headers: Headers) -> Request:
-        content, content_type = encode_multipart_formdata(fields=self.fields)
-        headers = default_headers.update(self.headers).override(
-            "Content-Type", content_type
-        )
-        return Request(
-            method=self.method,
-            url=base_url.joinpath(*self.path).with_query(self.query.as_query()),
-            headers=headers,
-            content=content,
             delay=self.delay,
             timeout=self.timeout,
             retry=self.retry,
