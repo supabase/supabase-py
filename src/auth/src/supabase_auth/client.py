@@ -756,7 +756,9 @@ class AsyncSupabaseAuthClient(
           so a link sent by someone else cannot sign the user in to their
           account.
         - With the `implicit` flow type, `access_token` and the other implicit
-          grant tokens are saved as the session.
+          grant tokens are saved as the session. Listeners are notified with
+          `PASSWORD_RECOVERY` for a `recovery` callback and `SIGNED_IN`
+          otherwise.
 
         A failed sign-in keeps the stored session. A URL with none of these
         parameters is ignored.
@@ -788,13 +790,14 @@ class AsyncSupabaseAuthClient(
         if "access_token" in parameters:
             session, redirect_type = await self._get_session_from_url(parameters)
             await self._session_manager.save_session(session)
-            self._session_manager.notify_all_subscribers(
-                AuthStateChange(AuthChangeEvent.SIGNED_IN, session)
+            event = (
+                AuthChangeEvent.PASSWORD_RECOVERY
+                if redirect_type == "recovery"
+                else AuthChangeEvent.SIGNED_IN
             )
-            if redirect_type == "recovery":
-                self._session_manager.notify_all_subscribers(
-                    AuthStateChange(AuthChangeEvent.PASSWORD_RECOVERY, session)
-                )
+            self._session_manager.notify_all_subscribers(
+                AuthStateChange(event, session)
+            )
 
     async def _save_session_and_notify(
         self,
@@ -1878,7 +1881,9 @@ class SyncSupabaseAuthClient(SupabaseAuthHttpClient[SyncHttpIO, _SyncSessionMana
           so a link sent by someone else cannot sign the user in to their
           account.
         - With the `implicit` flow type, `access_token` and the other implicit
-          grant tokens are saved as the session.
+          grant tokens are saved as the session. Listeners are notified with
+          `PASSWORD_RECOVERY` for a `recovery` callback and `SIGNED_IN`
+          otherwise.
 
         A failed sign-in keeps the stored session. A URL with none of these
         parameters is ignored.
@@ -1910,13 +1915,14 @@ class SyncSupabaseAuthClient(SupabaseAuthHttpClient[SyncHttpIO, _SyncSessionMana
         if "access_token" in parameters:
             session, redirect_type = self._get_session_from_url(parameters)
             self._session_manager.save_session(session)
-            self._session_manager.notify_all_subscribers(
-                AuthStateChange(AuthChangeEvent.SIGNED_IN, session)
+            event = (
+                AuthChangeEvent.PASSWORD_RECOVERY
+                if redirect_type == "recovery"
+                else AuthChangeEvent.SIGNED_IN
             )
-            if redirect_type == "recovery":
-                self._session_manager.notify_all_subscribers(
-                    AuthStateChange(AuthChangeEvent.PASSWORD_RECOVERY, session)
-                )
+            self._session_manager.notify_all_subscribers(
+                AuthStateChange(event, session)
+            )
 
     def _save_session_and_notify(
         self,
