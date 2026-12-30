@@ -34,6 +34,12 @@ def test_decoder_joins_lines_split_across_pieces(pieces: list[str]) -> None:
     assert decode(*pieces) == [ServerSentEvent(data="a")]
 
 
+def test_decoder_ignores_an_empty_piece_between_carriage_return_and_line_feed() -> None:
+    assert decode("data: a\r", "", "\ndata: b\r\n\r\n") == [
+        ServerSentEvent(data="a\nb")
+    ]
+
+
 def test_decoder_keeps_the_last_event_id_and_retry() -> None:
     assert decode("id: 1\nretry: 1500\ndata: a\n\ndata: b\n\nid\ndata: c\n\n") == [
         ServerSentEvent(data="a", id="1", retry=1.5),
