@@ -1,6 +1,6 @@
 [project]
 name = "supabase_utils"
-version = "3.0.0-a8" # {x-release-please-version}
+version = "3.0.0-a9" # {x-release-please-version}
 authors = [
   { name = "Lukas Klingsbo", email = "lukas.klingsbo@supabase.io" }
 ]
