@@ -56,6 +56,13 @@ class TestClientOptions:
 
         assert actual.function_client_timeout == 120
 
+    def test_replace_overrides_function_client_timeout_when_given(self) -> None:
+        options = ClientOptions(function_client_timeout=120)
+
+        actual = options.replace(function_client_timeout=30)
+
+        assert actual.function_client_timeout == 30
+
     def test_replace_updates_only_new_options(self) -> None:
         # Arrange
         storage = SyncMemoryStorage()
