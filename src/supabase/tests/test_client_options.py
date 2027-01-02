@@ -63,6 +63,28 @@ class TestClientOptions:
 
         assert actual.function_client_timeout == 30
 
+    def test_replace_keeps_custom_timeouts(self) -> None:
+        options = ClientOptions(
+            postgrest_client_timeout=120,
+            storage_client_timeout=180,
+        )
+
+        actual = options.replace(schema="new schema")
+
+        assert actual.postgrest_client_timeout == 120
+        assert actual.storage_client_timeout == 180
+
+    async def test_async_replace_keeps_custom_timeouts(self) -> None:
+        options = AClientOptions(
+            postgrest_client_timeout=120,
+            storage_client_timeout=180,
+        )
+
+        actual = options.replace(schema="new schema")
+
+        assert actual.postgrest_client_timeout == 120
+        assert actual.storage_client_timeout == 180
+
     def test_replace_updates_only_new_options(self) -> None:
         # Arrange
         storage = SyncMemoryStorage()
