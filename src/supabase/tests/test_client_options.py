@@ -49,6 +49,13 @@ class TestClientOptions:
 
         assert actual == expected
 
+    def test_replace_keeps_custom_function_client_timeout(self) -> None:
+        options = ClientOptions(function_client_timeout=120)
+
+        actual = options.replace(schema="new schema")
+
+        assert actual.function_client_timeout == 120
+
     def test_replace_updates_only_new_options(self) -> None:
         # Arrange
         storage = SyncMemoryStorage()

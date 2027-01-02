@@ -78,6 +78,7 @@ class AsyncClientOptions(ClientOptions):
             int, float, Timeout
         ] = DEFAULT_POSTGREST_CLIENT_TIMEOUT,
         storage_client_timeout: int = DEFAULT_STORAGE_CLIENT_TIMEOUT,
+        function_client_timeout: Optional[Union[int, float, Timeout]] = None,
         flow_type: Optional[AuthFlowType] = None,
     ) -> "AsyncClientOptions":
         """Create a new SupabaseClientOptions with changes"""
@@ -96,6 +97,11 @@ class AsyncClientOptions(ClientOptions):
         )
         client_options.storage_client_timeout = (
             storage_client_timeout or self.storage_client_timeout
+        )
+        client_options.function_client_timeout = (
+            function_client_timeout
+            if function_client_timeout is not None
+            else self.function_client_timeout
         )
         client_options.flow_type = flow_type or self.flow_type
         return client_options
@@ -121,6 +127,7 @@ class SyncClientOptions(ClientOptions):
             int, float, Timeout
         ] = DEFAULT_POSTGREST_CLIENT_TIMEOUT,
         storage_client_timeout: int = DEFAULT_STORAGE_CLIENT_TIMEOUT,
+        function_client_timeout: Optional[Union[int, float, Timeout]] = None,
         flow_type: Optional[AuthFlowType] = None,
     ) -> "SyncClientOptions":
         """Create a new SupabaseClientOptions with changes"""
@@ -139,6 +146,11 @@ class SyncClientOptions(ClientOptions):
         )
         client_options.storage_client_timeout = (
             storage_client_timeout or self.storage_client_timeout
+        )
+        client_options.function_client_timeout = (
+            function_client_timeout
+            if function_client_timeout is not None
+            else self.function_client_timeout
         )
         client_options.flow_type = flow_type or self.flow_type
         return client_options
